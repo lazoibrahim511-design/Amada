@@ -4454,6 +4454,62 @@ class AttendanceProvider with ChangeNotifier {
     return days * hoursPerDay;
   }
 
+  /// Computes the employee's effective annual leave balance (in hours) from
+  /// their assigned Group's leave configuration (`annualLeaveAdditionType` and
+  /// `annualLeaveAdditionHours`), minus approved Annual Leave hours taken in the
+  /// corresponding period (current year for 'Yearly', current month for 'Monthly').
+  double getEffectiveAnnualLeaveBalance(
+    CompanyEmployee emp, {
+    DateTime? asOfDate,
+  }) {
+    final refDate = asOfDate ?? DateTime.now();
+    final activeGroupId = getGroupIdForDate(emp, refDate) ?? emp.groupId;
+    if (activeGroupId == null || activeGroupId.isEmpty) {
+      return 0.0;
+    }
+
+    final group = _groups.where((g) => g.id == activeGroupId).firstOrNull;
+    if (group == null ||
+        group.annualLeaveAdditionType == 'None' ||
+        group.annualLeaveAdditionHours <= 0) {
+      return 0.0;
+    }
+
+    final baseHours = group.annualLeaveAdditionHours;
+    final allReqs = <String, Request>{};
+    for (final r in _allCompanyRequests) {
+      allReqs[r.id] = r;
+    }
+    for (final r in requests) {
+      allReqs[r.id] = r;
+    }
+
+    double usedHours = 0.0;
+    for (final req in allReqs.values) {
+      if (req.type != 'Annual Leave' || req.status != 'Approved') continue;
+      if (!matchesEmployeeRequest(req, emp)) continue;
+
+      final reqStart = parseFlexibleDate(
+        req.date.contains(' - ')
+            ? req.date.split(' - ').first.trim()
+            : req.date.trim(),
+      );
+      if (reqStart == null) continue;
+
+      if (group.annualLeaveAdditionType == 'Yearly') {
+        if (reqStart.year == refDate.year) {
+          usedHours += calculateRequestLeaveHours(req, emp);
+        }
+      } else if (group.annualLeaveAdditionType == 'Monthly') {
+        if (reqStart.year == refDate.year && reqStart.month == refDate.month) {
+          usedHours += calculateRequestLeaveHours(req, emp);
+        }
+      }
+    }
+
+    return (baseHours - usedHours).clamp(0.0, 9999.0);
+  }
+
   /// Adjusts employee's annual leave balance when a request is approved or un-approved
   Future<void> _adjustAnnualLeaveBalance({
     required Request request,
@@ -4466,15 +4522,7 @@ class AttendanceProvider with ChangeNotifier {
     if (empIndex == -1) return;
 
     final emp = _employees[empIndex];
-    final hours = calculateRequestLeaveHours(request, emp);
-    if (hours <= 0) return;
-
-    double newBalance = emp.annualLeaveBalance;
-    if (isApproval) {
-      newBalance = (newBalance - hours).clamp(0.0, 9999.0);
-    } else {
-      newBalance = (newBalance + hours).clamp(0.0, 9999.0);
-    }
+    final newBalance = getEffectiveAnnualLeaveBalance(emp);
 
     // Only update if balance actually changed
     if ((newBalance - emp.annualLeaveBalance).abs() > 0.001) {
@@ -4905,7 +4953,7 @@ class AttendanceProvider with ChangeNotifier {
           if (updatedReq.type == 'Annual Leave') {
             final emp = _employees.where((e) => e.id == empId).firstOrNull;
             if (emp != null) {
-              final bal = emp.annualLeaveBalance.toStringAsFixed(1);
+              final bal = getEffectiveAnnualLeaveBalance(emp).toStringAsFixed(1);
               enText += ' Remaining annual leave balance: $bal hours.';
               kuText += ' باڵانسی مۆڵەتی ساڵانەی ماوەت: $bal کاتژمێر.';
             }

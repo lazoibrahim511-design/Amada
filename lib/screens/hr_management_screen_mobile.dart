@@ -3352,11 +3352,47 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
                   },
                 ),
                 const SizedBox(height: 12),
-                _buildDialogField(
-                  provider.translate('annual_leave_balance_hours'),
-                  annualLeaveBalanceController,
-                  keyboardType: TextInputType.number,
-                  hintText: provider.translate('annual_leave_hours_hint'),
+                Builder(
+                  builder: (context) {
+                    final activeHist = tempGroupHistory.where((h) => h.endDate.isEmpty).firstOrNull ??
+                        tempGroupHistory.firstOrNull;
+                    final grp = activeHist != null
+                        ? provider.groups.where((g) => g.id == activeHist.groupId).firstOrNull
+                        : null;
+                    final grpLeaveText = grp == null || grp.annualLeaveAdditionType == 'None' || grp.annualLeaveAdditionHours <= 0
+                        ? '0.0h'
+                        : '${grp.annualLeaveAdditionHours.toStringAsFixed(1)}h (${grp.annualLeaveAdditionType})';
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.beach_access_rounded, size: 18, color: Color(0xFF10B981)),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${provider.translate('annual_leave_balance_hours')}: $grpLeaveText',
+                                  style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  provider.translate('leave_managed_by_group'),
+                                  style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 10.5),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -4154,11 +4190,16 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
                         final endVal = endDateController.text.trim();
                         final posStartVal = positionStartDateController.text
                             .trim();
-                        final annualLeaveBalanceVal =
-                            double.tryParse(
-                              annualLeaveBalanceController.text,
-                            ) ??
-                            0.0;
+                        final activeHistForSave = tempGroupHistory.where((h) => h.endDate.isEmpty).firstOrNull ??
+                            tempGroupHistory.firstOrNull;
+                        final assignedGrp = activeHistForSave != null
+                            ? provider.groups.where((g) => g.id == activeHistForSave.groupId).firstOrNull
+                            : null;
+                        final annualLeaveBalanceVal = (assignedGrp != null &&
+                                assignedGrp.annualLeaveAdditionType != 'None' &&
+                                assignedGrp.annualLeaveAdditionHours > 0)
+                            ? assignedGrp.annualLeaveAdditionHours
+                            : 0.0;
 
                         if (isEditing && employee != null) {
                           List<PositionHistoryEntry> history = List.from(

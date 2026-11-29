@@ -565,7 +565,9 @@ class _HomeScreenWebState extends State<HomeScreenWeb> {
       icon: Icons.trending_up_rounded,
     );
 
-    final leaveBalance = currentUser?.annualLeaveBalance ?? 0;
+    final leaveBalance = currentUser != null
+        ? provider.getEffectiveAnnualLeaveBalance(currentUser)
+        : 0.0;
     final leaveDays = (leaveBalance / 8.0).toStringAsFixed(1);
     final leaveCard = OrderMetricCard(
       title: provider.translate('remain_balance'),

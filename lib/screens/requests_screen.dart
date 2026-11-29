@@ -2534,11 +2534,15 @@ DateTime? _parseRequestStartDate(String dateStr) {
                             shiftMins > 0 ? (shiftMins / 60.0) : 8.0;
                         double requestedHours = days * hoursPerDay;
 
-                        if (requestedHours >
-                            selectedEmployee.annualLeaveBalance) {
+                        final effectiveBalance =
+                            provider.getEffectiveAnnualLeaveBalance(
+                          selectedEmployee,
+                          asOfDate: reqDate,
+                        );
+                        if (requestedHours > effectiveBalance) {
                           setDialogState(() {
                             errorMessage =
-                                '${selectedEmployee.name} does not have enough balance for this request. (Requested: ${requestedHours.toStringAsFixed(1)}h, Balance: ${selectedEmployee.annualLeaveBalance.toStringAsFixed(1)}h)';
+                                '${selectedEmployee.name} does not have enough balance for this request. (Requested: ${requestedHours.toStringAsFixed(1)}h, Balance: ${effectiveBalance.toStringAsFixed(1)}h)';
                           });
                           return;
                         }

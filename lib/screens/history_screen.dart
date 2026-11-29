@@ -12,6 +12,7 @@ import '../widgets/glass_container.dart';
 import '../services/export_service.dart';
 import '../widgets/new_request_dialog.dart';
 import '../widgets/neu_button.dart';
+import '../widgets/hr/employee_day_punch_dialog.dart';
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -1981,17 +1982,27 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                         ),
                                         // Clock Time
                                         wrapCell(
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10.0,
-                                              vertical: 8.0,
+                                          InkWell(
+                                            onTap: () => _openEmployeeDayPunchDialog(
+                                              context,
+                                              provider,
+                                              subordinates,
+                                              date,
+                                              row,
                                             ),
-                                            child: _buildClockTimeWidget(
-                                              row['clockTime'] as String,
-                                              row['missingPunchTimes']
-                                                      as List<String>? ??
-                                                  [],
-                                              row['isLeave'] as bool? ?? false,
+                                            borderRadius: BorderRadius.circular(6),
+                                            child: Padding(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 10.0,
+                                                vertical: 8.0,
+                                              ),
+                                              child: _buildClockTimeWidget(
+                                                row['clockTime'] as String,
+                                                row['missingPunchTimes']
+                                                        as List<String>? ??
+                                                    [],
+                                                row['isLeave'] as bool? ?? false,
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -2434,6 +2445,47 @@ class _HistoryScreenState extends State<HistoryScreen> {
           profile: provider.companyProfile,
           languageCode: provider.currentLanguage,
         );
+      },
+    );
+  }
+
+  void _openEmployeeDayPunchDialog(
+    BuildContext context,
+    AttendanceProvider provider,
+    List<CompanyEmployee> subordinates,
+    DateTime date,
+    Map<String, dynamic> row,
+  ) {
+    final activeEmpId = _resolveActiveEmployeeId(provider, subordinates);
+    final emp = provider.employees
+            .where((e) => e.id == activeEmpId)
+            .firstOrNull ??
+        subordinates.where((e) => e.id == activeEmpId).firstOrNull ??
+        provider.currentEmployee ??
+        CompanyEmployee(
+          id: activeEmpId,
+          name: provider.userName,
+          email: provider.email,
+          position: provider.position,
+        );
+
+    final canManagePunches = provider.isHRManager ||
+        AttendanceProvider.isEmployeeHROrAdmin(provider.currentEmployee) ||
+        provider.canEditCompanyInfo ||
+        provider.isSuperAdmin ||
+        provider.currentEmployee?.role == 'hr' ||
+        provider.currentEmployee?.role == 'admin';
+
+    showEmployeeDayPunchDialog(
+      context: context,
+      emp: emp,
+      selectedDate: date,
+      fallbackShiftName: row['shiftName'] as String?,
+      allowPunchEdits: canManagePunches,
+      onChanged: () {
+        if (mounted && activeEmpId.isNotEmpty) {
+          _loadSubordinateRecords(provider, activeEmpId);
+        }
       },
     );
   }

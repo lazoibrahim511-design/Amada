@@ -1134,7 +1134,7 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                                           const Icon(Icons.beach_access_rounded, size: 10, color: Color(0xFF10B981)),
                                           const SizedBox(width: 3),
                                           Text(
-                                            '${employee.annualLeaveBalance.toStringAsFixed(1)}h',
+                                            '${provider.getEffectiveAnnualLeaveBalance(employee).toStringAsFixed(1)}h',
                                             style: const TextStyle(
                                               fontSize: 10,
                                               fontWeight: FontWeight.bold,
@@ -1745,7 +1745,7 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                   _buildDetailRow('Role', employee.role.toUpperCase(), isDark),
                   _buildDetailRow('Position', employee.position, isDark),
                   _buildDetailRow('Hire Date', employee.startDate.isNotEmpty ? employee.startDate : 'N/A', isDark),
-                  _buildDetailRow('Annual Leave Balance', '${employee.annualLeaveBalance} hours', isDark),
+                  _buildDetailRow('Annual Leave Balance', '${provider.getEffectiveAnnualLeaveBalance(employee).toStringAsFixed(1)} hours', isDark),
                   _buildDetailRow('Account Status', employee.disabled ? 'SUSPENDED' : 'ACTIVE', isDark),
 
                   _buildDetailRow(
@@ -1957,9 +1957,6 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
     final phoneController = TextEditingController(text: employee?.phoneNumber ?? '');
     final salaryController = TextEditingController(text: employee?.basicSalary.toString() ?? '0');
 
-    final annualLeaveBalanceController = TextEditingController(
-      text: employee != null ? employee.annualLeaveBalance.toString() : '24.0',
-    );
     final startDateController = TextEditingController(
       text: employee?.startDate.isNotEmpty == true
           ? employee!.startDate
@@ -3009,17 +3006,51 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                   ],
                   const SizedBox(height: 12),
 
-                  TextField(
-                    controller: annualLeaveBalanceController,
-                    style: TextStyle(color: textColor),
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      labelText: provider.translate('annual_leave_balance_hours'),
-                      labelStyle: TextStyle(color: labelColor),
-                      prefixIcon: const Icon(Icons.beach_access_rounded, size: 18, color: Color(0xFF10B981)),
-                      helperText: provider.translate('annual_leave_balance_helper'),
-                      helperStyle: TextStyle(color: subtextColor, fontSize: 10),
-                    ),
+                  Builder(
+                    builder: (context) {
+                      final grp = selectedGroup != null
+                          ? provider.groups.where((g) => g.id == selectedGroup).firstOrNull
+                          : null;
+                      final grpLeaveText = grp == null || grp.annualLeaveAdditionType == 'None' || grp.annualLeaveAdditionHours <= 0
+                          ? '0.0h'
+                          : '${grp.annualLeaveAdditionHours.toStringAsFixed(1)}h (${grp.annualLeaveAdditionType})';
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF10B981).withValues(alpha: isDark ? 0.12 : 0.07),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: const Color(0xFF10B981).withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.beach_access_rounded, size: 18, color: Color(0xFF10B981)),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${provider.translate('annual_leave_balance_hours')}: $grpLeaveText',
+                                    style: TextStyle(
+                                      color: textColor,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    provider.translate('leave_managed_by_group'),
+                                    style: TextStyle(color: subtextColor, fontSize: 10.5),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 12),
 
@@ -3374,7 +3405,14 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
 
             final salaryVal = double.tryParse(salaryController.text) ?? 0.0;
 
-            final leaveBalanceVal = double.tryParse(annualLeaveBalanceController.text.trim()) ?? (employee?.annualLeaveBalance ?? 24.0);
+            final assignedGrp = selectedGroup != null
+                ? provider.groups.where((g) => g.id == selectedGroup).firstOrNull
+                : null;
+            final leaveBalanceVal = (assignedGrp != null &&
+                    assignedGrp.annualLeaveAdditionType != 'None' &&
+                    assignedGrp.annualLeaveAdditionHours > 0)
+                ? assignedGrp.annualLeaveAdditionHours
+                : 0.0;
 
             List<GroupHistoryEntry> gHistory = List<GroupHistoryEntry>.from(tempGroupHistory);
             String? finalGroupId = selectedGroup;

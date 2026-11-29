@@ -237,7 +237,9 @@ class _HrGroupsTabState extends State<HrGroupsTab> {
                     child: _buildInfoChip(
                       icon: Icons.beach_access_outlined,
                       iconColor: const Color(0xFFF59E0B),
-                      label: 'Leave: ${group.annualLeaveAdditionType}',
+                      label: group.annualLeaveAdditionType == 'None'
+                          ? 'Leave: None'
+                          : 'Leave: ${group.annualLeaveAdditionHours.toStringAsFixed(0)}h (${group.annualLeaveAdditionType})',
                       isDark: isDark,
                     ),
                   ),

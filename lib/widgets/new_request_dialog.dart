@@ -534,7 +534,34 @@ Future<void> showNewRequestDialog({
                 if (val != null) {
                   setDialogState(() {
                     selectedType = val;
-                    if (selectedType == 'Annual Leave') {
+                    if (initialDate != null) {
+                      final initFormatted = DateFormat('MMMM d, yyyy').format(initialDate);
+                      if (selectedType == 'Annual Leave' ||
+                          selectedType == 'Sick Leave' ||
+                          selectedType == 'Unpaid Leave' ||
+                          selectedType == 'Change Shift') {
+                        dateController.text = initFormatted;
+                        durController.text = '1 Day';
+                      } else if (selectedType == 'Missing Punch') {
+                        dateController.text = initFormatted;
+                        timeController.text =
+                            DateFormat('HH:mm').format(DateTime.now());
+                      } else if (selectedType == 'Hourly Leave' ||
+                          selectedType == 'Hourly Unpaid Leave') {
+                        dateController.text = initFormatted;
+                        fromTimeController.text = '15:00';
+                        toTimeController.text = '16:00';
+                        durController.text = formatHourlyLeaveDurationString(
+                          fromTimeController.text,
+                          toTimeController.text,
+                        );
+                      } else if (selectedType == 'Overtime Approval') {
+                        dateController.text = initFormatted;
+                        fromTimeController.text = '17:00';
+                        toTimeController.text = '19:00';
+                        durController.text = '120';
+                      }
+                    } else if (selectedType == 'Annual Leave') {
                       final now = DateTime.now();
                       final today = DateTime(now.year, now.month, now.day);
                       final gId = provider.getGroupIdForDate(selectedEmployee, today);
@@ -1157,11 +1184,15 @@ Future<void> showNewRequestDialog({
                           shiftMins > 0 ? (shiftMins / 60.0) : 8.0;
                       double requestedHours = days * hoursPerDay;
 
-                      if (requestedHours >
-                          selectedEmployee.annualLeaveBalance) {
+                      final effectiveBalance =
+                          provider.getEffectiveAnnualLeaveBalance(
+                        selectedEmployee,
+                        asOfDate: reqDate,
+                      );
+                      if (requestedHours > effectiveBalance) {
                         setDialogState(() {
                           errorMessage =
-                              '${selectedEmployee.name} does not have enough balance for this request. (Requested: ${requestedHours.toStringAsFixed(1)}h, Balance: ${selectedEmployee.annualLeaveBalance.toStringAsFixed(1)}h)';
+                              '${selectedEmployee.name} does not have enough balance for this request. (Requested: ${requestedHours.toStringAsFixed(1)}h, Balance: ${effectiveBalance.toStringAsFixed(1)}h)';
                         });
                         return;
                       }

@@ -213,7 +213,7 @@ class HomeScreenMobile extends StatelessWidget {
                   ),
                   StatCard(
                     icon: Icons.account_balance_wallet_outlined,
-                    value: '${provider.currentEmployee?.annualLeaveBalance ?? 0}h',
+                    value: '${(provider.currentEmployee != null ? provider.getEffectiveAnnualLeaveBalance(provider.currentEmployee!) : 0.0).toStringAsFixed(1)}h',
                     label: provider.translate('remain_balance'),
                     accentColor: const Color(0xFF06B6D4), // Cyan / Teal
                   ),
