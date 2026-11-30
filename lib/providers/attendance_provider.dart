@@ -2793,6 +2793,29 @@ class AttendanceProvider with ChangeNotifier {
     return false;
   }
 
+  /// Public helper to check whether a Missing Punch / Forgot to Clock Out request
+  /// dated on [date] actually belongs to the previous day's overnight shift.
+  bool isNextDayMissingPunchClaimedByPrevNight(
+    Request req,
+    DateTime date,
+    CompanyEmployee emp,
+  ) {
+    if (req.type != 'Missing Punch' &&
+        req.type != 'Forgot to Clock In' &&
+        req.type != 'Forgot to Clock Out') {
+      return false;
+    }
+    final prevDate = date.subtract(const Duration(days: 1));
+    final prevShift = getShiftForDate(emp, prevDate);
+    return _shouldClaimNextDayMissingPunch(
+      req: req,
+      reqDate: date,
+      shiftDate: prevDate,
+      emp: emp,
+      shift: prevShift,
+    );
+  }
+
   /// Returns true if a next-day Missing Punch / Forgot to Clock Out request
   /// belongs to [shiftDate]'s overnight shift (and therefore should be claimed
   /// by [shiftDate] and skipped on [reqDate]).

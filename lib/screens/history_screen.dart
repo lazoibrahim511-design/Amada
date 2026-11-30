@@ -481,7 +481,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
           } catch (_) {}
           if (rDate == null) return false;
 
-          if (DateUtils.isSameDay(rDate, date)) return true;
+          if (DateUtils.isSameDay(rDate, date)) {
+            if (provider.isNextDayMissingPunchClaimedByPrevNight(req, date, emp)) {
+              return false;
+            }
+            return true;
+          }
 
           if (isOvernightForMissing &&
               DateUtils.isSameDay(rDate, date.add(const Duration(days: 1)))) {
@@ -932,7 +937,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
         }
 
         if (dateApprovedRequests.isNotEmpty) {
-          final requestTypes = dateApprovedRequests
+          final visibleReqTypes = dateApprovedRequests
+              .where((r) =>
+                  !provider.isNextDayMissingPunchClaimedByPrevNight(r, date, emp))
               .map((r) {
                 if (r.type == 'Annual Leave') {
                   return provider.translate('vacation_leave');
@@ -956,10 +963,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
               })
               .join('\n');
 
-          if (clockTimeStr == '-' || clockTimeStr.isEmpty) {
-            clockTimeStr = requestTypes;
-          } else {
-            clockTimeStr = '$clockTimeStr\n$requestTypes';
+          if (visibleReqTypes.isNotEmpty) {
+            if (clockTimeStr == '-' || clockTimeStr.isEmpty) {
+              clockTimeStr = visibleReqTypes;
+            } else {
+              clockTimeStr = '$clockTimeStr\n$visibleReqTypes';
+            }
           }
 
           if (hasFullDayLeave) {
