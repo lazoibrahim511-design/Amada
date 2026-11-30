@@ -2793,6 +2793,48 @@ class AttendanceProvider with ChangeNotifier {
     return false;
   }
 
+  /// Returns true if a next-day Missing Punch / Forgot to Clock Out request
+  /// belongs to [shiftDate]'s overnight shift (and therefore should be claimed
+  /// by [shiftDate] and skipped on [reqDate]).
+  bool _shouldClaimNextDayMissingPunch({
+    required Request req,
+    required DateTime reqDate,
+    required DateTime shiftDate,
+    required CompanyEmployee emp,
+    required WorkShift shift,
+  }) {
+    if (!shift.isOvernightForDate(shiftDate)) return false;
+    if (!DateUtils.isSameDay(reqDate, shiftDate.add(const Duration(days: 1)))) {
+      return false;
+    }
+
+    final dur = req.duration;
+    if (dur.contains('Clock In:') && !dur.contains('Clock Out:')) {
+      return false;
+    }
+    if (req.type == 'Forgot to Clock In') {
+      return false;
+    }
+
+    final timeStr = dur
+        .replaceAll('Clock In:', '')
+        .replaceAll('Clock Out:', '')
+        .trim();
+    try {
+      final parsedTime = timeStr.contains('AM') || timeStr.contains('PM')
+          ? DateFormat('hh:mm a').parse(timeStr)
+          : DateFormat('HH:mm').parse(timeStr);
+      final punchMins = parsedTime.hour * 60 + parsedTime.minute;
+      final cutoffStr = shift.getCrossMidnightCutoffForDate(shiftDate);
+      final cParts = cutoffStr.split(':');
+      final cutoffMins = (int.tryParse(cParts[0]) ?? 3) * 60 +
+          (cParts.length >= 2 ? (int.tryParse(cParts[1]) ?? 0) : 0);
+      return punchMins <= cutoffMins;
+    } catch (_) {
+      return false;
+    }
+  }
+
   List<AttendanceRecord> getRecordsForDate(
     DateTime date, {
     required CompanyEmployee emp,
@@ -2877,7 +2919,6 @@ class AttendanceProvider with ChangeNotifier {
             : allCompanyRequests);
 
     final shift = getShiftForDate(emp, date);
-    final isOvernight = shift.isOvernightForDate(date);
 
     final missingPunchReqs = <Request>[];
     for (final req in baseRequests) {
@@ -2912,30 +2953,29 @@ class AttendanceProvider with ChangeNotifier {
       if (rDate == null) continue;
 
       if (DateUtils.isSameDay(rDate, date)) {
+        final prevDate = date.subtract(const Duration(days: 1));
+        final prevShift = getShiftForDate(emp, prevDate);
+        if (_shouldClaimNextDayMissingPunch(
+          req: req,
+          reqDate: rDate,
+          shiftDate: prevDate,
+          emp: emp,
+          shift: prevShift,
+        )) {
+          continue;
+        }
         missingPunchReqs.add(req);
         continue;
       }
 
-      if (isOvernight &&
-          DateUtils.isSameDay(rDate, date.add(const Duration(days: 1)))) {
-        final dur = req.duration;
-        final timeStr = dur
-            .replaceAll('Clock In:', '')
-            .replaceAll('Clock Out:', '')
-            .trim();
-        try {
-          final parsedTime = timeStr.contains('AM') || timeStr.contains('PM')
-              ? DateFormat('hh:mm a').parse(timeStr)
-              : DateFormat('HH:mm').parse(timeStr);
-          final punchMins = parsedTime.hour * 60 + parsedTime.minute;
-          final cutoffStr = shift.getCrossMidnightCutoffForDate(date);
-          final cParts = cutoffStr.split(':');
-          final cutoffMins = (int.tryParse(cParts[0]) ?? 3) * 60 +
-              (cParts.length >= 2 ? (int.tryParse(cParts[1]) ?? 0) : 0);
-          if (punchMins <= cutoffMins) {
-            missingPunchReqs.add(req);
-          }
-        } catch (_) {}
+      if (_shouldClaimNextDayMissingPunch(
+        req: req,
+        reqDate: rDate,
+        shiftDate: date,
+        emp: emp,
+        shift: shift,
+      )) {
+        missingPunchReqs.add(req);
       }
     }
 
