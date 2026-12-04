@@ -1,7 +1,9 @@
 import 'dart:math' as math;
+import 'dart:ui' show FontFeature, PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../utils/platform_helper.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
 
 import '../../models/attendance_record.dart';
@@ -10,10 +12,11 @@ import '../../models/request_model.dart';
 import '../../providers/attendance_provider.dart';
 import '../../services/export_service.dart';
 import '../glass_container.dart';
-import '../neu_button.dart';
 import '../compact_date_picker_dialog.dart';
 import '../new_request_dialog.dart';
 import 'employee_day_punch_dialog.dart';
+
+enum _DailyColumnPreset { all, timesAndHours, delaysAndOt }
 
 class HrDailyReportTab extends StatefulWidget {
   final String searchQuery;
@@ -34,9 +37,10 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
   String? _selectedGroupId;
   String _statusFilter = 'all'; // 'all', 'present', 'late', 'absent', 'leave'
   late TextEditingController _searchController;
-  final ScrollController _horizontalController = ScrollController();
-  final ScrollController _verticalController = ScrollController();
   Map<String, dynamic>? _selectedRow;
+  _DailyColumnPreset _columnPreset = _DailyColumnPreset.all;
+  String _sortKey = 'name';
+  bool _sortAscending = true;
 
   @override
   void initState() {
@@ -72,8 +76,6 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
   @override
   void dispose() {
     _searchController.dispose();
-    _horizontalController.dispose();
-    _verticalController.dispose();
     super.dispose();
   }
 
@@ -696,13 +698,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
       0,
       (sum, r) => sum + (r['delay'] as int),
     );
-    final totalWorkedMinutes = compiledRows.fold<int>(
-      0,
-      (sum, r) => sum + (r['attendance'] as int),
-    );
 
     // Apply quick status filter
-    final displayedRows = compiledRows.where((row) {
+    final filteredRows = compiledRows.where((row) {
       if (_statusFilter == 'all') return true;
       final s = (row['status'] as String).toLowerCase();
       final isWorking = (row['isWorkingDay'] as bool? ?? true);
@@ -719,254 +717,263 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
       return true;
     }).toList();
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20.0, 0, 20.0, isWebOrDesktopLayout(context) ? 20.0 : 80.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Top Toolbar: Date navigation & Filters
-          _buildTopToolbar(context, provider),
-          const SizedBox(height: 8),
+    final displayedRows = _sortDailyRows(filteredRows);
 
-          // Summary KPI Cards (interactive: tapping a card toggles status filter)
-          _buildKpiCards(
-            context: context,
-            totalWorkforce: totalWorkforce,
-            presentCount: presentCount,
-            lateCount: lateCount,
-            absentCount: absentCount,
-            leaveCount: leaveCount,
-            offCount: offCount,
-            totalLateMinutes: totalLateMinutes,
-            totalWorkedMinutes: totalWorkedMinutes,
-          ),
-          const SizedBox(height: 8),
-
-          // Search & Filter Capsule Chips
-          _buildFilterBar(
-            context: context,
-            provider: provider,
-            structures: structures,
-            shifts: shifts,
-            groups: groups,
-            totalMatching: totalWorkforce,
-            presentCount: presentCount,
-            lateCount: lateCount,
-            absentCount: absentCount,
-            leaveCount: leaveCount,
-          ),
-          const SizedBox(height: 8),
-
-          // Main Report Content: Web Table or Mobile Card List
-          Expanded(
-            child: displayedRows.isEmpty
-                ? _buildEmptyState(context, isDark, textColor)
-                : (isWebOrDesktopLayout(context) || MediaQuery.of(context).size.width >= 900)
-                    ? _buildWebReportTable(context, displayedRows, isDark, textColor)
-                    : _buildMobileReportList(context, displayedRows, isDark, textColor),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTopToolbar(BuildContext context, AttendanceProvider provider) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor = isDark ? Colors.white : const Color(0xFF1E293B);
-    final isToday = DateUtils.isSameDay(_selectedDate, DateTime.now());
-
-    final formattedDate = DateFormat('EEEE, d MMMM yyyy').format(_selectedDate);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isCompact = constraints.maxWidth < 750;
-
-        final dateNavigator = Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            NeuIconButton(
-              size: 34,
-              variant: NeuButtonVariant.whitePill,
-              icon: const Icon(Icons.chevron_left_rounded, size: 20),
-              onPressed: () {
-                final newDate = _selectedDate.subtract(const Duration(days: 1));
-                setState(() {
-                  _selectedDate = newDate;
-                  _selectedRow = null;
-                });
-                _loadRecordsForDate(newDate);
-              },
-            ),
-            const SizedBox(width: 8),
-
-            // Date Capsule Pill
-            InkWell(
-              borderRadius: BorderRadius.circular(50),
-              onTap: () async {
-                final picked = await showCompactDatePicker(
-                  context: context,
-                  initialDate: _selectedDate,
-                  firstDate: DateTime(2020),
-                  lastDate: DateTime(2035),
-                );
-                if (picked != null) {
-                  setState(() {
-                    _selectedDate = picked;
-                    _selectedRow = null;
-                  });
-                  _loadRecordsForDate(picked);
-                }
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
-                decoration: BoxDecoration(
-                  gradient: isDark
-                      ? const LinearGradient(
-                          colors: [Color(0xFF1E283C), Color(0xFF161F2E)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        )
-                      : const LinearGradient(
-                          colors: [Colors.white, Color(0xFFF8FAFC)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                  borderRadius: BorderRadius.circular(50),
-                  border: Border.all(
-                    color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                    width: 1.2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: isDark
-                          ? Colors.black26
-                          : const Color(0xFF0D2275).withValues(alpha: 0.06),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.calendar_month_rounded,
-                      size: 16,
-                      color: isDark ? const Color(0xFF00F0D8) : const Color(0xFF0A2342),
-                    ),
-                    const SizedBox(width: 7),
-                    Text(
-                      formattedDate,
-                      style: TextStyle(
-                        color: textColor,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.2,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Icon(
-                      Icons.arrow_drop_down_rounded,
-                      size: 17,
-                      color: textColor.withValues(alpha: 0.6),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-
-            NeuIconButton(
-              size: 34,
-              variant: NeuButtonVariant.whitePill,
-              icon: const Icon(Icons.chevron_right_rounded, size: 20),
-              onPressed: () {
-                final newDate = _selectedDate.add(const Duration(days: 1));
-                setState(() {
-                  _selectedDate = newDate;
-                  _selectedRow = null;
-                });
-                _loadRecordsForDate(newDate);
-              },
-            ),
-
-            if (!isToday) ...[
-              const SizedBox(width: 8),
-              NeuButton(
-                label: provider.translate('today'),
-                variant: NeuButtonVariant.primary,
-                height: 32,
-                fontSize: 11,
-                padding: const EdgeInsets.symmetric(horizontal: 11),
-                onPressed: () {
-                  final now = DateTime.now();
-                  setState(() {
-                    _selectedDate = now;
-                    _selectedRow = null;
-                  });
-                  _loadRecordsForDate(now);
-                },
-              ),
-            ],
-          ],
-        );
-
-        final exportButtons = Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            NeuButton(
-              label: 'PDF',
-              icon: const Icon(Icons.picture_as_pdf_outlined, size: 15),
-              variant: NeuButtonVariant.navy,
-              height: 32,
-              fontSize: 11.5,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              onPressed: () => _exportReport(context, provider, isPdf: true),
-            ),
-            const SizedBox(width: 8),
-            NeuButton(
-              label: 'Excel',
-              icon: const Icon(Icons.table_view_outlined, size: 15),
-              variant: NeuButtonVariant.whitePill,
-              height: 32,
-              fontSize: 11.5,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              onPressed: () => _exportReport(context, provider, isPdf: false),
-            ),
-          ],
-        );
-
-        if (isCompact) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                child: dateNavigator,
-              ),
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
-                child: exportButtons,
-              ),
-            ],
-          );
-        }
-
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            dateNavigator,
-            exportButtons,
-          ],
-        );
+    return _buildDailyReportContent(
+      context: context,
+      provider: provider,
+      isDark: isDark,
+      textColor: textColor,
+      structures: structures,
+      shifts: shifts,
+      groups: groups,
+      displayedRows: displayedRows,
+      totalWorkforce: totalWorkforce,
+      presentCount: presentCount,
+      lateCount: lateCount,
+      absentCount: absentCount,
+      leaveCount: leaveCount,
+      offCount: offCount,
+      totalLateMinutes: totalLateMinutes,
+      isFullScreen: false,
+      onToggleFullScreen: _openFullScreenTable,
+      applyState: (fn) {
+        if (mounted) setState(fn);
       },
     );
   }
 
-  Widget _buildKpiCards({
+  List<Map<String, dynamic>> _sortDailyRows(List<Map<String, dynamic>> input) {
+    final sorted = List<Map<String, dynamic>>.from(input);
+    sorted.sort((a, b) {
+      final empA = a['employee'] as CompanyEmployee;
+      final empB = b['employee'] as CompanyEmployee;
+      int cmp;
+      switch (_sortKey) {
+        case 'clockTime':
+          final recsA = a['records'] as List<AttendanceRecord>;
+          final recsB = b['records'] as List<AttendanceRecord>;
+          final tA = recsA.isNotEmpty ? recsA.first.checkIn.millisecondsSinceEpoch : 0;
+          final tB = recsB.isNotEmpty ? recsB.first.checkIn.millisecondsSinceEpoch : 0;
+          cmp = tA.compareTo(tB);
+          break;
+        case 'status':
+          cmp = (a['status'] as String).toLowerCase().compareTo((b['status'] as String).toLowerCase());
+          break;
+        case 'attendance':
+          cmp = (a['attendance'] as int).compareTo(b['attendance'] as int);
+          break;
+        case 'rest':
+          cmp = (a['rest'] as int).compareTo(b['rest'] as int);
+          break;
+        case 'duty':
+          cmp = (a['duty'] as int).compareTo(b['duty'] as int);
+          break;
+        case 'delay':
+          cmp = (a['delay'] as int).compareTo(b['delay'] as int);
+          break;
+        case 'earlyExit':
+          cmp = (a['earlyExit'] as int).compareTo(b['earlyExit'] as int);
+          break;
+        case 'overtime':
+          cmp = (a['overtime'] as int).compareTo(b['overtime'] as int);
+          break;
+        case 'structure':
+          cmp = (a['structureName'] as String).toLowerCase().compareTo((b['structureName'] as String).toLowerCase());
+          break;
+        case 'shift':
+          cmp = (a['shiftName'] as String).toLowerCase().compareTo((b['shiftName'] as String).toLowerCase());
+          break;
+        case 'group':
+          cmp = (a['groupName'] as String).toLowerCase().compareTo((b['groupName'] as String).toLowerCase());
+          break;
+        case 'name':
+        default:
+          cmp = empA.name.toLowerCase().compareTo(empB.name.toLowerCase());
+          break;
+      }
+      if (cmp == 0) {
+        cmp = empA.name.toLowerCase().compareTo(empB.name.toLowerCase());
+      }
+      return _sortAscending ? cmp : -cmp;
+    });
+    return sorted;
+  }
+
+  void _toggleSort(String key, void Function(VoidCallback) applyState) {
+    applyState(() {
+      if (_sortKey == key) {
+        _sortAscending = !_sortAscending;
+      } else {
+        _sortKey = key;
+        _sortAscending = key == 'name' || key == 'structure' || key == 'shift' || key == 'group' || key == 'status';
+      }
+    });
+  }
+
+  Future<void> _openFullScreenTable() async {
+    await Navigator.of(context, rootNavigator: true).push(
+      PageRouteBuilder<void>(
+        opaque: true,
+        barrierDismissible: false,
+        transitionDuration: const Duration(milliseconds: 180),
+        reverseTransitionDuration: const Duration(milliseconds: 150),
+        pageBuilder: (routeCtx, _, __) {
+          return StatefulBuilder(
+            builder: (overlayCtx, overlaySetState) {
+              void applyState(VoidCallback fn) {
+                if (mounted) {
+                  setState(fn);
+                } else {
+                  fn();
+                }
+                overlaySetState(() {});
+              }
+
+              final provider = overlayCtx.watch<AttendanceProvider>();
+              final isDark = Theme.of(overlayCtx).brightness == Brightness.dark;
+              final textColor = isDark ? Colors.white : const Color(0xFF1E293B);
+
+              final allEmployees = provider.employees;
+              final structures = provider.structures;
+              final shifts = provider.shifts;
+              final groups = provider.groups;
+              final query = _searchController.text.trim().toLowerCase();
+
+              final filteredEmployees = allEmployees.where((emp) {
+                if (!_matchesStructure(emp.structureId, _selectedStructureId, structures)) {
+                  return false;
+                }
+                final activeGroupId = provider.getGroupIdForDate(emp, _selectedDate);
+                if (_selectedGroupId != null && _selectedGroupId != 'all') {
+                  if (activeGroupId != _selectedGroupId) return false;
+                }
+                final activeShift = provider.getShiftForDate(emp, _selectedDate);
+                if (_selectedShiftId != null && _selectedShiftId != 'all') {
+                  if (activeShift.id != _selectedShiftId) return false;
+                }
+                if (query.isNotEmpty) {
+                  final matchesName = emp.name.toLowerCase().contains(query);
+                  final matchesPos = emp.position.toLowerCase().contains(query);
+                  final matchesId = emp.id.toLowerCase().contains(query);
+                  final matchesEmail = emp.email.toLowerCase().contains(query);
+                  if (!matchesName && !matchesPos && !matchesId && !matchesEmail) {
+                    return false;
+                  }
+                }
+                return true;
+              }).toList();
+
+              final winStart = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day)
+                  .subtract(const Duration(days: 2));
+              final winEnd = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day, 23, 59, 59)
+                  .add(const Duration(days: 2));
+              final windowRecords = provider.allCompanyRecords
+                  .where((r) => !r.checkIn.isBefore(winStart) && !r.checkIn.isAfter(winEnd))
+                  .toList();
+              final allCombinedRequests = [
+                ...provider.allCompanyRequests,
+                ...provider.requests,
+              ];
+
+              final compiledRows = filteredEmployees
+                  .map((emp) => _compileEmployeeDayData(
+                        emp: emp,
+                        date: _selectedDate,
+                        provider: provider,
+                        windowRecords: windowRecords,
+                        allCombinedRequests: allCombinedRequests,
+                      ))
+                  .toList();
+
+              final totalWorkforce = compiledRows.length;
+              final presentCount = compiledRows.where((r) {
+                final s = (r['status'] as String).toLowerCase();
+                return s == 'present' || s == 'active';
+              }).length;
+              final lateCount = compiledRows.where((r) => (r['status'] as String).toLowerCase() == 'late').length;
+              final absentCount = compiledRows.where((r) => (r['status'] as String).toLowerCase() == 'absent').length;
+              final leaveCount = compiledRows.where((r) {
+                final s = (r['status'] as String).toLowerCase();
+                return s.contains('leave') || s == 'holiday';
+              }).length;
+              final offCount = compiledRows.where((r) {
+                final s = (r['status'] as String).toLowerCase();
+                return s == 'day off' || !(r['isWorkingDay'] as bool? ?? true);
+              }).length;
+              final totalLateMinutes = compiledRows.fold<int>(0, (sum, r) => sum + (r['delay'] as int));
+
+              final filteredRows = compiledRows.where((row) {
+                if (_statusFilter == 'all') return true;
+                final s = (row['status'] as String).toLowerCase();
+                final isWorking = (row['isWorkingDay'] as bool? ?? true);
+                if (_statusFilter == 'off' || _statusFilter == 'day_off') {
+                  return s == 'day off' || !isWorking;
+                }
+                if (_statusFilter == 'on_duty' || _statusFilter == 'working') {
+                  return isWorking;
+                }
+                if (_statusFilter == 'present') return s == 'present' || s == 'active';
+                if (_statusFilter == 'late') return s == 'late';
+                if (_statusFilter == 'absent') return s == 'absent';
+                if (_statusFilter == 'leave') return s.contains('leave') || s == 'holiday';
+                return true;
+              }).toList();
+
+              final displayedRows = _sortDailyRows(filteredRows);
+
+              return Directionality(
+                textDirection: provider.currentLanguageDirection,
+                child: CallbackShortcuts(
+                  bindings: <ShortcutActivator, VoidCallback>{
+                    const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(routeCtx).pop(),
+                  },
+                  child: Focus(
+                    autofocus: true,
+                    child: Scaffold(
+                      backgroundColor: isDark ? const Color(0xFF0B1220) : const Color(0xFFF1F5F9),
+                      body: SafeArea(
+                        child: _buildDailyReportContent(
+                          context: overlayCtx,
+                          provider: provider,
+                          isDark: isDark,
+                          textColor: textColor,
+                          structures: structures,
+                          shifts: shifts,
+                          groups: groups,
+                          displayedRows: displayedRows,
+                          totalWorkforce: totalWorkforce,
+                          presentCount: presentCount,
+                          lateCount: lateCount,
+                          absentCount: absentCount,
+                          leaveCount: leaveCount,
+                          offCount: offCount,
+                          totalLateMinutes: totalLateMinutes,
+                          isFullScreen: true,
+                          onToggleFullScreen: () => Navigator.of(routeCtx).pop(),
+                          applyState: applyState,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildDailyReportContent({
     required BuildContext context,
+    required AttendanceProvider provider,
+    required bool isDark,
+    required Color textColor,
+    required List<OrgStructure> structures,
+    required List<WorkShift> shifts,
+    required List<EmployeeGroup> groups,
+    required List<Map<String, dynamic>> displayedRows,
     required int totalWorkforce,
     required int presentCount,
     required int lateCount,
@@ -974,220 +981,114 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     required int leaveCount,
     required int offCount,
     required int totalLateMinutes,
-    required int totalWorkedMinutes,
+    required bool isFullScreen,
+    required VoidCallback onToggleFullScreen,
+    required void Function(VoidCallback) applyState,
   }) {
-    final provider = Provider.of<AttendanceProvider>(context, listen: false);
-    final cards = [
-      _buildMiniKpiCard(
-        title: provider.translate('workforce_kpi'),
-        value: '$totalWorkforce',
-        subtitle: provider.translate('scheduled_users_subtitle'),
-        color: const Color(0xFF00E5CE),
-        icon: Icons.people_outline_rounded,
-        isActive: _statusFilter == 'all',
-        onTap: () => setState(() => _statusFilter = 'all'),
-      ),
-      _buildMiniKpiCard(
-        title: provider.translate('present'),
-        value: '$presentCount',
-        subtitle: provider.translate('on_duty_completed_subtitle'),
-        color: const Color(0xFF10B981),
-        icon: Icons.check_circle_outline_rounded,
-        isActive: _statusFilter == 'present',
-        onTap: () => setState(() => _statusFilter = 'present'),
-      ),
-      _buildMiniKpiCard(
-        title: provider.translate('late_kpi'),
-        value: '$lateCount',
-        subtitle: totalLateMinutes > 0
-            ? provider.translate('delay_subtitle', params: {'mins': '$totalLateMinutes'})
-            : provider.translate('on_time_subtitle'),
-        color: const Color(0xFFFF5C5C),
-        icon: Icons.alarm_rounded,
-        isActive: _statusFilter == 'late',
-        onTap: () => setState(() => _statusFilter = 'late'),
-      ),
-      _buildMiniKpiCard(
-        title: provider.translate('absent'),
-        value: '$absentCount',
-        subtitle: provider.translate('unexcused_off_subtitle'),
-        color: const Color(0xFFEF4444),
-        icon: Icons.cancel_outlined,
-        isActive: _statusFilter == 'absent',
-        onTap: () => setState(() => _statusFilter = 'absent'),
-      ),
-      _buildMiniKpiCard(
-        title: provider.translate('leave_holiday_kpi'),
-        value: '$leaveCount',
-        subtitle: provider.translate('approved_off_subtitle'),
-        color: const Color(0xFF818CF8),
-        icon: Icons.beach_access_rounded,
-        isActive: _statusFilter == 'leave',
-        onTap: () => setState(() => _statusFilter = 'leave'),
-      ),
-      _buildMiniKpiCard(
-        title: provider.translate('day_off_kpi'),
-        value: '$offCount',
-        subtitle: provider.translate('scheduled_off_subtitle'),
-        color: const Color(0xFF64748B),
-        icon: Icons.hotel_rounded,
-        isActive: _statusFilter == 'off',
-        onTap: () => setState(() => _statusFilter = _statusFilter == 'off' ? 'all' : 'off'),
-      ),
-    ];
+    final bool showDesktopTable = isWebOrDesktopLayout(context) || MediaQuery.of(context).size.width >= 780;
+    final outerPad = isFullScreen
+        ? const EdgeInsets.fromLTRB(6, 6, 6, 6)
+        : EdgeInsets.fromLTRB(8.0, 2.0, 8.0, showDesktopTable ? 8.0 : 80.0);
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth >= 1050) {
-          return Row(
-            children: [
-              for (int i = 0; i < cards.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                Expanded(child: cards[i]),
-              ],
-            ],
-          );
-        } else {
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              children: [
-                for (int i = 0; i < cards.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  SizedBox(width: 170, child: cards[i]),
-                ],
-              ],
-            ),
-          );
-        }
-      },
-    );
-  }
+    int sumAttendance = 0;
+    int sumRest = 0;
+    int sumDuty = 0;
+    int sumDelay = 0;
+    int sumEarly = 0;
+    int sumOvertime = 0;
+    for (final r in displayedRows) {
+      sumAttendance += r['attendance'] as int;
+      sumRest += r['rest'] as int;
+      sumDuty += r['duty'] as int;
+      sumDelay += r['delay'] as int;
+      sumEarly += r['earlyExit'] as int;
+      sumOvertime += r['overtime'] as int;
+    }
 
-  Widget _buildMiniKpiCard({
-    required String title,
-    required String value,
-    required String subtitle,
-    required Color color,
-    required IconData icon,
-    required bool isActive,
-    required VoidCallback onTap,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          decoration: BoxDecoration(
-            color: isDark
-                ? (isActive
-                    ? color.withValues(alpha: 0.15)
-                    : const Color(0xFF1E293B).withValues(alpha: 0.7))
-                : (isActive
-                    ? color.withValues(alpha: 0.12)
-                    : Colors.white.withValues(alpha: 0.9)),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isActive
-                  ? color
-                  : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-              width: isActive ? 1.5 : 1,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: isActive
-                    ? color.withValues(alpha: 0.2)
-                    : Colors.black.withValues(alpha: isDark ? 0.15 : 0.03),
-                blurRadius: isActive ? 8 : 4,
-                offset: const Offset(0, 2),
-              ),
-            ],
+    return Padding(
+      padding: outerPad,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildCompactTopToolbar(
+            context: context,
+            provider: provider,
+            isDark: isDark,
+            textColor: textColor,
+            structures: structures,
+            shifts: shifts,
+            groups: groups,
+            isFullScreen: isFullScreen,
+            onToggleFullScreen: onToggleFullScreen,
+            applyState: applyState,
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: Icon(icon, size: 15, color: color),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            title,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              color: isDark ? Colors.white70 : const Color(0xFF64748B),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        Text(
-                          value,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: isDark ? Colors.white : const Color(0xFF0F172A),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w500,
-                        color: isActive
-                            ? color
-                            : (isDark ? Colors.white38 : const Color(0xFF94A3B8)),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          const SizedBox(height: 6),
+          _buildCompactStatusAndPresetRibbon(
+            provider: provider,
+            isDark: isDark,
+            totalWorkforce: totalWorkforce,
+            presentCount: presentCount,
+            lateCount: lateCount,
+            absentCount: absentCount,
+            leaveCount: leaveCount,
+            offCount: offCount,
+            totalLateMinutes: totalLateMinutes,
+            applyState: applyState,
           ),
-        ),
+          const SizedBox(height: 6),
+          Expanded(
+            child: displayedRows.isEmpty
+                ? _buildEmptyState(context, isDark, textColor)
+                : showDesktopTable
+                    ? _DailyDataTable(
+                        rows: displayedRows,
+                        provider: provider,
+                        isDark: isDark,
+                        preset: _columnPreset,
+                        sortKey: _sortKey,
+                        sortAscending: _sortAscending,
+                        selectedRow: _selectedRow,
+                        onSort: (key) => _toggleSort(key, applyState),
+                        onRowTap: (row) {
+                          applyState(() {
+                            _selectedRow = _selectedRow == row ? null : row;
+                          });
+                        },
+                        onRowDoubleTap: (emp) => _openNewRequestForEmployee(context, provider, emp),
+                        onPunchTap: (row) => _showEmployeeDayDialog(context, row),
+                        formatMinutes: _formatMinutes,
+                        localizeClockTime: (ct) => _localizeClockTime(ct, provider),
+                        localizeStatus: (st) => _localizeStatus(st, provider),
+                        sumAttendance: sumAttendance,
+                        sumRest: sumRest,
+                        sumDuty: sumDuty,
+                        sumDelay: sumDelay,
+                        sumEarly: sumEarly,
+                        sumOvertime: sumOvertime,
+                      )
+                    : _buildMobileReportList(context, displayedRows, isDark, textColor),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildFilterBar({
+  Widget _buildCompactTopToolbar({
     required BuildContext context,
     required AttendanceProvider provider,
+    required bool isDark,
+    required Color textColor,
     required List<OrgStructure> structures,
     required List<WorkShift> shifts,
     required List<EmployeeGroup> groups,
-    required int totalMatching,
-    required int presentCount,
-    required int lateCount,
-    required int absentCount,
-    required int leaveCount,
+    required bool isFullScreen,
+    required VoidCallback onToggleFullScreen,
+    required void Function(VoidCallback) applyState,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor = isDark ? Colors.white : const Color(0xFF1E293B);
+    final isToday = DateUtils.isSameDay(_selectedDate, DateTime.now());
+    final formattedDate = DateFormat('EEE, d MMM yyyy').format(_selectedDate);
+    final surfaceBg = isDark ? const Color(0xFF141E30) : Colors.white;
+    final borderColor = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0);
 
     final bool hasActiveFilter = (_selectedStructureId != null && _selectedStructureId != 'all') ||
         (_selectedShiftId != null && _selectedShiftId != 'all') ||
@@ -1195,747 +1096,527 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
         _statusFilter != 'all' ||
         _searchController.text.trim().isNotEmpty;
 
-    return Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    final dateControls = Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        // Structure Filter Capsule Dropdown
-        _buildCapsuleDropdown(
-          label: provider.translate('structure'),
-          icon: Icons.apartment_rounded,
-          value: _selectedStructureId ?? 'all',
-          isDark: isDark,
-          items: [
-            DropdownMenuItem(
-              value: 'all',
-              child: Text(provider.translate('all_branches_structures')),
-            ),
-            ...structures.map((s) => DropdownMenuItem(
-                  value: s.id,
-                  child: Text(s.name),
-                )),
-          ],
-          onChanged: (val) {
-            setState(() {
-              _selectedStructureId = (val == 'all') ? null : val;
+        InkWell(
+          borderRadius: BorderRadius.circular(7),
+          onTap: () {
+            final newDate = _selectedDate.subtract(const Duration(days: 1));
+            applyState(() {
+              _selectedDate = newDate;
+              _selectedRow = null;
             });
+            _loadRecordsForDate(newDate);
           },
+          child: const Padding(
+            padding: EdgeInsets.all(5),
+            child: Icon(Icons.chevron_left_rounded, size: 20),
+          ),
         ),
-
-        // Shift Filter Capsule Dropdown
-        _buildCapsuleDropdown(
-          label: provider.translate('shift'),
-          icon: Icons.schedule_rounded,
-          value: _selectedShiftId ?? 'all',
-          isDark: isDark,
-          items: [
-            DropdownMenuItem(
-              value: 'all',
-              child: Text(provider.translate('all_shifts')),
-            ),
-            ...shifts.map((s) => DropdownMenuItem(
-                  value: s.id,
-                  child: Text('${s.name} (${s.startTime} - ${s.endTime})'),
-                )),
-          ],
-          onChanged: (val) {
-            setState(() {
-              _selectedShiftId = (val == 'all') ? null : val;
-            });
+        InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () async {
+            final picked = await showCompactDatePicker(
+              context: context,
+              initialDate: _selectedDate,
+              firstDate: DateTime(2020),
+              lastDate: DateTime(2035),
+            );
+            if (picked != null) {
+              applyState(() {
+                _selectedDate = picked;
+                _selectedRow = null;
+              });
+              _loadRecordsForDate(picked);
+            }
           },
-        ),
-
-        // Group Filter Capsule Dropdown
-        _buildCapsuleDropdown(
-          label: provider.translate('group'),
-          icon: Icons.group_outlined,
-          value: _selectedGroupId ?? 'all',
-          isDark: isDark,
-          items: [
-            DropdownMenuItem(
-              value: 'all',
-              child: Text(provider.translate('all_groups')),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: borderColor),
             ),
-            ...groups.map((g) => DropdownMenuItem(
-                  value: g.id,
-                  child: Text(g.name),
-                )),
-          ],
-          onChanged: (val) {
-            setState(() {
-              _selectedGroupId = (val == 'all') ? null : val;
-            });
-          },
-        ),
-
-        // Status / Duty Filter Capsule Dropdown (including Day Off)
-        _buildCapsuleDropdown(
-          label: provider.translate('status'),
-          icon: Icons.filter_list_rounded,
-          value: _statusFilter,
-          isDark: isDark,
-          items: [
-            DropdownMenuItem(
-              value: 'all',
-              child: Text(provider.translate('all_statuses')),
-            ),
-            DropdownMenuItem(
-              value: 'off',
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF64748B),
-                      shape: BoxShape.circle,
-                    ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.calendar_month_rounded, size: 15, color: Color(0xFF10B981)),
+                const SizedBox(width: 6),
+                Text(
+                  formattedDate,
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                  const SizedBox(width: 6),
-                  Text(provider.translate('day_off_filter')),
-                ],
-              ),
-            ),
-            DropdownMenuItem(
-              value: 'on_duty',
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF00E5CE),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(provider.translate('on_duty_filter')),
-                ],
-              ),
-            ),
-            DropdownMenuItem(
-              value: 'present',
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF10B981),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(provider.translate('present')),
-                ],
-              ),
-            ),
-            DropdownMenuItem(
-              value: 'late',
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFFF5C5C),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(provider.translate('late_kpi')),
-                ],
-              ),
-            ),
-            DropdownMenuItem(
-              value: 'absent',
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFEF4444),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(provider.translate('absent')),
-                ],
-              ),
-            ),
-            DropdownMenuItem(
-              value: 'leave',
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF818CF8),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(provider.translate('leave_holiday_kpi')),
-                ],
-              ),
-            ),
-          ],
-          onChanged: (val) {
-            setState(() {
-              _statusFilter = val ?? 'all';
-            });
-          },
-        ),
-
-        // Search Input Capsule
-        Container(
-          width: 200,
-          height: 32,
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E283C) : Colors.white,
-            borderRadius: BorderRadius.circular(50),
-            border: Border.all(
-              color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                ),
+                const SizedBox(width: 4),
+                Icon(Icons.arrow_drop_down_rounded, size: 16, color: textColor.withValues(alpha: 0.6)),
+              ],
             ),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Row(
+        ),
+        InkWell(
+          borderRadius: BorderRadius.circular(7),
+          onTap: () {
+            final newDate = _selectedDate.add(const Duration(days: 1));
+            applyState(() {
+              _selectedDate = newDate;
+              _selectedRow = null;
+            });
+            _loadRecordsForDate(newDate);
+          },
+          child: const Padding(
+            padding: EdgeInsets.all(5),
+            child: Icon(Icons.chevron_right_rounded, size: 20),
+          ),
+        ),
+        if (!isToday) ...[
+          const SizedBox(width: 6),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF10B981),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: const Size(0, 30),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+              elevation: 0,
+            ),
+            onPressed: () {
+              final now = DateTime.now();
+              applyState(() {
+                _selectedDate = now;
+                _selectedRow = null;
+              });
+              _loadRecordsForDate(now);
+            },
+            child: Text(provider.translate('today'), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ],
+    );
+
+    Widget buildSmallDropdown({
+      required String value,
+      required IconData icon,
+      required List<DropdownMenuItem<String>> items,
+      required ValueChanged<String?> onChanged,
+    }) {
+      final isFiltered = value != 'all';
+      return Container(
+        height: 34,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: isFiltered
+              ? const Color(0xFF00E5CE).withValues(alpha: isDark ? 0.14 : 0.08)
+              : (isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC)),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isFiltered ? const Color(0xFF00E5CE) : borderColor,
+          ),
+        ),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<String>(
+            value: items.any((i) => i.value == value) ? value : 'all',
+            isDense: true,
+            icon: Icon(icon, size: 15, color: isFiltered ? const Color(0xFF10B981) : null),
+            dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textColor),
+            items: items,
+            onChanged: onChanged,
+          ),
+        ),
+      );
+    }
+
+    final searchBox = SizedBox(
+      height: 34,
+      width: 185,
+      child: TextField(
+        controller: _searchController,
+        onChanged: (_) => applyState(() {}),
+        style: TextStyle(fontSize: 12.5, color: textColor),
+        decoration: InputDecoration(
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          hintText: provider.translate('search_user_hint'),
+          hintStyle: TextStyle(fontSize: 12, color: isDark ? Colors.white38 : Colors.grey),
+          prefixIcon: const Icon(Icons.search_rounded, size: 16),
+          prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          suffixIcon: _searchController.text.isNotEmpty
+              ? IconButton(
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(Icons.clear_rounded, size: 15),
+                  onPressed: () {
+                    _searchController.clear();
+                    applyState(() {});
+                  },
+                )
+              : null,
+          filled: true,
+          fillColor: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide(color: borderColor),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide(color: borderColor),
+          ),
+        ),
+      ),
+    );
+
+    final actionButtons = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF10B981),
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            minimumSize: const Size(0, 34),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            elevation: 0,
+          ),
+          icon: const Icon(Icons.table_chart_rounded, size: 15),
+          label: Text(provider.translate('excel_export_btn'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+          onPressed: () => _exportReport(context, provider, isPdf: false),
+        ),
+        const SizedBox(width: 6),
+        ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFFEF4444),
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            minimumSize: const Size(0, 34),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            elevation: 0,
+          ),
+          icon: const Icon(Icons.picture_as_pdf_rounded, size: 15),
+          label: Text(provider.translate('pdf_export_btn'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+          onPressed: () => _exportReport(context, provider, isPdf: true),
+        ),
+        const SizedBox(width: 6),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: isFullScreen
+                ? const Color(0xFFEF4444)
+                : (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7)),
+            side: BorderSide(
+              color: isFullScreen
+                  ? const Color(0xFFEF4444).withValues(alpha: 0.5)
+                  : const Color(0xFF0284C7).withValues(alpha: 0.45),
+            ),
+            backgroundColor: isFullScreen
+                ? const Color(0xFFEF4444).withValues(alpha: 0.1)
+                : const Color(0xFF0284C7).withValues(alpha: 0.08),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            minimumSize: const Size(0, 34),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
+          icon: Icon(
+            isFullScreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+            size: 17,
+          ),
+          label: Text(
+            provider.translate(isFullScreen ? 'exit_fullscreen' : 'fullscreen_table'),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+          ),
+          onPressed: onToggleFullScreen,
+        ),
+      ],
+    );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: surfaceBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor),
+      ),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: WrapAlignment.spaceBetween,
+        children: [
+          dateControls,
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Icon(Icons.search, size: 15, color: isDark ? Colors.white54 : Colors.grey),
-              const SizedBox(width: 5),
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: (val) => setState(() {}),
-                  style: TextStyle(fontSize: 11.5, color: textColor),
-                  decoration: InputDecoration(
-                    hintText: provider.translate('search_user_hint'),
-                    hintStyle: TextStyle(
-                      fontSize: 11.5,
-                      color: isDark ? Colors.white38 : Colors.grey,
+              buildSmallDropdown(
+                value: _selectedStructureId ?? 'all',
+                icon: Icons.apartment_rounded,
+                items: [
+                  DropdownMenuItem(value: 'all', child: Text(provider.translate('all_branches_structures'))),
+                  ...structures.map((s) => DropdownMenuItem(value: s.id, child: Text(s.name))),
+                ],
+                onChanged: (val) => applyState(() => _selectedStructureId = (val == 'all') ? null : val),
+              ),
+              buildSmallDropdown(
+                value: _selectedShiftId ?? 'all',
+                icon: Icons.schedule_rounded,
+                items: [
+                  DropdownMenuItem(value: 'all', child: Text(provider.translate('all_shifts'))),
+                  ...shifts.map((s) => DropdownMenuItem(value: s.id, child: Text('${s.name} (${s.startTime}-${s.endTime})'))),
+                ],
+                onChanged: (val) => applyState(() => _selectedShiftId = (val == 'all') ? null : val),
+              ),
+              buildSmallDropdown(
+                value: _selectedGroupId ?? 'all',
+                icon: Icons.group_outlined,
+                items: [
+                  DropdownMenuItem(value: 'all', child: Text(provider.translate('all_groups'))),
+                  ...groups.map((g) => DropdownMenuItem(value: g.id, child: Text(g.name))),
+                ],
+                onChanged: (val) => applyState(() => _selectedGroupId = (val == 'all') ? null : val),
+              ),
+              searchBox,
+              if (hasActiveFilter)
+                InkWell(
+                  borderRadius: BorderRadius.circular(7),
+                  onTap: () => applyState(() {
+                    _selectedStructureId = null;
+                    _selectedShiftId = null;
+                    _selectedGroupId = null;
+                    _statusFilter = 'all';
+                    _searchController.clear();
+                  }),
+                  child: Container(
+                    height: 34,
+                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEF4444).withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.3)),
                     ),
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: EdgeInsets.zero,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.clear_all_rounded, size: 15, color: Color(0xFFEF4444)),
+                        const SizedBox(width: 4),
+                        Text(
+                          provider.translate('clear_filters_btn'),
+                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFFEF4444)),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              if (_searchController.text.isNotEmpty)
-                GestureDetector(
-                  onTap: () {
-                    _searchController.clear();
-                    setState(() {});
-                  },
-                  child: Icon(Icons.close, size: 14, color: isDark ? Colors.white54 : Colors.grey),
+              actionButtons,
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCompactStatusAndPresetRibbon({
+    required AttendanceProvider provider,
+    required bool isDark,
+    required int totalWorkforce,
+    required int presentCount,
+    required int lateCount,
+    required int absentCount,
+    required int leaveCount,
+    required int offCount,
+    required int totalLateMinutes,
+    required void Function(VoidCallback) applyState,
+  }) {
+    final surfaceBg = isDark ? const Color(0xFF141E30) : Colors.white;
+    final borderColor = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0);
+
+    Widget presetChip({
+      required _DailyColumnPreset preset,
+      required String label,
+      required IconData icon,
+      required Color accent,
+    }) {
+      final isSelected = _columnPreset == preset;
+      return InkWell(
+        onTap: () => applyState(() => _columnPreset = preset),
+        borderRadius: BorderRadius.circular(8),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: isSelected ? accent.withValues(alpha: isDark ? 0.25 : 0.14) : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: isSelected ? accent.withValues(alpha: 0.7) : Colors.transparent),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 14, color: isSelected ? accent : (isDark ? Colors.white60 : const Color(0xFF64748B))),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                  color: isSelected ? (isDark ? Colors.white : accent) : (isDark ? Colors.white70 : const Color(0xFF475569)),
                 ),
+              ),
             ],
           ),
         ),
+      );
+    }
 
-        if (hasActiveFilter)
-          NeuButton(
-            label: provider.translate('clear_filters_btn'),
-            icon: const Icon(Icons.clear_all_rounded, size: 15),
-            variant: NeuButtonVariant.danger,
-            height: 32,
-            fontSize: 11,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            onPressed: () {
-              setState(() {
-                _selectedStructureId = null;
-                _selectedShiftId = null;
-                _selectedGroupId = null;
-                _statusFilter = 'all';
-                _searchController.clear();
-              });
-            },
-          ),
-      ],
-    );
-  }
-
-  Widget _buildCapsuleDropdown({
-    required String label,
-    required IconData icon,
-    required String value,
-    required bool isDark,
-    required List<DropdownMenuItem<String>> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    final textColor = isDark ? const Color(0xFF00F0D8) : const Color(0xFF102B94);
-    final isFiltered = value != 'all';
-
-    return Container(
-      height: 32,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E283C) : Colors.white,
-        borderRadius: BorderRadius.circular(50),
-        border: Border.all(
-          color: isFiltered
-              ? const Color(0xFF00E5CE)
-              : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-          width: 1.2,
-        ),
-        boxShadow: [
-          if (isFiltered)
-            BoxShadow(
-              color: const Color(0xFF00E5CE).withValues(alpha: 0.2),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
+    Widget statusPill({
+      required String key,
+      required String label,
+      required String value,
+      required Color color,
+      required IconData icon,
+    }) {
+      final isActive = _statusFilter == key;
+      return InkWell(
+        onTap: () => applyState(() {
+          _statusFilter = (isActive && key != 'all') ? 'all' : key;
+        }),
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: isActive ? color.withValues(alpha: 0.2) : color.withValues(alpha: isDark ? 0.1 : 0.08),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: isActive ? color : color.withValues(alpha: 0.28),
+              width: isActive ? 1.4 : 1,
             ),
-        ],
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: items.any((i) => i.value == value) ? value : 'all',
-          icon: Icon(Icons.arrow_drop_down, size: 18, color: textColor),
-          dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          style: TextStyle(
-            color: textColor,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
           ),
-          items: items,
-          onChanged: onChanged,
-        ),
-      ),
-    );
-  }
-
-  /// High-density responsive web table matching History screen
-  Widget _buildWebReportTable(
-    BuildContext context,
-    List<Map<String, dynamic>> rows,
-    bool isDark,
-    Color textColor,
-  ) {
-    final provider = Provider.of<AttendanceProvider>(context, listen: false);
-    const columnWidths = <int, TableColumnWidth>{
-      0: FlexColumnWidth(1.8), // Employee
-      1: FlexColumnWidth(1.3), // Structure
-      2: FlexColumnWidth(1.5), // Shift
-      3: FlexColumnWidth(1.1), // Group
-      4: FlexColumnWidth(1.6), // Clock Time
-      5: FlexColumnWidth(1.0), // Attendance
-      6: FlexColumnWidth(0.9), // Rest
-      7: FlexColumnWidth(0.9), // Duty
-      8: FlexColumnWidth(0.9), // Delay
-      9: FlexColumnWidth(0.9), // Early Exit
-      10: FlexColumnWidth(0.9), // Overtime
-      11: FlexColumnWidth(1.2), // Status
-    };
-
-    final headerBgColor = textColor.withValues(alpha: isDark ? 0.08 : 0.05);
-    final dividerColor = textColor.withValues(alpha: isDark ? 0.08 : 0.06);
-
-    return GlassContainer(
-      padding: EdgeInsets.zero,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final tableWidth = math.max(constraints.maxWidth, 1300.0);
-
-            return Scrollbar(
-              controller: _horizontalController,
-              thumbVisibility: true,
-              child: SingleChildScrollView(
-                controller: _horizontalController,
-                scrollDirection: Axis.horizontal,
-                physics: const ClampingScrollPhysics(),
-                child: SizedBox(
-                  width: tableWidth,
-                  height: constraints.maxHeight,
-                  child: Column(
-                    children: [
-                      // Sticky Fixed Header
-                      Container(
-                        decoration: BoxDecoration(
-                          color: headerBgColor,
-                          border: Border(
-                            bottom: BorderSide(color: dividerColor, width: 1.0),
-                          ),
-                        ),
-                        child: Table(
-                          columnWidths: columnWidths,
-                          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                          children: [
-                            TableRow(
-                              children: [
-                                _buildHeaderCell(provider.translate('employee_col'), textColor: textColor),
-                                _buildHeaderCell(provider.translate('branch_structure_col'), textColor: textColor),
-                                _buildHeaderCell(provider.translate('shift_timing_col'), textColor: textColor),
-                                _buildHeaderCell(provider.translate('group_col'), textColor: textColor),
-                                _buildHeaderCell(provider.translate('clock_time'), color: const Color(0xFF5B9BFF)),
-                                _buildHeaderCell(provider.translate('attendance_col'), textColor: textColor),
-                                _buildHeaderCell(provider.translate('rest_col'), color: const Color(0xFF2EBD96)),
-                                _buildHeaderCell(provider.translate('duty_col'), textColor: textColor),
-                                _buildHeaderCell(provider.translate('delay_col'), color: const Color(0xFFFF5C5C)),
-                                _buildHeaderCell(provider.translate('early_exit_col'), color: const Color(0xFFFF5C5C)),
-                                _buildHeaderCell(provider.translate('overtime_col'), color: isDark ? const Color(0xFF00FF87) : const Color(0xFF00A859)),
-                                _buildHeaderCell(provider.translate('status'), textColor: textColor),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Scrollable Body
-                      Expanded(
-                        child: Scrollbar(
-                          controller: _verticalController,
-                          thumbVisibility: true,
-                          child: SingleChildScrollView(
-                            controller: _verticalController,
-                            scrollDirection: Axis.vertical,
-                            physics: const BouncingScrollPhysics(),
-                            child: Table(
-                              columnWidths: columnWidths,
-                              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                              border: TableBorder(
-                                horizontalInside: BorderSide(color: dividerColor, width: 1.0),
-                                bottom: BorderSide(color: dividerColor, width: 1.0),
-                              ),
-                              children: rows.map((row) {
-                                final emp = row['employee'] as CompanyEmployee;
-                                final isSelected = _selectedRow == row;
-
-                                final rowColor = isSelected
-                                    ? (isDark
-                                        ? const Color(0xFF2E65FF).withValues(alpha: 0.22)
-                                        : const Color(0xFF2E65FF).withValues(alpha: 0.12))
-                                    : Colors.transparent;
-
-                                Widget wrapCell(Widget child) {
-                                  return MouseRegion(
-                                    cursor: SystemMouseCursors.click,
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: () {
-                                        setState(() {
-                                          _selectedRow = isSelected ? null : row;
-                                        });
-                                      },
-                                      onDoubleTap: () => _openNewRequestForEmployee(context, provider, emp),
-                                      child: child,
-                                    ),
-                                  );
-                                }
-
-                                final statusColor = row['statusColor'] as Color;
-                                final statusIcon = row['statusIcon'] as IconData;
-                                final statusText = row['status'] as String;
-
-                                final delayMins = row['delay'] as int;
-                                final earlyExitMins = row['earlyExit'] as int;
-                                final overtimeMins = row['overtime'] as int;
-
-                                return TableRow(
-                                  decoration: BoxDecoration(color: rowColor),
-                                  children: [
-                                    // 0: Employee
-                                    wrapCell(
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 10, vertical: 5),
-                                        child: Row(
-                                          children: [
-                                            CircleAvatar(
-                                              radius: 14,
-                                              backgroundColor: const Color(0xFF00E5CE)
-                                                  .withValues(alpha: 0.15),
-                                              child: Text(
-                                                emp.name.isNotEmpty
-                                                    ? emp.name[0].toUpperCase()
-                                                    : 'U',
-                                                style: const TextStyle(
-                                                  color: Color(0xFF00BD96),
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 13,
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Text(
-                                                    emp.name,
-                                                    style: TextStyle(
-                                                      fontWeight: FontWeight.w700,
-                                                      fontSize: 12,
-                                                      color: textColor,
-                                                    ),
-                                                    maxLines: 1,
-                                                    overflow: TextOverflow.ellipsis,
-                                                  ),
-                                                  Text(
-                                                    emp.position,
-                                                    style: TextStyle(
-                                                      fontSize: 10,
-                                                      color: textColor.withValues(alpha: 0.5),
-                                                    ),
-                                                    maxLines: 1,
-                                                    overflow: TextOverflow.ellipsis,
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-
-                                    // 1: Structure
-                                    wrapCell(
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 10, vertical: 5),
-                                        child: Text(
-                                          row['structureName'] as String,
-                                          style: TextStyle(fontSize: 12, color: textColor),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ),
-
-                                    // 2: Shift
-                                    wrapCell(
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 10, vertical: 5),
-                                        child: Text(
-                                          row['shiftName'] as String,
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w500,
-                                            color: textColor.withValues(alpha: 0.85),
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ),
-
-                                    // 3: Group
-                                    wrapCell(
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 10, vertical: 5),
-                                        child: Text(
-                                          row['groupName'] as String,
-                                          style: TextStyle(fontSize: 12, color: textColor),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ),
-
-                                    // 4: Clock Time
-                                    wrapCell(
-                                      Tooltip(
-                                        message: 'Click to view or delete punch sessions',
-                                        child: InkWell(
-                                          onTap: () => _showEmployeeDayDialog(context, row),
-                                          borderRadius: BorderRadius.circular(6),
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 10, vertical: 5),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Flexible(
-                                                  child: Text(
-                                                    _localizeClockTime(row['clockTime'] as String, provider),
-                                                    style: const TextStyle(
-                                                      fontSize: 12,
-                                                      fontWeight: FontWeight.w600,
-                                                      color: Color(0xFF5B9BFF),
-                                                      height: 1.2,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-
-                                    // 5: Attendance
-                                    wrapCell(
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 10, vertical: 5),
-                                        child: Text(
-                                          _formatMinutes(row['attendance'] as int),
-                                          style: TextStyle(fontSize: 12, color: textColor),
-                                        ),
-                                      ),
-                                    ),
-
-                                    // 6: Rest
-                                    wrapCell(
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 10, vertical: 5),
-                                        child: Text(
-                                          _formatMinutes(row['rest'] as int),
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: Color(0xFF2EBD96),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-
-                                    // 7: Duty
-                                    wrapCell(
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 10, vertical: 5),
-                                        child: Text(
-                                          _formatMinutes(row['duty'] as int),
-                                          style: TextStyle(fontSize: 12, color: textColor),
-                                        ),
-                                      ),
-                                    ),
-
-                                    // 8: Delay
-                                    wrapCell(
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 10, vertical: 5),
-                                        child: Text(
-                                          delayMins > 0 ? '${delayMins}m' : '-',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: delayMins > 0 ? FontWeight.bold : FontWeight.normal,
-                                            color: delayMins > 0
-                                                ? const Color(0xFFFF5C5C)
-                                                : textColor.withValues(alpha: 0.5),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-
-                                    // 9: Early Exit
-                                    wrapCell(
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 10, vertical: 5),
-                                        child: Text(
-                                          earlyExitMins > 0 ? '${earlyExitMins}m' : '-',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: earlyExitMins > 0 ? FontWeight.bold : FontWeight.normal,
-                                            color: earlyExitMins > 0
-                                                ? const Color(0xFFFF5C5C)
-                                                : textColor.withValues(alpha: 0.5),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-
-                                    // 10: Overtime
-                                    wrapCell(
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 10, vertical: 5),
-                                        child: Text(
-                                          overtimeMins > 0 ? _formatMinutes(overtimeMins) : '-',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: overtimeMins > 0 ? FontWeight.bold : FontWeight.normal,
-                                            color: overtimeMins > 0
-                                                ? (isDark ? const Color(0xFF00FF87) : const Color(0xFF00A859))
-                                                : textColor.withValues(alpha: 0.5),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-
-                                    // 11: Status Capsule Badge
-                                    wrapCell(
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 4),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                  horizontal: 8, vertical: 4),
-                                              decoration: BoxDecoration(
-                                                color: statusColor.withValues(alpha: 0.15),
-                                                borderRadius: BorderRadius.circular(50),
-                                                border: Border.all(
-                                                  color: statusColor.withValues(alpha: 0.4),
-                                                  width: 1,
-                                                ),
-                                              ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Icon(statusIcon, size: 12, color: statusColor),
-                                                  const SizedBox(width: 4),
-                                                  Text(
-                                                    _localizeStatus(statusText, provider),
-                                                    style: TextStyle(
-                                                      color: statusColor,
-                                                      fontSize: 11,
-                                                      fontWeight: FontWeight.bold,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              }).toList(),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 14, color: color),
+              const SizedBox(width: 5),
+              Text(
+                '$label: ',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white70 : const Color(0xFF475569),
                 ),
               ),
-            );
-          },
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
-    );
-  }
+      );
+    }
 
-  Widget _buildHeaderCell(String text, {Color? color, Color? textColor}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.bold,
-          color: color ?? textColor?.withValues(alpha: 0.85) ?? Colors.white70,
-        ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: surfaceBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                presetChip(
+                  preset: _DailyColumnPreset.all,
+                  label: provider.translate('view_all_columns'),
+                  icon: Icons.view_column_rounded,
+                  accent: const Color(0xFF3B82F6),
+                ),
+                const SizedBox(width: 4),
+                presetChip(
+                  preset: _DailyColumnPreset.timesAndHours,
+                  label: provider.translate('view_times_hours'),
+                  icon: Icons.access_time_rounded,
+                  accent: const Color(0xFF10B981),
+                ),
+                const SizedBox(width: 4),
+                presetChip(
+                  preset: _DailyColumnPreset.delaysAndOt,
+                  label: provider.translate('view_delays_ot'),
+                  icon: Icons.speed_rounded,
+                  accent: const Color(0xFFF59E0B),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(width: 1, height: 22, color: borderColor),
+          const SizedBox(width: 10),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  statusPill(
+                    key: 'all',
+                    label: provider.translate('workforce_kpi'),
+                    value: '$totalWorkforce',
+                    color: const Color(0xFF0284C7),
+                    icon: Icons.people_outline_rounded,
+                  ),
+                  const SizedBox(width: 7),
+                  statusPill(
+                    key: 'present',
+                    label: provider.translate('present'),
+                    value: '$presentCount',
+                    color: const Color(0xFF10B981),
+                    icon: Icons.check_circle_outline_rounded,
+                  ),
+                  const SizedBox(width: 7),
+                  statusPill(
+                    key: 'late',
+                    label: provider.translate('late_kpi'),
+                    value: totalLateMinutes > 0 ? '$lateCount (${totalLateMinutes}m)' : '$lateCount',
+                    color: const Color(0xFFF59E0B),
+                    icon: Icons.alarm_rounded,
+                  ),
+                  const SizedBox(width: 7),
+                  statusPill(
+                    key: 'absent',
+                    label: provider.translate('absent'),
+                    value: '$absentCount',
+                    color: const Color(0xFFEF4444),
+                    icon: Icons.cancel_outlined,
+                  ),
+                  const SizedBox(width: 7),
+                  statusPill(
+                    key: 'leave',
+                    label: provider.translate('leave_holiday_kpi'),
+                    value: '$leaveCount',
+                    color: const Color(0xFF818CF8),
+                    icon: Icons.beach_access_rounded,
+                  ),
+                  const SizedBox(width: 7),
+                  statusPill(
+                    key: 'off',
+                    label: provider.translate('day_off_kpi'),
+                    value: '$offCount',
+                    color: const Color(0xFF64748B),
+                    icon: Icons.hotel_rounded,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -2269,5 +1950,936 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
         );
       }
     }
+  }
+}
+
+class _DailyColDef {
+  final String key;
+  final String label;
+  final double width;
+  final Color accent;
+  final bool isNumeric;
+  final Widget Function(Map<String, dynamic> row, double colWidth) cellBuilder;
+  final Widget Function(double colWidth) totalBuilder;
+
+  const _DailyColDef({
+    required this.key,
+    required this.label,
+    required this.width,
+    required this.accent,
+    required this.isNumeric,
+    required this.cellBuilder,
+    required this.totalBuilder,
+  });
+}
+
+class _DailyDataTable extends StatefulWidget {
+  final List<Map<String, dynamic>> rows;
+  final AttendanceProvider provider;
+  final bool isDark;
+  final _DailyColumnPreset preset;
+  final String sortKey;
+  final bool sortAscending;
+  final Map<String, dynamic>? selectedRow;
+  final ValueChanged<String> onSort;
+  final ValueChanged<Map<String, dynamic>> onRowTap;
+  final ValueChanged<CompanyEmployee> onRowDoubleTap;
+  final ValueChanged<Map<String, dynamic>> onPunchTap;
+  final String Function(int) formatMinutes;
+  final String Function(String) localizeClockTime;
+  final String Function(String) localizeStatus;
+  final int sumAttendance;
+  final int sumRest;
+  final int sumDuty;
+  final int sumDelay;
+  final int sumEarly;
+  final int sumOvertime;
+
+  const _DailyDataTable({
+    required this.rows,
+    required this.provider,
+    required this.isDark,
+    required this.preset,
+    required this.sortKey,
+    required this.sortAscending,
+    required this.selectedRow,
+    required this.onSort,
+    required this.onRowTap,
+    required this.onRowDoubleTap,
+    required this.onPunchTap,
+    required this.formatMinutes,
+    required this.localizeClockTime,
+    required this.localizeStatus,
+    required this.sumAttendance,
+    required this.sumRest,
+    required this.sumDuty,
+    required this.sumDelay,
+    required this.sumEarly,
+    required this.sumOvertime,
+  });
+
+  @override
+  State<_DailyDataTable> createState() => _DailyDataTableState();
+}
+
+class _DailyDataTableState extends State<_DailyDataTable> {
+  final ScrollController _vertCtrl = ScrollController();
+  final ScrollController _headerHorizCtrl = ScrollController();
+  final ScrollController _bodyHorizCtrl = ScrollController();
+  final ScrollController _footerHorizCtrl = ScrollController();
+  bool _isSyncingHoriz = false;
+  int? _hoveredRow;
+
+  static const double _headerHeight = 52.0;
+  static const double _rowHeight = 56.0;
+  static const double _footerHeight = 46.0;
+  static const TextStyle _tabularNumBase = TextStyle(
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _bodyHorizCtrl.addListener(() => _syncHoriz(_bodyHorizCtrl, _headerHorizCtrl, _footerHorizCtrl));
+    _headerHorizCtrl.addListener(() => _syncHoriz(_headerHorizCtrl, _bodyHorizCtrl, _footerHorizCtrl));
+    _footerHorizCtrl.addListener(() => _syncHoriz(_footerHorizCtrl, _bodyHorizCtrl, _headerHorizCtrl));
+  }
+
+  void _syncHoriz(ScrollController src, ScrollController t1, ScrollController t2) {
+    if (_isSyncingHoriz || !src.hasClients) return;
+    _isSyncingHoriz = true;
+    final offset = src.offset;
+    for (final t in [t1, t2]) {
+      if (t.hasClients) {
+        final clamped = offset.clamp(0.0, t.position.maxScrollExtent);
+        if ((t.offset - clamped).abs() > 0.5) {
+          t.jumpTo(clamped);
+        }
+      }
+    }
+    _isSyncingHoriz = false;
+  }
+
+  void _scrollHorizontallyBy(double delta) {
+    if (!_bodyHorizCtrl.hasClients) return;
+    final target = (_bodyHorizCtrl.offset + delta).clamp(0.0, _bodyHorizCtrl.position.maxScrollExtent);
+    _bodyHorizCtrl.animateTo(
+      target,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  void dispose() {
+    _vertCtrl.dispose();
+    _headerHorizCtrl.dispose();
+    _bodyHorizCtrl.dispose();
+    _footerHorizCtrl.dispose();
+    super.dispose();
+  }
+
+  List<_DailyColDef> _buildColumnDefs() {
+    final p = widget.provider;
+    final isDark = widget.isDark;
+    final minsUnit = p.translate('unit_mins_short');
+    final mutedDashColor = isDark ? Colors.white24 : const Color(0xFFCBD5E1);
+    final primaryText = isDark ? Colors.white : const Color(0xFF0F172A);
+    final secondaryText = isDark ? Colors.white70 : const Color(0xFF475569);
+
+    Widget dash() => Text(
+          '—',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: mutedDashColor),
+        );
+
+    Widget numCell(String text, {Color? color, FontWeight weight = FontWeight.w700, double size = 14}) {
+      return Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: _tabularNumBase.copyWith(
+          fontSize: size,
+          fontWeight: weight,
+          color: color ?? primaryText,
+        ),
+      );
+    }
+
+    Widget badgeNum(String text, Color color, {bool strongBg = false}) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: strongBg ? (isDark ? 0.22 : 0.14) : (isDark ? 0.14 : 0.1)),
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(color: color.withValues(alpha: 0.32)),
+        ),
+        child: Text(
+          text,
+          maxLines: 1,
+          style: _tabularNumBase.copyWith(
+            fontSize: 13.5,
+            fontWeight: FontWeight.bold,
+            color: isDark ? color.withValues(alpha: 0.95) : color,
+          ),
+        ),
+      );
+    }
+
+    final colClockTime = _DailyColDef(
+      key: 'clockTime',
+      label: p.translate('clock_time'),
+      width: 175,
+      accent: const Color(0xFF3B82F6),
+      isNumeric: true,
+      cellBuilder: (row, _) {
+        final raw = row['clockTime'] as String;
+        final text = widget.localizeClockTime(raw);
+        final hasPunch = row['hasRecord'] as bool? ?? false;
+        return InkWell(
+          onTap: () => widget.onPunchTap(row),
+          borderRadius: BorderRadius.circular(7),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(
+              color: hasPunch
+                  ? const Color(0xFF3B82F6).withValues(alpha: isDark ? 0.15 : 0.08)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(
+                color: hasPunch
+                    ? const Color(0xFF3B82F6).withValues(alpha: 0.3)
+                    : Colors.transparent,
+              ),
+            ),
+            child: Text(
+              text,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: _tabularNumBase.copyWith(
+                fontSize: hasPunch ? 13 : 12,
+                fontWeight: hasPunch ? FontWeight.w700 : FontWeight.w500,
+                color: hasPunch ? const Color(0xFF2563EB) : secondaryText.withValues(alpha: 0.65),
+              ),
+            ),
+          ),
+        );
+      },
+      totalBuilder: (_) => dash(),
+    );
+
+    final colStatus = _DailyColDef(
+      key: 'status',
+      label: p.translate('status'),
+      width: 145,
+      accent: const Color(0xFF14B8A6),
+      isNumeric: true,
+      cellBuilder: (row, _) {
+        final statusColor = row['statusColor'] as Color;
+        final statusIcon = row['statusIcon'] as IconData;
+        final statusText = row['status'] as String;
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          decoration: BoxDecoration(
+            color: statusColor.withValues(alpha: isDark ? 0.18 : 0.12),
+            borderRadius: BorderRadius.circular(50),
+            border: Border.all(color: statusColor.withValues(alpha: 0.4)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(statusIcon, size: 13, color: statusColor),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  widget.localizeStatus(statusText),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+      totalBuilder: (_) => dash(),
+    );
+
+    final colAttendance = _DailyColDef(
+      key: 'attendance',
+      label: p.translate('attendance_col'),
+      width: 112,
+      accent: const Color(0xFF0F766E),
+      isNumeric: true,
+      cellBuilder: (row, _) {
+        final mins = row['attendance'] as int;
+        return mins > 0 ? numCell(widget.formatMinutes(mins), size: 14.5) : dash();
+      },
+      totalBuilder: (_) => widget.sumAttendance > 0
+          ? numCell(widget.formatMinutes(widget.sumAttendance), color: primaryText, size: 13.5)
+          : dash(),
+    );
+
+    final colRest = _DailyColDef(
+      key: 'rest',
+      label: p.translate('rest_col'),
+      width: 98,
+      accent: const Color(0xFF2EBD96),
+      isNumeric: true,
+      cellBuilder: (row, _) {
+        final mins = row['rest'] as int;
+        return mins > 0 ? numCell(widget.formatMinutes(mins), color: const Color(0xFF10B981), weight: FontWeight.w600) : dash();
+      },
+      totalBuilder: (_) => widget.sumRest > 0
+          ? numCell(widget.formatMinutes(widget.sumRest), color: const Color(0xFF10B981), size: 13.5)
+          : dash(),
+    );
+
+    final colDuty = _DailyColDef(
+      key: 'duty',
+      label: p.translate('duty_col'),
+      width: 110,
+      accent: const Color(0xFF64748B),
+      isNumeric: true,
+      cellBuilder: (row, _) {
+        final mins = row['duty'] as int;
+        return mins > 0 ? numCell(widget.formatMinutes(mins), color: secondaryText, weight: FontWeight.w600) : dash();
+      },
+      totalBuilder: (_) => widget.sumDuty > 0
+          ? numCell(widget.formatMinutes(widget.sumDuty), color: primaryText, size: 13.5)
+          : dash(),
+    );
+
+    final colDelay = _DailyColDef(
+      key: 'delay',
+      label: p.translate('delay_col'),
+      width: 106,
+      accent: const Color(0xFFEF4444),
+      isNumeric: true,
+      cellBuilder: (row, _) {
+        final mins = row['delay'] as int;
+        return mins > 0 ? badgeNum('$mins$minsUnit', const Color(0xFFEF4444), strongBg: true) : dash();
+      },
+      totalBuilder: (_) => widget.sumDelay > 0
+          ? numCell('${widget.sumDelay}$minsUnit', color: const Color(0xFFEF4444), size: 13.5)
+          : dash(),
+    );
+
+    final colEarly = _DailyColDef(
+      key: 'earlyExit',
+      label: p.translate('early_exit_col'),
+      width: 106,
+      accent: const Color(0xFFF97316),
+      isNumeric: true,
+      cellBuilder: (row, _) {
+        final mins = row['earlyExit'] as int;
+        return mins > 0 ? badgeNum('$mins$minsUnit', const Color(0xFFEA580C)) : dash();
+      },
+      totalBuilder: (_) => widget.sumEarly > 0
+          ? numCell('${widget.sumEarly}$minsUnit', color: const Color(0xFFEA580C), size: 13.5)
+          : dash(),
+    );
+
+    final colOvertime = _DailyColDef(
+      key: 'overtime',
+      label: p.translate('overtime_col'),
+      width: 114,
+      accent: const Color(0xFF10B981),
+      isNumeric: true,
+      cellBuilder: (row, _) {
+        final mins = row['overtime'] as int;
+        return mins > 0 ? badgeNum('+${widget.formatMinutes(mins)}', const Color(0xFF10B981), strongBg: true) : dash();
+      },
+      totalBuilder: (_) => widget.sumOvertime > 0
+          ? numCell('+${widget.formatMinutes(widget.sumOvertime)}', color: const Color(0xFF10B981), size: 13.5)
+          : dash(),
+    );
+
+    final colStructure = _DailyColDef(
+      key: 'structure',
+      label: p.translate('branch_structure_col'),
+      width: 130,
+      accent: const Color(0xFF64748B),
+      isNumeric: false,
+      cellBuilder: (row, _) => Text(
+        row['structureName'] as String,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: secondaryText),
+      ),
+      totalBuilder: (_) => const SizedBox.shrink(),
+    );
+
+    final colShift = _DailyColDef(
+      key: 'shift',
+      label: p.translate('shift_timing_col'),
+      width: 138,
+      accent: const Color(0xFF64748B),
+      isNumeric: false,
+      cellBuilder: (row, _) => Text(
+        row['shiftName'] as String,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: secondaryText),
+      ),
+      totalBuilder: (_) => const SizedBox.shrink(),
+    );
+
+    final colGroup = _DailyColDef(
+      key: 'group',
+      label: p.translate('group_col'),
+      width: 122,
+      accent: const Color(0xFF64748B),
+      isNumeric: false,
+      cellBuilder: (row, _) => Text(
+        row['groupName'] as String,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: secondaryText),
+      ),
+      totalBuilder: (_) => const SizedBox.shrink(),
+    );
+
+    switch (widget.preset) {
+      case _DailyColumnPreset.timesAndHours:
+        return [colClockTime, colStatus, colAttendance, colRest, colDuty];
+      case _DailyColumnPreset.delaysAndOt:
+        return [colClockTime, colStatus, colDelay, colEarly, colOvertime];
+      case _DailyColumnPreset.all:
+        return [
+          colClockTime,
+          colStatus,
+          colAttendance,
+          colRest,
+          colDuty,
+          colDelay,
+          colEarly,
+          colOvertime,
+          colStructure,
+          colShift,
+          colGroup,
+        ];
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = widget.isDark;
+    final rows = widget.rows;
+    final p = widget.provider;
+    final cols = _buildColumnDefs();
+
+    final cardBg = isDark ? const Color(0xFF141E30) : Colors.white;
+    final headerBg = isDark ? const Color(0xFF0F172A) : const Color(0xFF1E293B);
+    final frozenBg = isDark ? const Color(0xFF162236) : const Color(0xFFFAFBFD);
+    final footerBg = isDark ? const Color(0xFF18253A) : const Color(0xFFF1F5F9);
+    final gridLine = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0);
+    final hoverBg = isDark ? const Color(0xFF1D4ED8).withValues(alpha: 0.16) : const Color(0xFFEFF6FF);
+    final selectedBg = isDark ? const Color(0xFF2E65FF).withValues(alpha: 0.25) : const Color(0xFFDBEAFE);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: gridLine, width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.05),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(11),
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            dragDevices: {
+              PointerDeviceKind.touch,
+              PointerDeviceKind.mouse,
+              PointerDeviceKind.trackpad,
+            },
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final frozenWidth = constraints.maxWidth < 700 ? 185.0 : 255.0;
+              final availableMetricWidth = math.max(0.0, constraints.maxWidth - frozenWidth);
+              final rawTotalMetricWidth = cols.fold<double>(0.0, (s, c) => s + c.width);
+              final needsHorizScroll = rawTotalMetricWidth > availableMetricWidth + 1;
+              final scale = needsHorizScroll ? 1.0 : (availableMetricWidth / rawTotalMetricWidth);
+              final effectiveWidths = cols.map((c) => c.width * scale).toList();
+              final totalMetricWidth = effectiveWidths.fold<double>(0.0, (s, w) => s + w);
+
+              return Column(
+                children: [
+                  // 1. Sticky Header
+                  Container(
+                    height: _headerHeight,
+                    decoration: BoxDecoration(
+                      color: headerBg,
+                      border: Border(bottom: BorderSide(color: gridLine, width: 1.2)),
+                    ),
+                    child: Row(
+                      children: [
+                        InkWell(
+                          onTap: () => widget.onSort('name'),
+                          child: Container(
+                            width: frozenWidth,
+                            height: _headerHeight,
+                            padding: const EdgeInsetsDirectional.only(start: 12, end: 8),
+                            decoration: BoxDecoration(
+                              border: BorderDirectional(
+                                end: BorderSide(color: Colors.white.withValues(alpha: 0.14), width: 1.5),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      Text(
+                                        '#  ${p.translate('employee_col')}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
+                                          color: widget.sortKey == 'name'
+                                              ? const Color(0xFF34D399)
+                                              : Colors.white,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        widget.sortKey == 'name'
+                                            ? (widget.sortAscending ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded)
+                                            : Icons.unfold_more_rounded,
+                                        size: 14,
+                                        color: widget.sortKey == 'name'
+                                            ? const Color(0xFF34D399)
+                                            : Colors.white38,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (needsHorizScroll) ...[
+                                  InkWell(
+                                    onTap: () => _scrollHorizontallyBy(
+                                      Directionality.of(context) == TextDirection.rtl ? 280 : -280,
+                                    ),
+                                    borderRadius: BorderRadius.circular(5),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(3),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(alpha: 0.1),
+                                        borderRadius: BorderRadius.circular(5),
+                                      ),
+                                      child: const Icon(Icons.chevron_left_rounded, size: 16, color: Colors.white),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  InkWell(
+                                    onTap: () => _scrollHorizontallyBy(
+                                      Directionality.of(context) == TextDirection.rtl ? -280 : 280,
+                                    ),
+                                    borderRadius: BorderRadius.circular(5),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(3),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(alpha: 0.1),
+                                        borderRadius: BorderRadius.circular(5),
+                                      ),
+                                      child: const Icon(Icons.chevron_right_rounded, size: 16, color: Colors.white),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            controller: _headerHorizCtrl,
+                            scrollDirection: Axis.horizontal,
+                            physics: const ClampingScrollPhysics(),
+                            child: SizedBox(
+                              width: totalMetricWidth,
+                              height: _headerHeight,
+                              child: Row(
+                                children: [
+                                  for (int ci = 0; ci < cols.length; ci++)
+                                    _buildMetricHeaderCell(cols[ci], effectiveWidths[ci]),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // 2. Scrollable Body (pixel-locked vertical scroll)
+                  Expanded(
+                    child: Scrollbar(
+                      controller: _vertCtrl,
+                      thumbVisibility: true,
+                      child: SingleChildScrollView(
+                        controller: _vertCtrl,
+                        scrollDirection: Axis.vertical,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              width: frozenWidth,
+                              child: Column(
+                                children: [
+                                  for (int ri = 0; ri < rows.length; ri++)
+                                    _buildFrozenEmployeeCell(
+                                      row: rows[ri],
+                                      index: ri,
+                                      width: frozenWidth,
+                                      bg: widget.selectedRow == rows[ri]
+                                          ? selectedBg
+                                          : (_hoveredRow == ri
+                                              ? hoverBg
+                                              : (ri.isEven
+                                                  ? frozenBg
+                                                  : (isDark ? const Color(0xFF1A2840) : const Color(0xFFF4F7FB)))),
+                                      gridLine: gridLine,
+                                    ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: Scrollbar(
+                                controller: _bodyHorizCtrl,
+                                thumbVisibility: needsHorizScroll,
+                                child: SingleChildScrollView(
+                                  controller: _bodyHorizCtrl,
+                                  scrollDirection: Axis.horizontal,
+                                  physics: const ClampingScrollPhysics(),
+                                  child: SizedBox(
+                                    width: totalMetricWidth,
+                                    child: Column(
+                                      children: [
+                                        for (int ri = 0; ri < rows.length; ri++)
+                                          _buildMetricRow(
+                                            row: rows[ri],
+                                            index: ri,
+                                            cols: cols,
+                                            widths: effectiveWidths,
+                                            bg: widget.selectedRow == rows[ri]
+                                                ? selectedBg
+                                                : (_hoveredRow == ri
+                                                    ? hoverBg
+                                                    : (ri.isEven
+                                                        ? cardBg
+                                                        : (isDark
+                                                            ? Colors.white.withValues(alpha: 0.025)
+                                                            : const Color(0xFFF8FAFC)))),
+                                            gridLine: gridLine,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // 3. Pinned Totals Summary Footer
+                  Container(
+                    height: _footerHeight,
+                    decoration: BoxDecoration(
+                      color: footerBg,
+                      border: Border(top: BorderSide(color: gridLine, width: 1.5)),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: frozenWidth,
+                          height: _footerHeight,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          decoration: BoxDecoration(
+                            border: BorderDirectional(
+                              end: BorderSide(color: gridLine, width: 1.5),
+                            ),
+                          ),
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Row(
+                            children: [
+                              const Icon(Icons.functions_rounded, size: 17, color: Color(0xFF10B981)),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${p.translate('totals_summary_row')} (${rows.length})',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            controller: _footerHorizCtrl,
+                            scrollDirection: Axis.horizontal,
+                            physics: const ClampingScrollPhysics(),
+                            child: SizedBox(
+                              width: totalMetricWidth,
+                              height: _footerHeight,
+                              child: Row(
+                                children: [
+                                  for (int ci = 0; ci < cols.length; ci++)
+                                    Container(
+                                      width: effectiveWidths[ci],
+                                      height: _footerHeight,
+                                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                                      decoration: BoxDecoration(
+                                        border: BorderDirectional(
+                                          end: BorderSide(color: gridLine),
+                                        ),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: cols[ci].totalBuilder(effectiveWidths[ci]),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMetricHeaderCell(_DailyColDef col, double width) {
+    final isSorted = widget.sortKey == col.key;
+    return InkWell(
+      onTap: () => widget.onSort(col.key),
+      child: Container(
+        width: width,
+        height: _headerHeight,
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: col.accent, width: 3),
+          ),
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            border: BorderDirectional(
+              end: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+            ),
+          ),
+          alignment: col.isNumeric ? Alignment.center : AlignmentDirectional.centerStart,
+          child: Row(
+            mainAxisAlignment: col.isNumeric ? MainAxisAlignment.center : MainAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  col.label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: col.isNumeric ? TextAlign.center : TextAlign.start,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                    height: 1.15,
+                    color: isSorted ? const Color(0xFF34D399) : Colors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 3),
+              Icon(
+                isSorted
+                    ? (widget.sortAscending ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded)
+                    : Icons.unfold_more_rounded,
+                size: 13,
+                color: isSorted ? const Color(0xFF34D399) : Colors.white30,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFrozenEmployeeCell({
+    required Map<String, dynamic> row,
+    required int index,
+    required double width,
+    required Color bg,
+    required Color gridLine,
+  }) {
+    final isDark = widget.isDark;
+    final emp = row['employee'] as CompanyEmployee;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hoveredRow = index),
+      onExit: (_) {
+        if (_hoveredRow == index) setState(() => _hoveredRow = null);
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => widget.onRowTap(row),
+        onDoubleTap: () => widget.onRowDoubleTap(emp),
+        child: Container(
+          width: width,
+          height: _rowHeight,
+          decoration: BoxDecoration(
+            color: bg,
+            border: Border(
+              bottom: BorderSide(color: gridLine),
+            ),
+          ),
+          child: Container(
+            padding: const EdgeInsetsDirectional.only(start: 10, end: 6),
+            decoration: BoxDecoration(
+              border: BorderDirectional(
+                end: BorderSide(color: gridLine, width: 1.5),
+              ),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 24,
+                  child: Text(
+                    '${index + 1}',
+                    textAlign: TextAlign.center,
+                    style: _tabularNumBase.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                CircleAvatar(
+                  radius: 15,
+                  backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.16),
+                  child: Text(
+                    emp.name.isNotEmpty ? emp.name[0].toUpperCase() : '?',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF10B981),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        emp.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                        ),
+                      ),
+                      Text(
+                        '${emp.id} • ${emp.position}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  iconSize: 17,
+                  tooltip: widget.provider.translate('clock_time'),
+                  onPressed: () => widget.onPunchTap(row),
+                  icon: Icon(
+                    Icons.fingerprint_rounded,
+                    color: _hoveredRow == index
+                        ? const Color(0xFF3B82F6)
+                        : (isDark ? Colors.white38 : const Color(0xFF94A3B8)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMetricRow({
+    required Map<String, dynamic> row,
+    required int index,
+    required List<_DailyColDef> cols,
+    required List<double> widths,
+    required Color bg,
+    required Color gridLine,
+  }) {
+    final emp = row['employee'] as CompanyEmployee;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hoveredRow = index),
+      onExit: (_) {
+        if (_hoveredRow == index) setState(() => _hoveredRow = null);
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => widget.onRowTap(row),
+        onDoubleTap: () => widget.onRowDoubleTap(emp),
+        child: Container(
+          height: _rowHeight,
+          decoration: BoxDecoration(
+            color: bg,
+            border: Border(
+              bottom: BorderSide(color: gridLine),
+            ),
+          ),
+          child: Row(
+            children: [
+              for (int ci = 0; ci < cols.length; ci++)
+                Container(
+                  width: widths[ci],
+                  height: _rowHeight,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(
+                    border: BorderDirectional(
+                      end: BorderSide(color: gridLine),
+                    ),
+                  ),
+                  alignment: cols[ci].isNumeric ? Alignment.center : AlignmentDirectional.centerStart,
+                  child: cols[ci].cellBuilder(row, widths[ci]),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
