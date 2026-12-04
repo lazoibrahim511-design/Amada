@@ -150,5 +150,24 @@ void main() {
       expect(medialAndFinalLam.runes.contains(0xE009), isTrue); // medial ـڵـ in سڵاو
       expect(medialAndFinalLam.runes.contains(0xE007), isTrue); // final ـڵ in چڵ
     });
+
+    test('History PDF clock-time order reverses for RTL and preserves LTR', () {
+      expect(
+        ExportService.formatHistoryClockLines('06:13 - 18:39', isRtl: true),
+        equals(['18:39 - 06:13']),
+      );
+      expect(
+        ExportService.formatHistoryClockLines('06:13 - 18:39', isRtl: false),
+        equals(['06:13 - 18:39']),
+      );
+      expect(
+        ExportService.formatHistoryClockLines(
+          '06:13 - Active\n13:00 - 17:00',
+          isRtl: true,
+          activeLabel: 'چالاک',
+        ),
+        equals(['چالاک - 06:13', '17:00 - 13:00']),
+      );
+    });
   });
 }

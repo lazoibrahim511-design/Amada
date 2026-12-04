@@ -555,6 +555,46 @@ class ExportService {
     }
   }
 
+  /// Formats History `clockTime` strings so RTL exports display `outTime - inTime`
+  /// visually matching the app UI (`18:39 - 06:13`), while LTR stays `inTime - outTime`.
+  static List<String> formatHistoryClockLines(
+    String rawClock, {
+    required bool isRtl,
+    String noPunchLabel = 'No Punch',
+    String offDutyLabel = 'Off Duty',
+    String scheduledLabel = 'Scheduled',
+    String activeLabel = 'Active',
+    String missingLabel = 'Missing',
+  }) {
+    final trimmed = rawClock.trim();
+    if (trimmed.isEmpty || trimmed == '-') return const ['-'];
+    switch (trimmed) {
+      case 'No Punch':
+        return [noPunchLabel];
+      case 'Off Duty':
+        return [offDutyLabel];
+      case 'Scheduled':
+        return [scheduledLabel];
+    }
+    return trimmed
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .map((line) {
+          final localized = line
+              .replaceAll('Active', activeLabel)
+              .replaceAll('Missing', missingLabel);
+          if (isRtl && localized.contains(' - ')) {
+            final parts = localized.split(' - ');
+            if (parts.length == 2) {
+              return '${parts[1].trim()} - ${parts[0].trim()}';
+            }
+          }
+          return localized;
+        })
+        .toList();
+  }
+
   static Future<void> exportHistoryToPdf({
     required List<Map<String, dynamic>> records,
     required CompanyEmployee employee,
@@ -605,21 +645,53 @@ class ExportService {
           wrapAtChars: wrapAtChars,
         );
 
-    String localizeClock(String rawClock) {
-      final trimmed = rawClock.trim();
-      if (trimmed.isEmpty || trimmed == '-') return '-';
-      switch (trimmed) {
-        case 'No Punch':
-          return t('no_punch_label', 'No Punch');
-        case 'Off Duty':
-          return t('off_duty_label', 'Off Duty');
-        case 'Scheduled':
-          return t('scheduled_label', 'Scheduled');
+    List<String> localizeClockLines(String rawClock) => formatHistoryClockLines(
+          rawClock,
+          isRtl: isRtl,
+          noPunchLabel: t('no_punch_label', 'No Punch'),
+          offDutyLabel: t('off_duty_label', 'Off Duty'),
+          scheduledLabel: t('scheduled_label', 'Scheduled'),
+          activeLabel: t('active', 'Active'),
+          missingLabel: t('missing', 'Missing'),
+        );
+
+    pw.Widget buildClockLineWidget(String line, {required bool isPunch}) {
+      final hasKurdishOrArabic = _hasArabicOrKurdish(line);
+      final baseStyle = pw.TextStyle(
+        fontSize: 7.6,
+        fontWeight: isPunch ? pw.FontWeight.bold : pw.FontWeight.normal,
+        color: isPunch ? const PdfColor.fromInt(0xFF0F172A) : PdfColors.grey600,
+      );
+      if (!hasKurdishOrArabic) {
+        return pw.Text(
+          line,
+          textAlign: pw.TextAlign.center,
+          textDirection: pw.TextDirection.ltr,
+          style: baseStyle,
+        );
       }
-      return trimmed
-          .replaceAll('\n', ' / ')
-          .replaceAll('Active', t('active', 'Active'))
-          .replaceAll('Missing', t('missing', 'Missing'));
+      if (line.contains(' - ')) {
+        final parts = line.split(' - ');
+        if (parts.length == 2) {
+          pw.Widget seg(String s) => _hasArabicOrKurdish(s)
+              ? smartText(s, textAlign: pw.TextAlign.center, style: baseStyle)
+              : pw.Text(s, textDirection: pw.TextDirection.ltr, style: baseStyle);
+          return pw.Row(
+            mainAxisSize: pw.MainAxisSize.min,
+            mainAxisAlignment: pw.MainAxisAlignment.center,
+            children: [
+              seg(parts[0].trim()),
+              pw.Text(' - ', textDirection: pw.TextDirection.ltr, style: baseStyle),
+              seg(parts[1].trim()),
+            ],
+          );
+        }
+      }
+      return smartText(
+        line,
+        textAlign: pw.TextAlign.center,
+        style: baseStyle,
+      );
     }
 
     int sumAttendance = 0;
@@ -778,8 +850,9 @@ class ExportService {
                     final shiftWorkHours = (r['shiftWorkHours'] as String?) ?? '';
                     final hasRecord = r['hasRecord'] as bool? ?? false;
                     final rawClock = r['clockTime']?.toString() ?? '-';
-                    final clockText = localizeClock(rawClock);
-                    final isClockNumeric = RegExp(r'\d').hasMatch(clockText) && !_hasArabicOrKurdish(clockText);
+                    final clockLines = localizeClockLines(rawClock);
+                    final isClockNumeric =
+                        clockLines.any((l) => RegExp(r'\d').hasMatch(l));
 
                     final attMins = r['attendance'] as int? ?? 0;
                     final dutyMins = r['duty'] as int? ?? 0;
@@ -843,16 +916,25 @@ class ExportService {
                       ),
                       // Clock Time
                       cellPad(
-                        smartText(
-                          clockText,
-                          textAlign: pw.TextAlign.center,
-                          textDirection: isClockNumeric ? pw.TextDirection.ltr : null,
-                          style: pw.TextStyle(
-                            fontSize: 7.6,
-                            fontWeight: (hasRecord && isClockNumeric) ? pw.FontWeight.bold : pw.FontWeight.normal,
-                            color: (hasRecord && isClockNumeric) ? headerBg : PdfColors.grey600,
-                          ),
-                        ),
+                        clockLines.length == 1
+                            ? pw.Center(
+                                child: buildClockLineWidget(
+                                  clockLines.first,
+                                  isPunch: hasRecord && isClockNumeric,
+                                ),
+                              )
+                            : pw.Column(
+                                mainAxisSize: pw.MainAxisSize.min,
+                                children: [
+                                  for (int li = 0; li < clockLines.length; li++) ...[
+                                    if (li > 0) pw.SizedBox(height: 1.5),
+                                    buildClockLineWidget(
+                                      clockLines[li],
+                                      isPunch: hasRecord && isClockNumeric,
+                                    ),
+                                  ],
+                                ],
+                              ),
                       ),
                       // Attendance
                       cellPad(
