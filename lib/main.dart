@@ -53,11 +53,11 @@ void main() async {
     systemNavigationBarIconBrightness: isLight ? Brightness.dark : Brightness.light,
   ));
 
-  // Initialize Firebase with safe timeout so slow web/mobile connections or cold caches connect reliably
+  // Initialize Firebase with safe timeout so slow connections or cold caches never stall launch
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
-    ).timeout(const Duration(seconds: 15));
+    ).timeout(const Duration(seconds: 5));
 
     if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
       try {

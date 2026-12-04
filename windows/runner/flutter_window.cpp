@@ -65,8 +65,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               LPARAM const lparam) noexcept {
   static const UINT showMsg = ::RegisterWindowMessage(L"AMADA_ATTENDANCE_SHOW_WINDOW");
   if (message == showMsg) {
-    ShowWindow(hwnd, SW_SHOW);
-    ShowWindow(hwnd, SW_RESTORE);
+    ShowWindow(hwnd, SW_SHOWMAXIMIZED);
     SetForegroundWindow(hwnd);
     if (flutter_controller_) {
       flutter_controller_->ForceRedraw();

@@ -194,12 +194,27 @@ class _AttendanceOverviewChartState extends State<AttendanceOverviewChart> {
 
     final employees = provider.employees;
     final allRecords = provider.allCompanyRecords;
+    final minDate = dates.first.subtract(const Duration(days: 1));
+    final maxDate = dates.last.add(const Duration(days: 2));
+    final windowRecords = allRecords
+        .where((r) => !r.checkIn.isBefore(minDate) && !r.checkIn.isAfter(maxDate))
+        .toList();
+
     final Map<String, List<AttendanceRecord>> empRecordsMap = {};
     for (final emp in employees) {
-      final recs = allRecords.where((r) {
-        return provider.matchesEmployeeRecord(r, emp);
-      }).toList();
-      empRecordsMap[emp.id] = recs;
+      empRecordsMap[emp.id] = [];
+    }
+    for (final r in windowRecords) {
+      final directId = r.employeeId;
+      if (directId != null && empRecordsMap.containsKey(directId)) {
+        empRecordsMap[directId]!.add(r);
+      } else {
+        for (final emp in employees) {
+          if (provider.matchesEmployeeRecord(r, emp)) {
+            empRecordsMap[emp.id]!.add(r);
+          }
+        }
+      }
     }
 
     final List<_DayAttendanceStat> stats = [];
@@ -243,7 +258,12 @@ class _AttendanceOverviewChartState extends State<AttendanceOverviewChart> {
           }
         } else {
           final empRecs = empRecordsMap[emp.id] ?? const [];
-          final dayRecs = provider.getRecordsForDate(targetDate, emp: emp, recordsPool: empRecs);
+          final dayRecs = provider.getRecordsForDate(
+            targetDate,
+            emp: emp,
+            recordsPool: empRecs,
+            includeApprovedMissingPunches: false,
+          );
           if (dayRecs.isNotEmpty) {
             presentCount++;
           } else {
@@ -809,13 +829,15 @@ class DepartmentAttendanceChart extends StatelessWidget {
 
     // 1. Identify present employees today strictly scoped to current company employees
     final employees = provider.employees;
+    final yesterday = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 1));
+    final recentRecs = provider.allCompanyRecords.where((r) =>
+        !r.checkIn.isBefore(yesterday) &&
+        ((r.checkIn.year == now.year &&
+          r.checkIn.month == now.month &&
+          r.checkIn.day == now.day) ||
+         (r.checkOut == null && now.difference(r.checkIn).inHours.abs() < 24))).toList();
     final presentIds = employees.where((emp) {
-      return provider.allCompanyRecords.any((r) =>
-          provider.matchesEmployeeRecord(r, emp) &&
-          ((r.checkIn.year == now.year &&
-            r.checkIn.month == now.month &&
-            r.checkIn.day == now.day) ||
-           (r.checkOut == null && now.difference(r.checkIn).inHours.abs() < 24)));
+      return recentRecs.any((r) => provider.matchesEmployeeRecord(r, emp));
     }).map((e) => e.id).toSet();
 
     // 2. Map structures / departments
@@ -1036,29 +1058,31 @@ class RecentActivitiesList extends StatelessWidget {
 
     final List<_ActivityLogItem> activities = [];
 
-    // Helper to resolve employee by ID
+    final Map<String, CompanyEmployee> empById = {
+      for (final e in provider.employees) e.id: e,
+    };
+
+    // Helper to resolve employee by ID in O(1)
     CompanyEmployee getEmployee(String? empId) {
       if (empId == null || empId.isEmpty) {
         return CompanyEmployee(id: '', name: 'Staff Member', email: '', position: 'Staff', salaryCurrency: 'USD');
       }
-      return provider.employees.firstWhere(
-        (e) => e.id == empId,
-        orElse: () => CompanyEmployee(
-          id: empId,
-          name: empId == provider.employeeId ? provider.userName : 'Employee $empId',
-          email: '',
-          position: 'Staff',
-          salaryCurrency: 'USD',
-        ),
-      );
+      return empById[empId] ??
+          CompanyEmployee(
+            id: empId,
+            name: empId == provider.employeeId ? provider.userName : 'Employee $empId',
+            email: '',
+            position: 'Staff',
+            salaryCurrency: 'USD',
+          );
     }
 
-    final companyEmpIds = provider.employees.map((e) => e.id).toSet();
+    final companyEmpIds = empById.keys.toSet();
     if (provider.employeeId.isNotEmpty) companyEmpIds.add(provider.employeeId);
     final currentComp = provider.currentCompanyCode.trim().toLowerCase();
 
-    // 1. Process Attendance Records
-    for (final record in provider.allCompanyRecords) {
+    // 1. Process most recent Attendance Records (already sorted newest-first)
+    for (final record in provider.allCompanyRecords.take(80)) {
       if (record.companyCode != null && record.companyCode!.isNotEmpty && currentComp.isNotEmpty && currentComp != 'all') {
         if (record.companyCode!.toLowerCase() != currentComp) continue;
       }

@@ -69,32 +69,12 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
       const HrManagementScreen(isEmbedded: true, initialTab: HrTab.periodicReport), // index 15: Periodic Report
       const AiAssistantScreen(isEmbedded: true), // index 16: AI Assistant
     ];
-    _loadSavedTab();
   }
 
   @override
   void dispose() {
     _pageController.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadSavedTab() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final savedTab = prefs.getInt('main_nav_tab');
-      if (savedTab != null && savedTab >= 0 && savedTab < _pages.length) {
-        if (mounted) {
-          setState(() {
-            _selectedIndex = savedTab;
-          });
-          if (_pageController.hasClients && savedTab < 5) {
-            _pageController.jumpToPage(savedTab);
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('Failed to load saved tab: $e');
-    }
   }
 
   void onTabSelected(int index) async {

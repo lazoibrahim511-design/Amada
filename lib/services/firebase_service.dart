@@ -1104,8 +1104,12 @@ class FirebaseService {
         if (hasFallenBack) return;
         hasFallenBack = true;
         sub?.cancel();
-        debugPrint('Falling back to broad collectionGroup query while index is building...');
-        sub = _firestore.collectionGroup('user_records').snapshots().listen(
+        debugPrint('Falling back to single-field date query while composite index builds...');
+        Query<Map<String, dynamic>> fallbackQ = _firestore.collectionGroup('user_records');
+        if (since != null) {
+          fallbackQ = fallbackQ.where('checkIn', isGreaterThanOrEqualTo: since.toIso8601String());
+        }
+        sub = fallbackQ.snapshots().listen(
           (snapshot) {
             if (!controller.isClosed) controller.add(parseDocs(snapshot.docs));
           },
@@ -1187,9 +1191,13 @@ class FirebaseService {
       list.sort((a, b) => b.checkIn.compareTo(a.checkIn));
       return list;
     } catch (e) {
-      debugPrint('Optimized getRecordsForRange failed, trying broader fetch: $e');
+      debugPrint('Optimized getRecordsForRange failed, trying date-bounded fallback: $e');
       try {
-        final snapshot = await _firestore.collectionGroup('user_records').get();
+        final snapshot = await _firestore
+            .collectionGroup('user_records')
+            .where('checkIn', isGreaterThanOrEqualTo: from.toIso8601String())
+            .where('checkIn', isLessThanOrEqualTo: to.toIso8601String())
+            .get();
         final list = <AttendanceRecord>[];
         for (var doc in snapshot.docs) {
           try {

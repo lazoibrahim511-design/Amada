@@ -935,7 +935,7 @@ class ZkTecoService extends ChangeNotifier {
   void startAutoSync(AttendanceProvider provider, FirebaseService firebase, {bool triggerImmediately = true}) {
     stopAutoSync();
     if (triggerImmediately) {
-      _initialSyncTimer = Timer(const Duration(seconds: 4), () async {
+      _initialSyncTimer = Timer(const Duration(seconds: 8), () async {
         if (_autoSyncEnabled && !_isSyncing) {
           debugPrint('Running initial ZKTeco auto-sync...');
           await syncAllDevices(provider: provider, firebase: firebase);

@@ -45,6 +45,22 @@ class AttendanceProvider with ChangeNotifier {
   bool _isLoading = false;
   bool _isLoggedIn = false;
   final List<StreamSubscription> _subscriptions = [];
+  Timer? _batchNotifyTimer;
+  bool _pendingRecalc = false;
+  final Set<String> _healedEmployeeIds = {};
+  final Set<String> _fetchedHistoricalRanges = {};
+
+  void _scheduleBatchNotify({bool recalculate = false}) {
+    if (recalculate) _pendingRecalc = true;
+    _batchNotifyTimer?.cancel();
+    _batchNotifyTimer = Timer(const Duration(milliseconds: 80), () {
+      if (_pendingRecalc) {
+        _pendingRecalc = false;
+        recalculateAllStats();
+      }
+      notifyListeners();
+    });
+  }
 
   bool get isLoggedIn => _isLoggedIn;
 
@@ -167,10 +183,15 @@ class AttendanceProvider with ChangeNotifier {
       if (savedCompany != null && savedCompany.trim().isNotEmpty && savedCompany.trim().toLowerCase() != 'all') {
         _currentCompanyCode = savedCompany.trim().toLowerCase();
       }
-      await loadCompanyLicense(_currentCompanyCode);
-      if (_currentLicense == null && _currentCompanyCode != 'amada' && _currentCompanyCode != 'all') {
-        _currentCompanyCode = 'amada';
-        await loadCompanyLicense('amada');
+      if (_isLoggedIn) {
+        // Refresh license in background so Firestore listeners start immediately with zero startup stall
+        unawaited(loadCompanyLicense(_currentCompanyCode));
+      } else {
+        await loadCompanyLicense(_currentCompanyCode);
+        if (_currentLicense == null && _currentCompanyCode != 'amada' && _currentCompanyCode != 'all') {
+          _currentCompanyCode = 'amada';
+          await loadCompanyLicense('amada');
+        }
       }
       final isLoggedInSaved = prefs.getBool('isLoggedIn') ?? false;
       final savedEmployeeId = prefs.getString('loggedInEmployeeId');
@@ -954,12 +975,31 @@ class AttendanceProvider with ChangeNotifier {
 
   Future<void> loadHistoricalRecordsForRange(DateTime from, DateTime to) async {
     if (!_firebaseService.isAvailable) return;
+    // Last 30 days are already streamed live by streamAllRecords(since: 30 days ago)
+    final liveWindowCutoff = DateTime.now().subtract(const Duration(days: 28));
+    if (!from.isBefore(liveWindowCutoff)) {
+      return;
+    }
+
+    final filterCode = _currentCompanyCode == 'all' ? null : _currentCompanyCode;
+    final rangeKey =
+        '${filterCode ?? 'all'}|${from.year}-${from.month}-${from.day}_${to.year}-${to.month}-${to.day}';
+    if (_fetchedHistoricalRanges.contains(rangeKey)) {
+      return;
+    }
+
     try {
-      final historical = await _firebaseService.getRecordsForRange(from: from, to: to);
+      final historical = await _firebaseService.getRecordsForRange(
+        from: from,
+        to: to,
+        companyCode: filterCode,
+      );
+      _fetchedHistoricalRanges.add(rangeKey);
       if (historical.isNotEmpty) {
         _mergeCompanyRecords(historical);
-        recalculateAllStats();
-        notifyListeners();
+        final affectsSelectedMonth = !(to.isBefore(DateTime(_selectedMonth.year, _selectedMonth.month, 1)) ||
+            from.isAfter(DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0, 23, 59, 59)));
+        _scheduleBatchNotify(recalculate: affectsSelectedMonth);
       }
     } catch (e) {
       debugPrint('Error loading historical records: $e');
@@ -1256,6 +1296,8 @@ class AttendanceProvider with ChangeNotifier {
       _locations.clear();
       _payrollAdjustments.clear();
       _payrollClosures.clear();
+      _fetchedHistoricalRanges.clear();
+      _healedEmployeeIds.clear();
 
       await _loadPayrollClosuresFromPrefs();
       _listenToPayrollClosures();
@@ -1275,8 +1317,7 @@ class AttendanceProvider with ChangeNotifier {
         _payrollClosures.clear();
         _payrollClosures.addAll(data);
         _savePayrollClosuresToPrefs();
-        recalculateAllStats();
-        notifyListeners();
+        _scheduleBatchNotify(recalculate: true);
       });
     }
   }
@@ -1530,14 +1571,13 @@ class AttendanceProvider with ChangeNotifier {
     _initializeMockData();
     _initializeHRMockData();
     _initializeMockChats();
-    _loadAuthSession();
     _loadPayrollClosuresFromPrefs();
     _initializeFirebaseAndSync();
-    recalculateAllStats();
   }
 
   @override
   void dispose() {
+    _batchNotifyTimer?.cancel();
     _licenseSubscription?.cancel();
     for (var sub in _subscriptions) {
       sub.cancel();
@@ -1596,24 +1636,29 @@ class AttendanceProvider with ChangeNotifier {
       notifyListeners();
     }
 
-    // 3. Purge legacy mock requests and seed initial schema if empty
-    unawaited(
-      _firebaseService.purgeLegacyMockRequests().then((count) {
-        if (count > 0) {
-          _allCompanyRequests.removeWhere((r) => isMockRequestId(r.id, r.date, r.type));
-          for (var list in _allRequestsMap.values) {
-            list.removeWhere((r) => isMockRequestId(r.id, r.date, r.type));
+    // 3. Defer background maintenance (legacy cleanup & initial schema check) so startup UI is 100% responsive
+    Future.delayed(const Duration(seconds: 6), () async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final alreadyPurged = prefs.getBool('legacy_mock_purged_v1') ?? false;
+        if (!alreadyPurged) {
+          final count = await _firebaseService.purgeLegacyMockRequests();
+          await prefs.setBool('legacy_mock_purged_v1', true);
+          if (count > 0) {
+            _allCompanyRequests.removeWhere((r) => isMockRequestId(r.id, r.date, r.type));
+            for (var list in _allRequestsMap.values) {
+              list.removeWhere((r) => isMockRequestId(r.id, r.date, r.type));
+            }
+            _scheduleBatchNotify();
           }
-          notifyListeners();
         }
-      }).catchError((e) {
+      } catch (e) {
         debugPrint('Background purge legacy mock requests: $e');
-      }),
-    );
+      }
 
-    unawaited(
-      _firebaseService
-          .seedDefaultMockData(
+      if (_employees.isEmpty) {
+        try {
+          await _firebaseService.seedDefaultMockData(
             structures: _structures,
             shifts: _shifts,
             groups: _groups,
@@ -1622,11 +1667,12 @@ class AttendanceProvider with ChangeNotifier {
             testUserId: _employeeId,
             userRequests: defaultRequests,
             locations: _locations,
-          )
-          .catchError((e) {
-            debugPrint('Background seeding Firestore database completed/handled: $e');
-          }),
-    );
+          );
+        } catch (e) {
+          debugPrint('Background seeding Firestore database completed/handled: $e');
+        }
+      }
+    });
   }
 
   Future<void> _setupFirestoreListeners() async {
@@ -1643,7 +1689,7 @@ class AttendanceProvider with ChangeNotifier {
       _subscriptions.add(
         _firebaseService.streamCompanyProfile().listen((data) {
           _companyProfile = data;
-          notifyListeners();
+          _scheduleBatchNotify();
         }),
       );
 
@@ -1651,7 +1697,7 @@ class AttendanceProvider with ChangeNotifier {
         _firebaseService.streamCompanyLicenses().listen((data) {
           _allCompanies.clear();
           _allCompanies.addAll(data);
-          notifyListeners();
+          _scheduleBatchNotify();
         }),
       );
 
@@ -1659,8 +1705,7 @@ class AttendanceProvider with ChangeNotifier {
         _firebaseService.streamStructures(companyCode: filterCode).listen((data) {
           _structures.clear();
           _structures.addAll(data);
-          loadChatsForCurrentUser();
-          notifyListeners();
+          _scheduleBatchNotify();
         }),
       );
 
@@ -1668,7 +1713,7 @@ class AttendanceProvider with ChangeNotifier {
         _firebaseService.streamShifts(companyCode: filterCode).listen((data) {
           _shifts.clear();
           _shifts.addAll(data);
-          notifyListeners();
+          _scheduleBatchNotify();
         }),
       );
 
@@ -1676,7 +1721,7 @@ class AttendanceProvider with ChangeNotifier {
         _firebaseService.streamGroups(companyCode: filterCode).listen((data) {
           _groups.clear();
           _groups.addAll(data);
-          notifyListeners();
+          _scheduleBatchNotify();
         }),
       );
 
@@ -1703,7 +1748,9 @@ class AttendanceProvider with ChangeNotifier {
                 salaryHistory: [initialEntry],
               );
               _employees.add(healedEmp);
-              _firebaseService.saveEmployee(healedEmp);
+              if (_healedEmployeeIds.add(healedEmp.id)) {
+                _firebaseService.saveEmployee(healedEmp);
+              }
             } else {
               _employees.add(emp);
             }
@@ -1727,7 +1774,9 @@ class AttendanceProvider with ChangeNotifier {
               companyCode: '',
             );
             _employees.add(superAdmin);
-            _firebaseService.saveEmployee(superAdmin);
+            if (_healedEmployeeIds.add(superAdmin.id)) {
+              _firebaseService.saveEmployee(superAdmin);
+            }
           }
 
           // --- ENSURE CLIENT COMPANY ADMIN REMAINS (Only for valid, existing client companies) ---
@@ -1756,15 +1805,16 @@ class AttendanceProvider with ChangeNotifier {
                 salaryHistory: [],
               );
               _employees.add(clientAdmin);
-              _firebaseService.saveEmployee(clientAdmin);
+              if (_healedEmployeeIds.add(clientAdmin.id)) {
+                _firebaseService.saveEmployee(clientAdmin);
+              }
             }
           }
 
           _employees.sort(CompanyEmployee.compareById);
           _syncCurrentEmployeeInfo();
           _avatarPath = currentEmployee?.avatarUrl;
-          loadChatsForCurrentUser();
-          notifyListeners();
+          _scheduleBatchNotify(recalculate: true);
         }),
       );
 
@@ -1772,7 +1822,7 @@ class AttendanceProvider with ChangeNotifier {
         _firebaseService.streamHolidays(companyCode: filterCode).listen((data) {
           _holidays.clear();
           _holidays.addAll(data);
-          notifyListeners();
+          _scheduleBatchNotify();
         }),
       );
 
@@ -1780,7 +1830,7 @@ class AttendanceProvider with ChangeNotifier {
         _firebaseService.streamLocations(companyCode: filterCode).listen((data) {
           _locations.clear();
           _locations.addAll(data);
-          notifyListeners();
+          _scheduleBatchNotify();
         }),
       );
 
@@ -1788,8 +1838,7 @@ class AttendanceProvider with ChangeNotifier {
         _firebaseService.streamPayrollAdjustments().listen((data) {
           _payrollAdjustments.clear();
           _payrollAdjustments.addAll(data);
-          recalculateAllStats();
-          notifyListeners();
+          _scheduleBatchNotify(recalculate: true);
         }),
       );
 
@@ -1800,15 +1849,14 @@ class AttendanceProvider with ChangeNotifier {
           _records.clear();
           _records.addAll(data);
           _restoreActiveRecordFromRecords();
-          recalculateAllStats();
-          notifyListeners();
+          _scheduleBatchNotify(recalculate: true);
         }),
       );
 
       _subscriptions.add(
         _firebaseService.streamUserRequests(_employeeId, companyCode: _currentCompanyCode).listen((data) {
           _allRequestsMap[_employeeId] = data;
-          notifyListeners();
+          _scheduleBatchNotify();
         }),
       );
 
@@ -1817,7 +1865,7 @@ class AttendanceProvider with ChangeNotifier {
       _subscriptions.add(
         _firebaseService.streamAllRecords(since: thirtyDaysAgo, companyCode: filterCode).listen((data) {
           _mergeCompanyRecords(data);
-          notifyListeners();
+          _scheduleBatchNotify();
         }),
       );
 
@@ -1828,6 +1876,7 @@ class AttendanceProvider with ChangeNotifier {
             final key = '${p.employeeId.trim().toLowerCase()}_${p.punchTime.year}_${p.punchTime.month}_${p.punchTime.day}_${p.punchTime.hour}_${p.punchTime.minute}';
             _deletedPunchSignatures.add(key);
           }
+          _scheduleBatchNotify();
         }),
       );
 
@@ -1849,7 +1898,7 @@ class AttendanceProvider with ChangeNotifier {
               }
             }
           }
-          notifyListeners();
+          _scheduleBatchNotify();
         }),
       );
 
@@ -1864,15 +1913,16 @@ class AttendanceProvider with ChangeNotifier {
               }
             }
             if (hasNew) {
-              notifyListeners();
+              _scheduleBatchNotify();
             }
           }),
         );
       }
 
-      await loadChatsForCurrentUser();
-      if (!kIsWeb) {
-        await _setupPushNotifications();
+      if (!kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS)) {
+        unawaited(_setupPushNotifications());
       }
     } catch (e) {
       debugPrint('Error setting up Firestore listeners: $e');
@@ -1884,7 +1934,11 @@ class AttendanceProvider with ChangeNotifier {
       FlutterLocalNotificationsPlugin();
 
   Future<void> _setupPushNotifications() async {
-    if (kIsWeb) return;
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
+      return;
+    }
     try {
       final messaging = FirebaseMessaging.instance;
 

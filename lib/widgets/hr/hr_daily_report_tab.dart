@@ -50,7 +50,12 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
   void _loadRecordsForDate(DateTime date) {
     if (!mounted) return;
     final provider = Provider.of<AttendanceProvider>(context, listen: false);
+    // Last 28 days are already kept fresh in memory by the 30-day real-time stream
+    final liveWindowCutoff = DateTime.now().subtract(const Duration(days: 28));
     final from = DateTime(date.year, date.month, date.day).subtract(const Duration(days: 1));
+    if (!from.isBefore(liveWindowCutoff)) {
+      return;
+    }
     final to = DateTime(date.year, date.month, date.day, 23, 59, 59).add(const Duration(days: 1));
     provider.loadHistoricalRecordsForRange(from, to);
   }
@@ -147,6 +152,8 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     required CompanyEmployee emp,
     required DateTime date,
     required AttendanceProvider provider,
+    List<AttendanceRecord>? windowRecords,
+    List<Request>? allCombinedRequests,
   }) {
     final activeGroupId = provider.getGroupIdForDate(emp, date);
     final group = provider.groups.where((g) => g.id == activeGroupId).firstOrNull;
@@ -167,10 +174,11 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
         : 1020;
 
     // Compile day requests
-    final allRequests = [
-      ...provider.allCompanyRequests,
-      ...provider.requests,
-    ];
+    final allRequests = allCombinedRequests ??
+        [
+          ...provider.allCompanyRequests,
+          ...provider.requests,
+        ];
 
     final empRequests = allRequests.where((r) {
       return provider.matchesEmployeeRequest(r, emp);
@@ -179,6 +187,7 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     final dateRecords = provider.getRecordsForDate(
       date,
       emp: emp,
+      recordsPool: windowRecords,
       requestsPool: empRequests,
     );
     final sortedRecords = List<AttendanceRecord>.from(dateRecords)
@@ -637,12 +646,27 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
       return true;
     }).toList();
 
+    // Pre-filter records to +-2 days around _selectedDate ONCE per build
+    final winStart = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day)
+        .subtract(const Duration(days: 2));
+    final winEnd = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day, 23, 59, 59)
+        .add(const Duration(days: 2));
+    final windowRecords = provider.allCompanyRecords
+        .where((r) => !r.checkIn.isBefore(winStart) && !r.checkIn.isAfter(winEnd))
+        .toList();
+    final allCombinedRequests = [
+      ...provider.allCompanyRequests,
+      ...provider.requests,
+    ];
+
     // Compile daily attendance data for each matching employee
     final compiledRows = filteredEmployees
         .map((emp) => _compileEmployeeDayData(
               emp: emp,
               date: _selectedDate,
               provider: provider,
+              windowRecords: windowRecords,
+              allCombinedRequests: allCombinedRequests,
             ))
         .toList();
 
