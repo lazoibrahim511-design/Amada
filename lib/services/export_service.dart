@@ -658,7 +658,7 @@ class ExportService {
     pw.Widget buildClockLineWidget(String line, {required bool isPunch}) {
       final hasKurdishOrArabic = _hasArabicOrKurdish(line);
       final baseStyle = pw.TextStyle(
-        fontSize: 6.8,
+        fontSize: 7.4,
         fontWeight: isPunch ? pw.FontWeight.bold : pw.FontWeight.normal,
         color: isPunch ? const PdfColor.fromInt(0xFF0F172A) : PdfColors.grey600,
       );
@@ -737,7 +737,12 @@ class ExportService {
       ],
       isRtl: isRtl,
       isKurdish: isKurdish,
+      compact: true,
     );
+
+    final double rowVertPad = records.length <= 28
+        ? 5.0
+        : (records.length == 29 ? 4.7 : (records.length == 30 ? 4.4 : 4.0));
 
     final colDefs = <({String header, double flex})>[
       (header: t('date', 'Date'), flex: 1.40),
@@ -823,13 +828,13 @@ class ExportService {
                   children: orderedDefs
                       .map(
                         (d) => pw.Padding(
-                          padding: const pw.EdgeInsets.symmetric(horizontal: 2.5, vertical: 3.5),
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 2.5, vertical: 4.5),
                           child: smartText(
                             d.header,
                             textAlign: pw.TextAlign.center,
                             wrapAtChars: d.flex >= 1.2 ? 16 : 12,
                             style: pw.TextStyle(
-                              fontSize: (d.header.length > 14 && d.flex < 1.15) ? 6.2 : 6.7,
+                              fontSize: (d.header.length > 14 && d.flex < 1.15) ? 6.4 : 7.1,
                               fontWeight: pw.FontWeight.bold,
                               color: PdfColors.white,
                             ),
@@ -863,7 +868,7 @@ class ExportService {
                     final penaltyVal = (r['penalty'] as num? ?? 0).toDouble();
 
                     pw.Widget cellPad(pw.Widget child) => pw.Padding(
-                          padding: const pw.EdgeInsets.symmetric(horizontal: 2.5, vertical: 2.1),
+                          padding: pw.EdgeInsets.symmetric(horizontal: 2.5, vertical: rowVertPad),
                           child: child,
                         );
 
@@ -878,25 +883,25 @@ class ExportService {
                               ? [
                                   smartText(
                                     weekdayStr,
-                                    style: const pw.TextStyle(fontSize: 6.2, color: PdfColors.grey700),
+                                    style: const pw.TextStyle(fontSize: 6.7, color: PdfColors.grey700),
                                   ),
                                   pw.SizedBox(width: 3),
                                   pw.Text(
                                     ddMm,
                                     textDirection: pw.TextDirection.ltr,
-                                    style: pw.TextStyle(fontSize: 6.7, fontWeight: pw.FontWeight.bold, color: headerBg),
+                                    style: pw.TextStyle(fontSize: 7.3, fontWeight: pw.FontWeight.bold, color: headerBg),
                                   ),
                                 ]
                               : [
                                   pw.Text(
                                     ddMm,
                                     textDirection: pw.TextDirection.ltr,
-                                    style: pw.TextStyle(fontSize: 6.7, fontWeight: pw.FontWeight.bold, color: headerBg),
+                                    style: pw.TextStyle(fontSize: 7.3, fontWeight: pw.FontWeight.bold, color: headerBg),
                                   ),
                                   pw.SizedBox(width: 3),
                                   smartText(
                                     weekdayStr,
-                                    style: const pw.TextStyle(fontSize: 6.2, color: PdfColors.grey700),
+                                    style: const pw.TextStyle(fontSize: 6.7, color: PdfColors.grey700),
                                   ),
                                 ],
                         ),
@@ -904,12 +909,12 @@ class ExportService {
                       // Shift (single compact cell; shift hours already match Duty)
                       cellPad(
                         shiftName.isEmpty
-                            ? smartText('-', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 6.8, color: PdfColors.grey500))
+                            ? smartText('-', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 7.4, color: PdfColors.grey500))
                             : smartText(
                                 shiftName,
                                 textAlign: pw.TextAlign.center,
                                 wrapAtChars: 17,
-                                style: const pw.TextStyle(fontSize: 6.4),
+                                style: const pw.TextStyle(fontSize: 7.0),
                               ),
                       ),
                       // Clock Time
@@ -940,7 +945,7 @@ class ExportService {
                           _formatPdfMinsHHMM(attMins),
                           textAlign: pw.TextAlign.center,
                           textDirection: pw.TextDirection.ltr,
-                          style: pw.TextStyle(fontSize: 6.9, fontWeight: pw.FontWeight.bold, color: headerBg),
+                          style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: headerBg),
                         ),
                       ),
                       // Duty
@@ -949,7 +954,7 @@ class ExportService {
                           _formatPdfMinsHHMM(dutyMins),
                           textAlign: pw.TextAlign.center,
                           textDirection: pw.TextDirection.ltr,
-                          style: const pw.TextStyle(fontSize: 6.8, color: PdfColors.blueGrey700),
+                          style: const pw.TextStyle(fontSize: 7.4, color: PdfColors.blueGrey700),
                         ),
                       ),
                       // Delay
@@ -959,7 +964,7 @@ class ExportService {
                           textAlign: pw.TextAlign.center,
                           textDirection: pw.TextDirection.ltr,
                           style: pw.TextStyle(
-                            fontSize: 6.8,
+                            fontSize: 7.4,
                             fontWeight: delayMins > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
                             color: delayMins > 0 ? PdfColors.amber900 : PdfColors.grey500,
                           ),
@@ -972,7 +977,7 @@ class ExportService {
                           textAlign: pw.TextAlign.center,
                           textDirection: pw.TextDirection.ltr,
                           style: pw.TextStyle(
-                            fontSize: 6.8,
+                            fontSize: 7.4,
                             fontWeight: earlyMins > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
                             color: earlyMins > 0 ? PdfColors.deepOrange800 : PdfColors.grey500,
                           ),
@@ -985,7 +990,7 @@ class ExportService {
                           textAlign: pw.TextAlign.center,
                           textDirection: pw.TextDirection.ltr,
                           style: pw.TextStyle(
-                            fontSize: 6.8,
+                            fontSize: 7.4,
                             fontWeight: deficitMins > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
                             color: deficitMins > 0 ? PdfColors.red800 : PdfColors.grey500,
                           ),
@@ -998,7 +1003,7 @@ class ExportService {
                           textAlign: pw.TextAlign.center,
                           textDirection: pw.TextDirection.ltr,
                           style: pw.TextStyle(
-                            fontSize: 6.8,
+                            fontSize: 7.4,
                             fontWeight: extraMins > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
                             color: extraMins > 0 ? PdfColors.teal800 : PdfColors.grey500,
                           ),
@@ -1011,7 +1016,7 @@ class ExportService {
                           textAlign: pw.TextAlign.center,
                           textDirection: pw.TextDirection.ltr,
                           style: pw.TextStyle(
-                            fontSize: 6.8,
+                            fontSize: 7.4,
                             fontWeight: otMins > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
                             color: otMins > 0 ? PdfColors.green800 : PdfColors.grey500,
                           ),
@@ -1023,7 +1028,7 @@ class ExportService {
                           penaltyVal > 0 ? '${NumberFormat('#,##0').format(penaltyVal)} $currencyUnit' : '-',
                           textAlign: pw.TextAlign.center,
                           style: pw.TextStyle(
-                            fontSize: 6.5,
+                            fontSize: 7.1,
                             fontWeight: penaltyVal > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
                             color: penaltyVal > 0 ? PdfColors.purple800 : PdfColors.grey500,
                           ),
@@ -1042,12 +1047,12 @@ class ExportService {
                 // Totals Row
                 () {
                   pw.Widget totCell(String txt, {PdfColor color = headerBg, bool ltr = true}) => pw.Padding(
-                        padding: const pw.EdgeInsets.symmetric(horizontal: 2.5, vertical: 3.5),
+                        padding: const pw.EdgeInsets.symmetric(horizontal: 2.5, vertical: 4.5),
                         child: smartText(
                           txt,
                           textAlign: pw.TextAlign.center,
                           textDirection: ltr ? pw.TextDirection.ltr : null,
-                          style: pw.TextStyle(fontSize: 6.9, fontWeight: pw.FontWeight.bold, color: color),
+                          style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: color),
                         ),
                       );
                   final totalCells = <pw.Widget>[
@@ -1464,15 +1469,19 @@ class ExportService {
     List<({String label, String value, PdfColor accent, PdfColor bg})> items, {
     required bool isRtl,
     required bool isKurdish,
+    bool compact = false,
   }) {
     final boxes = items
         .map(
           (item) => pw.Expanded(
             child: pw.Container(
-              padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+              padding: pw.EdgeInsets.symmetric(
+                horizontal: compact ? 4.5 : 6,
+                vertical: compact ? 3 : 5,
+              ),
               decoration: pw.BoxDecoration(
                 color: item.bg,
-                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(5)),
+                borderRadius: pw.BorderRadius.all(pw.Radius.circular(compact ? 4 : 5)),
                 border: pw.Border.all(color: item.accent, width: 0.6),
               ),
               child: pw.Column(
@@ -1483,20 +1492,20 @@ class ExportService {
                     isRtl: isRtl,
                     preferUniQaidar: isKurdish,
                     style: pw.TextStyle(
-                      fontSize: 7,
+                      fontSize: compact ? 6.1 : 7,
                       color: PdfColors.blueGrey700,
                       fontWeight: pw.FontWeight.bold,
                     ),
                     maxLines: 1,
                   ),
-                  pw.SizedBox(height: 2),
+                  pw.SizedBox(height: compact ? 1 : 2),
                   _pdfSmartText(
                     item.value,
                     isRtl: isRtl,
                     preferUniQaidar: isKurdish,
                     textDirection: pw.TextDirection.ltr,
                     style: pw.TextStyle(
-                      fontSize: 10.5,
+                      fontSize: compact ? 8.6 : 10.5,
                       fontWeight: pw.FontWeight.bold,
                       color: item.accent,
                     ),
@@ -1508,10 +1517,11 @@ class ExportService {
         )
         .toList();
     final ordered = isRtl ? boxes.reversed.toList() : boxes;
+    final gap = compact ? 4.5 : 6.0;
     return pw.Row(
       children: [
         for (int i = 0; i < ordered.length; i++) ...[
-          if (i > 0) pw.SizedBox(width: 6),
+          if (i > 0) pw.SizedBox(width: gap),
           ordered[i],
         ],
       ],
