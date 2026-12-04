@@ -658,7 +658,7 @@ class ExportService {
     pw.Widget buildClockLineWidget(String line, {required bool isPunch}) {
       final hasKurdishOrArabic = _hasArabicOrKurdish(line);
       final baseStyle = pw.TextStyle(
-        fontSize: 7.6,
+        fontSize: 6.8,
         fontWeight: isPunch ? pw.FontWeight.bold : pw.FontWeight.normal,
         color: isPunch ? const PdfColor.fromInt(0xFF0F172A) : PdfColors.grey600,
       );
@@ -725,7 +725,7 @@ class ExportService {
         '${t('employee', 'Employee')}: ${employee.name}${employee.position.isNotEmpty ? " (${employee.position})" : ""}';
     final currencyUnit = t('iqd', isKurdish ? 'د.ع' : (isRtl ? 'د.ع' : 'IQD'));
 
-    final logoWidget = _decodePdfLogo(profile, size: 42);
+    final logoWidget = _decodePdfLogo(profile, size: 34);
     final kpiStrip = _buildPdfKpiStrip(
       [
         (label: t('total_attendance', 'Attendance'), value: _formatPdfMinsHHMM(sumAttendance, dashOnZero: false), accent: PdfColors.teal800, bg: const PdfColor.fromInt(0xFFF0FDFA)),
@@ -740,17 +740,17 @@ class ExportService {
     );
 
     final colDefs = <({String header, double flex})>[
-      (header: t('date', 'Date'), flex: 1.25),
-      (header: t('single_shift', isKurdish ? 'شەفت' : (isRtl ? 'الوردية' : 'Shift')), flex: 1.5),
-      (header: t('clock_time', 'Clock Time'), flex: 1.55),
-      (header: t('attendance', 'Attendance'), flex: 0.9),
-      (header: t('duty', 'Duty'), flex: 0.9),
-      (header: t('delay', 'Delay'), flex: 0.85),
+      (header: t('date', 'Date'), flex: 1.40),
+      (header: t('single_shift', isKurdish ? 'شەفت' : (isRtl ? 'الوردية' : 'Shift')), flex: 1.45),
+      (header: t('clock_time', 'Clock Time'), flex: 1.45),
+      (header: t('attendance', 'Attendance'), flex: 0.85),
+      (header: t('duty', 'Duty'), flex: 0.78),
+      (header: t('delay', 'Delay'), flex: 0.78),
       (header: t('early_exit', 'Early Exit'), flex: 1.05),
       (header: t('deficit', 'Deficit'), flex: 0.95),
-      (header: t('extra_time', 'Extra Time'), flex: 0.9),
-      (header: t('overtime', 'Overtime'), flex: 0.9),
-      (header: t('penalty', 'Penalty'), flex: 1.05),
+      (header: t('extra_time', 'Extra Time'), flex: 0.82),
+      (header: t('overtime', 'Overtime'), flex: 0.82),
+      (header: t('penalty', 'Penalty'), flex: 0.95),
     ];
 
     List<T> orderCols<T>(List<T> list) => isRtl ? list.reversed.toList() : list;
@@ -765,11 +765,11 @@ class ExportService {
 
     pdf.addPage(
       pw.MultiPage(
-        pageFormat: PdfPageFormat.a4.landscape.copyWith(
-          marginLeft: 16,
-          marginRight: 16,
-          marginTop: 14,
-          marginBottom: 16,
+        pageFormat: PdfPageFormat.a4.copyWith(
+          marginLeft: 12,
+          marginRight: 12,
+          marginTop: 10,
+          marginBottom: 10,
         ),
         textDirection: pw.TextDirection.ltr,
         theme: pdfTheme,
@@ -791,21 +791,21 @@ class ExportService {
               subtitleWidget: smartText(
                 empLine,
                 textAlign: isRtl ? pw.TextAlign.left : pw.TextAlign.right,
-                style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColors.blueGrey900),
+                style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.blueGrey900),
               ),
               extraInfoWidget: smartText(
                 '${t('month_label', isKurdish ? 'مانگ' : (isRtl ? 'الشهر' : 'Month'))}: $monthDisplay',
                 textAlign: isRtl ? pw.TextAlign.left : pw.TextAlign.right,
-                style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.blueGrey700),
+                style: const pw.TextStyle(fontSize: 8, color: PdfColors.blueGrey700),
               ),
               genLabel: genLabel,
               genDateStr: genDateStr,
               isRtl: isRtl,
               isKurdish: isKurdish,
             ),
-            pw.SizedBox(height: 8),
+            pw.SizedBox(height: 5),
             kpiStrip,
-            pw.SizedBox(height: 8),
+            pw.SizedBox(height: 5),
 
             pw.Table(
               columnWidths: columnWidths,
@@ -813,7 +813,7 @@ class ExportService {
               border: const pw.TableBorder(
                 top: pw.BorderSide(color: PdfColors.grey400, width: 0.7),
                 bottom: pw.BorderSide(color: PdfColors.grey400, width: 0.7),
-                horizontalInside: pw.BorderSide(color: PdfColors.grey300, width: 0.45),
+                horizontalInside: pw.BorderSide(color: PdfColors.grey300, width: 0.4),
               ),
               children: [
                 // Repeating Header Row
@@ -823,13 +823,13 @@ class ExportService {
                   children: orderedDefs
                       .map(
                         (d) => pw.Padding(
-                          padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 2.5, vertical: 3.5),
                           child: smartText(
                             d.header,
                             textAlign: pw.TextAlign.center,
-                            wrapAtChars: d.flex >= 1.2 ? 18 : 13,
+                            wrapAtChars: d.flex >= 1.2 ? 16 : 12,
                             style: pw.TextStyle(
-                              fontSize: (d.header.length > 14 && d.flex < 1.15) ? 7.3 : 8,
+                              fontSize: (d.header.length > 14 && d.flex < 1.15) ? 6.2 : 6.7,
                               fontWeight: pw.FontWeight.bold,
                               color: PdfColors.white,
                             ),
@@ -847,7 +847,6 @@ class ExportService {
                     final weekdayKey = DateFormat('EEEE').format(date).toLowerCase();
                     final weekdayStr = t(weekdayKey, DateFormat('EEE').format(date));
                     final shiftName = (r['shiftName'] as String?) ?? '';
-                    final shiftWorkHours = (r['shiftWorkHours'] as String?) ?? '';
                     final hasRecord = r['hasRecord'] as bool? ?? false;
                     final rawClock = r['clockTime']?.toString() ?? '-';
                     final clockLines = localizeClockLines(rawClock);
@@ -864,54 +863,53 @@ class ExportService {
                     final penaltyVal = (r['penalty'] as num? ?? 0).toDouble();
 
                     pw.Widget cellPad(pw.Widget child) => pw.Padding(
-                          padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3.6),
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 2.5, vertical: 2.1),
                           child: child,
                         );
 
+                    final ddMm = DateFormat('dd-MM').format(date);
                     final cells = <pw.Widget>[
-                      // Date + Weekday
+                      // Date + Weekday (compact 1-line layout to fit 31 days on 1 A4 Portrait page)
                       cellPad(
-                        pw.Column(
+                        pw.Row(
+                          mainAxisAlignment: pw.MainAxisAlignment.center,
                           mainAxisSize: pw.MainAxisSize.min,
-                          children: [
-                            pw.Text(
-                              DateFormat('dd-MM-yyyy').format(date),
-                              textAlign: pw.TextAlign.center,
-                              textDirection: pw.TextDirection.ltr,
-                              style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: headerBg),
-                            ),
-                            pw.SizedBox(height: 1),
-                            smartText(
-                              weekdayStr,
-                              textAlign: pw.TextAlign.center,
-                              style: const pw.TextStyle(fontSize: 6.8, color: PdfColors.grey600),
-                            ),
-                          ],
+                          children: isRtl
+                              ? [
+                                  smartText(
+                                    weekdayStr,
+                                    style: const pw.TextStyle(fontSize: 6.2, color: PdfColors.grey700),
+                                  ),
+                                  pw.SizedBox(width: 3),
+                                  pw.Text(
+                                    ddMm,
+                                    textDirection: pw.TextDirection.ltr,
+                                    style: pw.TextStyle(fontSize: 6.7, fontWeight: pw.FontWeight.bold, color: headerBg),
+                                  ),
+                                ]
+                              : [
+                                  pw.Text(
+                                    ddMm,
+                                    textDirection: pw.TextDirection.ltr,
+                                    style: pw.TextStyle(fontSize: 6.7, fontWeight: pw.FontWeight.bold, color: headerBg),
+                                  ),
+                                  pw.SizedBox(width: 3),
+                                  smartText(
+                                    weekdayStr,
+                                    style: const pw.TextStyle(fontSize: 6.2, color: PdfColors.grey700),
+                                  ),
+                                ],
                         ),
                       ),
-                      // Shift
+                      // Shift (single compact cell; shift hours already match Duty)
                       cellPad(
                         shiftName.isEmpty
-                            ? smartText('-', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey500))
-                            : pw.Column(
-                                mainAxisSize: pw.MainAxisSize.min,
-                                children: [
-                                  smartText(
-                                    shiftName,
-                                    textAlign: pw.TextAlign.center,
-                                    wrapAtChars: 18,
-                                    style: const pw.TextStyle(fontSize: 7.2),
-                                  ),
-                                  if (shiftWorkHours.isNotEmpty) ...[
-                                    pw.SizedBox(height: 1),
-                                    pw.Text(
-                                      '($shiftWorkHours)',
-                                      textAlign: pw.TextAlign.center,
-                                      textDirection: pw.TextDirection.ltr,
-                                      style: const pw.TextStyle(fontSize: 6.5, color: PdfColors.grey700),
-                                    ),
-                                  ],
-                                ],
+                            ? smartText('-', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 6.8, color: PdfColors.grey500))
+                            : smartText(
+                                shiftName,
+                                textAlign: pw.TextAlign.center,
+                                wrapAtChars: 17,
+                                style: const pw.TextStyle(fontSize: 6.4),
                               ),
                       ),
                       // Clock Time
@@ -927,7 +925,7 @@ class ExportService {
                                 mainAxisSize: pw.MainAxisSize.min,
                                 children: [
                                   for (int li = 0; li < clockLines.length; li++) ...[
-                                    if (li > 0) pw.SizedBox(height: 1.5),
+                                    if (li > 0) pw.SizedBox(height: 1),
                                     buildClockLineWidget(
                                       clockLines[li],
                                       isPunch: hasRecord && isClockNumeric,
@@ -942,7 +940,7 @@ class ExportService {
                           _formatPdfMinsHHMM(attMins),
                           textAlign: pw.TextAlign.center,
                           textDirection: pw.TextDirection.ltr,
-                          style: pw.TextStyle(fontSize: 7.6, fontWeight: pw.FontWeight.bold, color: headerBg),
+                          style: pw.TextStyle(fontSize: 6.9, fontWeight: pw.FontWeight.bold, color: headerBg),
                         ),
                       ),
                       // Duty
@@ -951,7 +949,7 @@ class ExportService {
                           _formatPdfMinsHHMM(dutyMins),
                           textAlign: pw.TextAlign.center,
                           textDirection: pw.TextDirection.ltr,
-                          style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.blueGrey700),
+                          style: const pw.TextStyle(fontSize: 6.8, color: PdfColors.blueGrey700),
                         ),
                       ),
                       // Delay
@@ -961,7 +959,7 @@ class ExportService {
                           textAlign: pw.TextAlign.center,
                           textDirection: pw.TextDirection.ltr,
                           style: pw.TextStyle(
-                            fontSize: 7.5,
+                            fontSize: 6.8,
                             fontWeight: delayMins > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
                             color: delayMins > 0 ? PdfColors.amber900 : PdfColors.grey500,
                           ),
@@ -974,7 +972,7 @@ class ExportService {
                           textAlign: pw.TextAlign.center,
                           textDirection: pw.TextDirection.ltr,
                           style: pw.TextStyle(
-                            fontSize: 7.5,
+                            fontSize: 6.8,
                             fontWeight: earlyMins > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
                             color: earlyMins > 0 ? PdfColors.deepOrange800 : PdfColors.grey500,
                           ),
@@ -987,7 +985,7 @@ class ExportService {
                           textAlign: pw.TextAlign.center,
                           textDirection: pw.TextDirection.ltr,
                           style: pw.TextStyle(
-                            fontSize: 7.5,
+                            fontSize: 6.8,
                             fontWeight: deficitMins > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
                             color: deficitMins > 0 ? PdfColors.red800 : PdfColors.grey500,
                           ),
@@ -1000,7 +998,7 @@ class ExportService {
                           textAlign: pw.TextAlign.center,
                           textDirection: pw.TextDirection.ltr,
                           style: pw.TextStyle(
-                            fontSize: 7.5,
+                            fontSize: 6.8,
                             fontWeight: extraMins > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
                             color: extraMins > 0 ? PdfColors.teal800 : PdfColors.grey500,
                           ),
@@ -1013,7 +1011,7 @@ class ExportService {
                           textAlign: pw.TextAlign.center,
                           textDirection: pw.TextDirection.ltr,
                           style: pw.TextStyle(
-                            fontSize: 7.5,
+                            fontSize: 6.8,
                             fontWeight: otMins > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
                             color: otMins > 0 ? PdfColors.green800 : PdfColors.grey500,
                           ),
@@ -1025,7 +1023,7 @@ class ExportService {
                           penaltyVal > 0 ? '${NumberFormat('#,##0').format(penaltyVal)} $currencyUnit' : '-',
                           textAlign: pw.TextAlign.center,
                           style: pw.TextStyle(
-                            fontSize: 7.3,
+                            fontSize: 6.5,
                             fontWeight: penaltyVal > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
                             color: penaltyVal > 0 ? PdfColors.purple800 : PdfColors.grey500,
                           ),
@@ -1044,12 +1042,12 @@ class ExportService {
                 // Totals Row
                 () {
                   pw.Widget totCell(String txt, {PdfColor color = headerBg, bool ltr = true}) => pw.Padding(
-                        padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                        padding: const pw.EdgeInsets.symmetric(horizontal: 2.5, vertical: 3.5),
                         child: smartText(
                           txt,
                           textAlign: pw.TextAlign.center,
                           textDirection: ltr ? pw.TextDirection.ltr : null,
-                          style: pw.TextStyle(fontSize: 7.8, fontWeight: pw.FontWeight.bold, color: color),
+                          style: pw.TextStyle(fontSize: 6.9, fontWeight: pw.FontWeight.bold, color: color),
                         ),
                       );
                   final totalCells = <pw.Widget>[
