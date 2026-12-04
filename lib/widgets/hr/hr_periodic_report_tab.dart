@@ -1,14 +1,17 @@
 import 'dart:math' as math;
+import 'dart:ui' show FontFeature, PointerDeviceKind;
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
 
 import '../../models/hr_models.dart';
 import '../../models/request_model.dart';
 import '../../providers/attendance_provider.dart';
 import '../../services/export_service.dart';
-import '../glass_container.dart';
 import '../compact_date_picker_dialog.dart';
+
+enum _ColumnGroupPreset { all, hoursAndOt, issuesAndPenalties, leaves }
 
 class HrPeriodicReportTab extends StatefulWidget {
   final String searchQuery;
@@ -31,14 +34,16 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
   String? _selectedStructureId;
   String? _selectedGroupId;
   late TextEditingController _searchController;
-  final ScrollController _horizontalController = ScrollController();
-  final ScrollController _verticalController = ScrollController();
 
   bool _isExporting = false;
 
-  String _selectedMetricFilter = 'all'; // 'all', 'overtime', 'deficit', 'delay', 'early_exit', 'absence', 'leave', 'penalties'
+  String _selectedMetricFilter = 'all'; // 'all', 'overtime', 'extra_time', 'deficit', 'delay', 'early_exit', 'absence', 'leave', 'penalties'
   String _filterOperator = '>='; // '>=', '<=', '>', '<', 'any'
   late TextEditingController _thresholdController;
+
+  _ColumnGroupPreset _columnPreset = _ColumnGroupPreset.all;
+  String _sortKey = 'name';
+  bool _sortAscending = true;
 
   @override
   void initState() {
@@ -64,8 +69,6 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
   void dispose() {
     _searchController.dispose();
     _thresholdController.dispose();
-    _horizontalController.dispose();
-    _verticalController.dispose();
     super.dispose();
   }
 
@@ -710,355 +713,561 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
       ));
     }
 
+    List<PeriodicReportRow> result = rows;
     if (_selectedMetricFilter != 'all') {
       final threshold = _parseThresholdToHours(_thresholdController.text);
-      return rows.where((row) {
+      result = rows.where((row) {
         return _matchesMetricFilter(row, _selectedMetricFilter, _filterOperator, threshold);
       }).toList();
     }
 
-    return rows;
+    return _sortRows(result);
+  }
+
+  List<PeriodicReportRow> _sortRows(List<PeriodicReportRow> input) {
+    final sorted = List<PeriodicReportRow>.from(input);
+    sorted.sort((a, b) {
+      int cmp;
+      switch (_sortKey) {
+        case 'dept':
+          cmp = a.structureName.toLowerCase().compareTo(b.structureName.toLowerCase());
+          break;
+        case 'group':
+          cmp = a.groupName.toLowerCase().compareTo(b.groupName.toLowerCase());
+          break;
+        case 'required':
+          cmp = a.requiredHours.compareTo(b.requiredHours);
+          break;
+        case 'actual':
+          cmp = a.actualWorkedHours.compareTo(b.actualWorkedHours);
+          break;
+        case 'deficit':
+          cmp = a.deficitHours.compareTo(b.deficitHours);
+          break;
+        case 'extra':
+          cmp = a.extraTimeHours.compareTo(b.extraTimeHours);
+          break;
+        case 'overtime':
+          cmp = a.totalOvertimeHours.compareTo(b.totalOvertimeHours);
+          break;
+        case 'delay':
+          cmp = a.delayMinutes.compareTo(b.delayMinutes);
+          break;
+        case 'early':
+          cmp = a.earlyExitMinutes.compareTo(b.earlyExitMinutes);
+          break;
+        case 'penalties':
+          cmp = a.penaltyDeductions.compareTo(b.penaltyDeductions);
+          break;
+        case 'absences':
+          cmp = a.absentDays.compareTo(b.absentDays);
+          break;
+        case 'daily_leaves':
+          cmp = a.dailyLeaveDays.compareTo(b.dailyLeaveDays);
+          break;
+        case 'hourly_leaves':
+          cmp = a.hourlyLeaveHours.compareTo(b.hourlyLeaveHours);
+          break;
+        case 'annual':
+          cmp = a.remainingAnnualHours.compareTo(b.remainingAnnualHours);
+          break;
+        case 'name':
+        default:
+          cmp = a.employee.name.toLowerCase().compareTo(b.employee.name.toLowerCase());
+          break;
+      }
+      if (cmp == 0) {
+        cmp = a.employee.name.toLowerCase().compareTo(b.employee.name.toLowerCase());
+      }
+      return _sortAscending ? cmp : -cmp;
+    });
+    return sorted;
+  }
+
+  void _toggleSort(String key, void Function(VoidCallback) applyState) {
+    applyState(() {
+      if (_sortKey == key) {
+        _sortAscending = !_sortAscending;
+      } else {
+        _sortKey = key;
+        _sortAscending = key == 'name' || key == 'dept' || key == 'group';
+      }
+    });
+  }
+
+  Future<void> _openFullScreenTable() async {
+    await Navigator.of(context, rootNavigator: true).push(
+      PageRouteBuilder<void>(
+        opaque: true,
+        barrierDismissible: false,
+        transitionDuration: const Duration(milliseconds: 180),
+        reverseTransitionDuration: const Duration(milliseconds: 150),
+        pageBuilder: (routeCtx, _, __) {
+          return StatefulBuilder(
+            builder: (overlayCtx, overlaySetState) {
+              void applyState(VoidCallback fn) {
+                if (mounted) {
+                  setState(fn);
+                } else {
+                  fn();
+                }
+                overlaySetState(() {});
+              }
+
+              final provider = overlayCtx.watch<AttendanceProvider>();
+              final isDark = Theme.of(overlayCtx).brightness == Brightness.dark;
+
+              return Directionality(
+                textDirection: provider.currentLanguageDirection,
+                child: CallbackShortcuts(
+                  bindings: <ShortcutActivator, VoidCallback>{
+                    const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(routeCtx).pop(),
+                  },
+                  child: Focus(
+                    autofocus: true,
+                    child: Scaffold(
+                      backgroundColor: isDark ? const Color(0xFF0B1220) : const Color(0xFFF1F5F9),
+                      body: SafeArea(
+                        child: _buildReportView(
+                          provider: provider,
+                          isDark: isDark,
+                          isFullScreen: true,
+                          onToggleFullScreen: () => Navigator.of(routeCtx).pop(),
+                          applyState: applyState,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AttendanceProvider>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final rows = _calculateReportRows(provider);
 
-    // Aggregate totals for KPI Cards
-    double aggDeficitHours = 0;
-    double aggExtraHours = 0;
-    double aggOvertimeHours = 0;
-    int aggDelayCount = 0;
-    int aggEarlyCount = 0;
-    double aggPenalties = 0;
-    int aggAbsences = 0;
-    int aggLeaves = 0;
-
-    for (var r in rows) {
-      aggDeficitHours += r.deficitHours;
-      aggExtraHours += r.extraTimeHours;
-      aggOvertimeHours += r.totalOvertimeHours;
-      aggDelayCount += r.delayCount;
-      aggEarlyCount += r.earlyExitCount;
-      aggPenalties += r.penaltyDeductions;
-      aggAbsences += r.absentDays;
-      aggLeaves += r.dailyLeaveDays;
-    }
-
-    return Column(
-      children: [
-        // Top Filter Bar & Time Presets
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 8.0),
-          child: Column(
-            children: [
-              _buildControlToolbar(provider, isDark, rows),
-              const SizedBox(height: 12),
-              _buildKpiSummaryCards(
-                isDark: isDark,
-                provider: provider,
-                totalDeficitHours: aggDeficitHours,
-                totalExtraHours: aggExtraHours,
-                totalOvertimeHours: aggOvertimeHours,
-                totalDelays: aggDelayCount,
-                totalEarlyExits: aggEarlyCount,
-                totalPenalties: aggPenalties,
-                totalAbsences: aggAbsences,
-                totalLeaves: aggLeaves,
-                totalEmployees: rows.length,
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 8),
-
-        // Main Data Table
-        Expanded(
-          child: rows.isEmpty
-              ? _buildEmptyState(isDark, provider)
-              : _buildReportTable(rows, isDark, provider),
-        ),
-      ],
+    return _buildReportView(
+      provider: provider,
+      isDark: isDark,
+      isFullScreen: false,
+      onToggleFullScreen: _openFullScreenTable,
+      applyState: (fn) {
+        if (mounted) setState(fn);
+      },
     );
   }
 
-  Widget _buildControlToolbar(AttendanceProvider provider, bool isDark, List<PeriodicReportRow> rows) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isMobile = constraints.maxWidth < 850;
+  Widget _buildReportView({
+    required AttendanceProvider provider,
+    required bool isDark,
+    required bool isFullScreen,
+    required VoidCallback onToggleFullScreen,
+    required void Function(VoidCallback) applyState,
+  }) {
+    final rows = _calculateReportRows(provider);
 
-        final modeAndDatePicker = Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Mode Segment
-            Container(
-              decoration: BoxDecoration(
-                color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0),
-                ),
-              ),
-              padding: const EdgeInsets.all(3),
-              child: Row(
-                children: [
-                  _buildModeButton(
-                    title: provider.translate('month_view'),
-                    isSelected: _isMonthMode,
-                    icon: Icons.calendar_month_outlined,
-                    onTap: () => setState(() => _isMonthMode = true),
+    double aggReqHours = 0;
+    double aggWorkedHours = 0;
+    double aggDeficitHours = 0;
+    double aggExtraHours = 0;
+    double aggOvertimeHours = 0;
+    int aggDelayMins = 0;
+    int aggDelayCount = 0;
+    int aggEarlyMins = 0;
+    int aggEarlyCount = 0;
+    double aggPenalties = 0;
+    int aggAbsences = 0;
+    int aggDailyLeaves = 0;
+    double aggHourlyLeaves = 0;
+
+    for (final r in rows) {
+      aggReqHours += r.requiredHours;
+      aggWorkedHours += r.actualWorkedHours;
+      aggDeficitHours += r.deficitHours;
+      aggExtraHours += r.extraTimeHours;
+      aggOvertimeHours += r.totalOvertimeHours;
+      aggDelayMins += r.delayMinutes;
+      aggDelayCount += r.delayCount;
+      aggEarlyMins += r.earlyExitMinutes;
+      aggEarlyCount += r.earlyExitCount;
+      aggPenalties += r.penaltyDeductions;
+      aggAbsences += r.absentDays;
+      aggDailyLeaves += r.dailyLeaveDays;
+      aggHourlyLeaves += r.hourlyLeaveHours;
+    }
+
+    final outerPad = isFullScreen
+        ? const EdgeInsets.fromLTRB(6, 6, 6, 6)
+        : const EdgeInsets.fromLTRB(8, 2, 8, 8);
+
+    return Padding(
+      padding: outerPad,
+      child: Column(
+        children: [
+          _buildCompactToolbar(
+            provider: provider,
+            isDark: isDark,
+            rows: rows,
+            isFullScreen: isFullScreen,
+            onToggleFullScreen: onToggleFullScreen,
+            applyState: applyState,
+          ),
+          const SizedBox(height: 6),
+          _buildCompactSummaryAndPresetsBar(
+            provider: provider,
+            isDark: isDark,
+            rowCount: rows.length,
+            totalDeficitHours: aggDeficitHours,
+            totalExtraHours: aggExtraHours,
+            totalOvertimeHours: aggOvertimeHours,
+            totalDelays: aggDelayCount,
+            totalEarlyExits: aggEarlyCount,
+            totalPenalties: aggPenalties,
+            totalAbsences: aggAbsences,
+            totalLeaves: aggDailyLeaves,
+            applyState: applyState,
+          ),
+          const SizedBox(height: 6),
+          Expanded(
+            child: rows.isEmpty
+                ? _buildEmptyState(isDark, provider)
+                : _PeriodicDataTable(
+                    rows: rows,
+                    provider: provider,
                     isDark: isDark,
+                    preset: _columnPreset,
+                    sortKey: _sortKey,
+                    sortAscending: _sortAscending,
+                    onSort: (key) => _toggleSort(key, applyState),
+                    onRowTap: (row) => _showAuditDialog(row, provider),
+                    totalReqHours: aggReqHours,
+                    totalWorkedHours: aggWorkedHours,
+                    totalDeficitHours: aggDeficitHours,
+                    totalExtraHours: aggExtraHours,
+                    totalOvertimeHours: aggOvertimeHours,
+                    totalDelayMins: aggDelayMins,
+                    totalDelayCount: aggDelayCount,
+                    totalEarlyMins: aggEarlyMins,
+                    totalEarlyCount: aggEarlyCount,
+                    totalPenalties: aggPenalties,
+                    totalAbsences: aggAbsences,
+                    totalDailyLeaves: aggDailyLeaves,
+                    totalHourlyLeaves: aggHourlyLeaves,
                   ),
-                  _buildModeButton(
-                    title: provider.translate('custom_range'),
-                    isSelected: !_isMonthMode,
-                    icon: Icons.date_range_outlined,
-                    onTap: () => setState(() => _isMonthMode = false),
-                    isDark: isDark,
-                  ),
-                ],
-              ),
-            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-            const SizedBox(width: 14),
+  Widget _buildCompactToolbar({
+    required AttendanceProvider provider,
+    required bool isDark,
+    required List<PeriodicReportRow> rows,
+    required bool isFullScreen,
+    required VoidCallback onToggleFullScreen,
+    required void Function(VoidCallback) applyState,
+  }) {
+    final surfaceBg = isDark ? const Color(0xFF141E30) : Colors.white;
+    final borderColor = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0);
 
-            // Date Picker Display
-            if (_isMonthMode) ...[
-              IconButton(
-                icon: const Icon(Icons.chevron_left_rounded),
-                tooltip: provider.translate('previous_month'),
-                onPressed: () => _onMonthChanged(DateTime(_selectedMonth.year, _selectedMonth.month - 1, 1)),
-              ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: surfaceBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isNarrow = constraints.maxWidth < 1100;
+
+          final dateControls = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(
-                  color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFCBD5E1),
-                  ),
+                  color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(8),
                 ),
+                padding: const EdgeInsets.all(2),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.calendar_today_rounded, size: 16, color: Color(0xFF10B981)),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${provider.translate('month_${_selectedMonth.month}')} ${_selectedMonth.year}',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                    _buildModeButton(
+                      title: provider.translate('month_view'),
+                      isSelected: _isMonthMode,
+                      icon: Icons.calendar_month_outlined,
+                      onTap: () => applyState(() => _isMonthMode = true),
+                      isDark: isDark,
+                    ),
+                    _buildModeButton(
+                      title: provider.translate('custom_range'),
+                      isSelected: !_isMonthMode,
+                      icon: Icons.date_range_outlined,
+                      onTap: () => applyState(() => _isMonthMode = false),
+                      isDark: isDark,
                     ),
                   ],
                 ),
               ),
-              IconButton(
-                icon: const Icon(Icons.chevron_right_rounded),
-                tooltip: provider.translate('next_month'),
-                onPressed: () => _onMonthChanged(DateTime(_selectedMonth.year, _selectedMonth.month + 1, 1)),
-              ),
-            ] else ...[
-              InkWell(
-                onTap: _pickDateRange,
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              const SizedBox(width: 8),
+              if (_isMonthMode) ...[
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () => applyState(() {
+                    _onMonthChanged(DateTime(_selectedMonth.year, _selectedMonth.month - 1, 1));
+                  }),
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(Icons.chevron_left_rounded, size: 20),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
                     color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.calendar_today_rounded, size: 14, color: Color(0xFF10B981)),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${provider.translate('month_${_selectedMonth.month}')} ${_selectedMonth.year}',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                      ),
+                    ],
+                  ),
+                ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () => applyState(() {
+                    _onMonthChanged(DateTime(_selectedMonth.year, _selectedMonth.month + 1, 1));
+                  }),
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(Icons.chevron_right_rounded, size: 20),
+                  ),
+                ),
+              ] else
+                InkWell(
+                  onTap: () async {
+                    await _pickDateRange();
+                    applyState(() {});
+                  },
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.5)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.date_range_rounded, size: 14, color: Color(0xFF10B981)),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${DateFormat('yyyy-MM-dd').format(_startDate)}  ➔  ${DateFormat('yyyy-MM-dd').format(_endDate)}',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                        ),
+                      ],
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.date_range_rounded, size: 16, color: Color(0xFF10B981)),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${DateFormat('yyyy-MM-dd').format(_startDate)}  ➔  ${DateFormat('yyyy-MM-dd').format(_endDate)}',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                      ),
-                      const SizedBox(width: 6),
-                      const Icon(Icons.arrow_drop_down_rounded, size: 18),
-                    ],
-                  ),
                 ),
-              ),
             ],
-          ],
-        );
+          );
 
-        final structureDropdown = Container(
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: isDark ? Colors.white24 : Colors.grey.shade300),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String?>(
-              value: _selectedStructureId,
-              hint: Text(provider.translate('all_structures_dropdown'), style: const TextStyle(fontSize: 12.5)),
-              icon: const Icon(Icons.apartment_rounded, size: 16),
-              items: [
-                DropdownMenuItem<String?>(
-                  value: null,
-                  child: Text(provider.translate('all_structures_dropdown'), style: const TextStyle(fontSize: 12.5)),
-                ),
-                ...provider.structures.map((s) => DropdownMenuItem<String?>(
-                      value: s.id,
-                      child: Text(s.name, style: const TextStyle(fontSize: 12.5)),
-                    )),
-              ],
-              onChanged: (val) => setState(() => _selectedStructureId = val),
+          final structureDropdown = Container(
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: borderColor),
             ),
-          ),
-        );
-
-        final groupDropdown = Container(
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: isDark ? Colors.white24 : Colors.grey.shade300),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String?>(
-              value: _selectedGroupId,
-              hint: Text(provider.translate('all_groups_dropdown'), style: const TextStyle(fontSize: 12.5)),
-              icon: const Icon(Icons.people_alt_outlined, size: 16),
-              items: [
-                DropdownMenuItem<String?>(
-                  value: null,
-                  child: Text(provider.translate('all_groups_dropdown'), style: const TextStyle(fontSize: 12.5)),
-                ),
-                ...provider.groups.map((g) => DropdownMenuItem<String?>(
-                      value: g.id,
-                      child: Text(g.name, style: const TextStyle(fontSize: 12.5)),
-                    )),
-              ],
-              onChanged: (val) => setState(() => _selectedGroupId = val),
-            ),
-          ),
-        );
-
-        final searchField = SizedBox(
-          height: 38,
-          child: TextField(
-            controller: _searchController,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              hintText: provider.translate('search_periodic_employee_hint'),
-              hintStyle: const TextStyle(fontSize: 12.5),
-              prefixIcon: const Icon(Icons.search_rounded, size: 18),
-              suffixIcon: _searchController.text.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.clear_rounded, size: 16),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() {});
-                      },
-                    )
-                  : null,
-              filled: true,
-              fillColor: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: isDark ? Colors.white24 : Colors.grey.shade300),
-              ),
-            ),
-          ),
-        );
-
-        final exportButtons = [
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF10B981),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              elevation: 0,
-            ),
-            icon: const Icon(Icons.table_chart_rounded, size: 16),
-            label: Text(provider.translate('excel_export_btn'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-            onPressed: _isExporting ? null : () => _exportExcel(rows, provider),
-          ),
-          const SizedBox(width: 8),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              elevation: 0,
-            ),
-            icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
-            label: Text(provider.translate('pdf_export_btn'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-            onPressed: _isExporting ? null : () => _exportPdf(rows, provider),
-          ),
-        ];
-
-        if (isMobile) {
-          return GlassContainer(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  child: modeAndDatePicker,
-                ),
-                const SizedBox(height: 10),
-                searchField,
-                const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  child: Row(
-                    children: [
-                      structureDropdown,
-                      const SizedBox(width: 8),
-                      groupDropdown,
-                      const SizedBox(width: 8),
-                      _buildMetricFilterControls(isDark, provider),
-                      const SizedBox(width: 10),
-                      ...exportButtons,
-                    ],
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String?>(
+                value: _selectedStructureId,
+                hint: Text(provider.translate('all_structures_dropdown'), style: const TextStyle(fontSize: 12)),
+                icon: const Icon(Icons.apartment_rounded, size: 15),
+                isDense: true,
+                items: [
+                  DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text(provider.translate('all_structures_dropdown'), style: const TextStyle(fontSize: 12)),
                   ),
-                ),
-              ],
+                  ...provider.structures.map((s) => DropdownMenuItem<String?>(
+                        value: s.id,
+                        child: Text(s.name, style: const TextStyle(fontSize: 12)),
+                      )),
+                ],
+                onChanged: (val) => applyState(() => _selectedStructureId = val),
+              ),
             ),
           );
-        }
 
-        return GlassContainer(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          final groupDropdown = Container(
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: borderColor),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String?>(
+                value: _selectedGroupId,
+                hint: Text(provider.translate('all_groups_dropdown'), style: const TextStyle(fontSize: 12)),
+                icon: const Icon(Icons.people_alt_outlined, size: 15),
+                isDense: true,
+                items: [
+                  DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text(provider.translate('all_groups_dropdown'), style: const TextStyle(fontSize: 12)),
+                  ),
+                  ...provider.groups.map((g) => DropdownMenuItem<String?>(
+                        value: g.id,
+                        child: Text(g.name, style: const TextStyle(fontSize: 12)),
+                      )),
+                ],
+                onChanged: (val) => applyState(() => _selectedGroupId = val),
+              ),
+            ),
+          );
+
+          final searchBox = SizedBox(
+            height: 34,
+            width: isNarrow ? 200 : 210,
+            child: TextField(
+              controller: _searchController,
+              onChanged: (_) => applyState(() {}),
+              style: const TextStyle(fontSize: 12.5),
+              decoration: InputDecoration(
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                hintText: provider.translate('search_periodic_employee_hint'),
+                hintStyle: const TextStyle(fontSize: 12),
+                prefixIcon: const Icon(Icons.search_rounded, size: 16),
+                prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                suffixIcon: _searchController.text.isNotEmpty
+                    ? IconButton(
+                        padding: EdgeInsets.zero,
+                        icon: const Icon(Icons.clear_rounded, size: 15),
+                        onPressed: () {
+                          _searchController.clear();
+                          applyState(() {});
+                        },
+                      )
+                    : null,
+                filled: true,
+                fillColor: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: borderColor),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: borderColor),
+                ),
+              ),
+            ),
+          );
+
+          final actionsRow = Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              modeAndDatePicker,
-              const SizedBox(height: 12),
-              Row(
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF10B981),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                  minimumSize: const Size(0, 34),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  elevation: 0,
+                ),
+                icon: const Icon(Icons.table_chart_rounded, size: 15),
+                label: Text(provider.translate('excel_export_btn'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                onPressed: _isExporting ? null : () => _exportExcel(rows, provider),
+              ),
+              const SizedBox(width: 6),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFEF4444),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                  minimumSize: const Size(0, 34),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  elevation: 0,
+                ),
+                icon: const Icon(Icons.picture_as_pdf_rounded, size: 15),
+                label: Text(provider.translate('pdf_export_btn'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                onPressed: _isExporting ? null : () => _exportPdf(rows, provider),
+              ),
+              const SizedBox(width: 6),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: isFullScreen
+                      ? const Color(0xFFEF4444)
+                      : (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7)),
+                  side: BorderSide(
+                    color: isFullScreen
+                        ? const Color(0xFFEF4444).withValues(alpha: 0.5)
+                        : const Color(0xFF0284C7).withValues(alpha: 0.45),
+                  ),
+                  backgroundColor: isFullScreen
+                      ? const Color(0xFFEF4444).withValues(alpha: 0.1)
+                      : const Color(0xFF0284C7).withValues(alpha: 0.08),
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                  minimumSize: const Size(0, 34),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                icon: Icon(
+                  isFullScreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+                  size: 17,
+                ),
+                label: Text(
+                  provider.translate(isFullScreen ? 'exit_fullscreen' : 'fullscreen_table'),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                ),
+                onPressed: onToggleFullScreen,
+              ),
+            ],
+          );
+
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              dateControls,
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   structureDropdown,
-                  const SizedBox(width: 10),
                   groupDropdown,
-                  const SizedBox(width: 10),
-                  _buildMetricFilterControls(isDark, provider),
-                  const SizedBox(width: 10),
-                  Expanded(child: searchField),
-                  const SizedBox(width: 12),
-                  ...exportButtons,
+                  _buildMetricFilterControls(isDark, provider, applyState),
+                  searchBox,
+                  actionsRow,
                 ],
               ),
             ],
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -1071,23 +1280,24 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(7),
+      borderRadius: BorderRadius.circular(6),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
         decoration: BoxDecoration(
           color: isSelected
               ? (isDark ? const Color(0xFF10B981).withValues(alpha: 0.25) : const Color(0xFF10B981))
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(6),
         ),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               icon,
-              size: 14,
+              size: 13,
               color: isSelected ? (isDark ? const Color(0xFF34D399) : Colors.white) : Colors.grey,
             ),
-            const SizedBox(width: 5),
+            const SizedBox(width: 4),
             Text(
               title,
               style: TextStyle(
@@ -1102,22 +1312,26 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
     );
   }
 
-  Widget _buildMetricFilterControls(bool isDark, AttendanceProvider provider) {
+  Widget _buildMetricFilterControls(
+    bool isDark,
+    AttendanceProvider provider,
+    void Function(VoidCallback) applyState,
+  ) {
     final isFiltering = _selectedMetricFilter != 'all';
     final isCount = _isCountMetric(_selectedMetricFilter);
 
     return Container(
-      height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      height: 34,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
         color: isFiltering
             ? const Color(0xFF3B82F6).withValues(alpha: isDark ? 0.15 : 0.08)
-            : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white),
+            : (isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC)),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: isFiltering
               ? const Color(0xFF3B82F6).withValues(alpha: 0.5)
-              : (isDark ? Colors.white24 : Colors.grey.shade300),
+              : (isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0)),
         ),
       ),
       child: Row(
@@ -1126,18 +1340,16 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
         children: [
           Icon(
             Icons.filter_alt_outlined,
-            size: 16,
+            size: 15,
             color: isFiltering ? const Color(0xFF3B82F6) : (isDark ? Colors.white60 : Colors.blueGrey),
           ),
-          const SizedBox(width: 6),
-
-          // Metric Dropdown
+          const SizedBox(width: 5),
           DropdownButtonHideUnderline(
             child: DropdownButton<String>(
               value: _selectedMetricFilter,
               isDense: true,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: 12,
                 fontWeight: isFiltering ? FontWeight.bold : FontWeight.w500,
                 color: isFiltering ? const Color(0xFF3B82F6) : (isDark ? Colors.white : const Color(0xFF1E293B)),
               ),
@@ -1154,7 +1366,7 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
               ],
               onChanged: (val) {
                 if (val != null) {
-                  setState(() {
+                  applyState(() {
                     _selectedMetricFilter = val;
                     if (_selectedMetricFilter == 'absence' || _selectedMetricFilter == 'leave') {
                       _thresholdController.text = '1';
@@ -1166,19 +1378,16 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
               },
             ),
           ),
-
           if (isFiltering) ...[
-            const SizedBox(width: 6),
-            Container(width: 1, height: 20, color: isDark ? Colors.white24 : Colors.grey.shade300),
-            const SizedBox(width: 6),
-
-            // Operator Dropdown
+            const SizedBox(width: 5),
+            Container(width: 1, height: 18, color: isDark ? Colors.white24 : Colors.grey.shade300),
+            const SizedBox(width: 5),
             DropdownButtonHideUnderline(
               child: DropdownButton<String>(
                 value: _filterOperator,
                 isDense: true,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.bold,
                   color: isDark ? Colors.white : const Color(0xFF0F172A),
                 ),
@@ -1191,22 +1400,19 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
                 ],
                 onChanged: (val) {
                   if (val != null) {
-                    setState(() => _filterOperator = val);
+                    applyState(() => _filterOperator = val);
                   }
                 },
               ),
             ),
-
             if (_filterOperator != 'any') ...[
-              const SizedBox(width: 6),
-
-              // Threshold text field
+              const SizedBox(width: 5),
               Container(
-                width: isCount ? 55 : 68,
-                height: 28,
+                width: isCount ? 48 : 60,
+                height: 24,
                 decoration: BoxDecoration(
                   color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(5),
                   border: Border.all(
                     color: const Color(0xFF3B82F6).withValues(alpha: 0.5),
                   ),
@@ -1215,37 +1421,31 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
                   controller: _thresholdController,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF3B82F6),
                   ),
                   decoration: InputDecoration(
                     isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 4, horizontal: 3),
                     border: InputBorder.none,
                     hintText: isCount ? '1' : '01:00',
-                    hintStyle: TextStyle(fontSize: 11, color: Colors.grey.shade400),
+                    hintStyle: TextStyle(fontSize: 10.5, color: Colors.grey.shade400),
                   ),
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) => applyState(() {}),
                 ),
               ),
-
-              // Quick preset popup for threshold
               PopupMenuButton<String>(
                 tooltip: provider.translate('quick_values'),
                 padding: EdgeInsets.zero,
-                iconSize: 18,
+                iconSize: 16,
                 icon: Icon(
                   Icons.arrow_drop_down_circle_outlined,
-                  size: 16,
+                  size: 15,
                   color: isDark ? Colors.white60 : Colors.blueGrey.shade600,
                 ),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                onSelected: (val) {
-                  setState(() {
-                    _thresholdController.text = val;
-                  });
-                },
+                onSelected: (val) => applyState(() => _thresholdController.text = val),
                 itemBuilder: (context) {
                   if (isCount) {
                     return [
@@ -1266,20 +1466,16 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
                 },
               ),
             ],
-
-            // Clear button
             InkWell(
-              onTap: () {
-                setState(() {
-                  _selectedMetricFilter = 'all';
-                  _filterOperator = '>=';
-                  _thresholdController.text = '01:00';
-                });
-              },
-              borderRadius: BorderRadius.circular(12),
+              onTap: () => applyState(() {
+                _selectedMetricFilter = 'all';
+                _filterOperator = '>=';
+                _thresholdController.text = '01:00';
+              }),
+              borderRadius: BorderRadius.circular(10),
               child: const Padding(
-                padding: EdgeInsets.all(4.0),
-                child: Icon(Icons.close_rounded, size: 15, color: Colors.grey),
+                padding: EdgeInsets.all(3.0),
+                child: Icon(Icons.close_rounded, size: 14, color: Colors.grey),
               ),
             ),
           ],
@@ -1288,9 +1484,10 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
     );
   }
 
-  Widget _buildKpiSummaryCards({
-    required bool isDark,
+  Widget _buildCompactSummaryAndPresetsBar({
     required AttendanceProvider provider,
+    required bool isDark,
+    required int rowCount,
     required double totalDeficitHours,
     required double totalExtraHours,
     required double totalOvertimeHours,
@@ -1299,427 +1496,245 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
     required double totalPenalties,
     required int totalAbsences,
     required int totalLeaves,
-    required int totalEmployees,
+    required void Function(VoidCallback) applyState,
   }) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isMobile = constraints.maxWidth < 800;
-        final tiles = [
-          _buildMetricTile(
-            title: provider.translate('total_deficit_card'),
-            value: '${totalDeficitHours.toStringAsFixed(1)} ${provider.translate('unit_hrs_short')}',
-            subtitle: provider.translate('missing_duty_hours_sub'),
-            icon: Icons.hourglass_bottom_rounded,
-            accentColor: const Color(0xFFEF4444),
-            isDark: isDark,
-          ),
-          _buildMetricTile(
-            title: provider.translate('total_overtime_card'),
-            value: '${totalOvertimeHours.toStringAsFixed(1)} ${provider.translate('unit_hrs_short')}',
-            subtitle: '${provider.translate('extra_time')}: ${totalExtraHours.toStringAsFixed(1)} ${provider.translate('unit_hrs_short')}',
-            icon: Icons.bolt_rounded,
-            accentColor: const Color(0xFF10B981),
-            isDark: isDark,
-          ),
-          _buildMetricTile(
-            title: provider.translate('delays_early_exits_card'),
-            value: '$totalDelays | $totalEarlyExits',
-            subtitle: provider.translate('lates_early_departs_sub'),
-            icon: Icons.timer_outlined,
-            accentColor: const Color(0xFFF59E0B),
-            isDark: isDark,
-          ),
-          _buildMetricTile(
-            title: provider.translate('penalties_deductions_card'),
-            value: '${totalPenalties.toStringAsFixed(1)} ${provider.translate('unit_days_short')}',
-            subtitle: provider.translate('policy_deductions_sub'),
-            icon: Icons.gavel_rounded,
-            accentColor: const Color(0xFF8B5CF6),
-            isDark: isDark,
-          ),
-          _buildMetricTile(
-            title: provider.translate('absences_leaves_card'),
-            value: '$totalAbsences ${provider.translate('unit_absences_short')} | $totalLeaves ${provider.translate('unit_leaves_short')}',
-            subtitle: provider.translate('for_n_employees_sub', params: {'count': '$totalEmployees'}),
-            icon: Icons.event_busy_rounded,
-            accentColor: const Color(0xFF0284C7),
-            isDark: isDark,
-          ),
-        ];
+    final surfaceBg = isDark ? const Color(0xFF141E30) : Colors.white;
+    final borderColor = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0);
 
-        if (isMobile) {
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              children: [
-                for (int i = 0; i < tiles.length; i++) ...[
-                  SizedBox(width: 155, child: tiles[i]),
-                  if (i < tiles.length - 1) const SizedBox(width: 10),
-                ],
-              ],
+    Widget presetChip({
+      required _ColumnGroupPreset preset,
+      required String label,
+      required IconData icon,
+      required Color accent,
+    }) {
+      final isSelected = _columnPreset == preset;
+      return InkWell(
+        onTap: () => applyState(() => _columnPreset = preset),
+        borderRadius: BorderRadius.circular(8),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? accent.withValues(alpha: isDark ? 0.25 : 0.14)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: isSelected ? accent.withValues(alpha: 0.7) : Colors.transparent,
             ),
-          );
-        }
-
-        return Row(
-          children: [
-            for (int i = 0; i < tiles.length; i++) ...[
-              Expanded(child: tiles[i]),
-              if (i < tiles.length - 1) const SizedBox(width: 10),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 14,
+                color: isSelected ? accent : (isDark ? Colors.white60 : const Color(0xFF64748B)),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                  color: isSelected
+                      ? (isDark ? Colors.white : accent)
+                      : (isDark ? Colors.white70 : const Color(0xFF475569)),
+                ),
+              ),
             ],
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildMetricTile({
-    required String title,
-    required String value,
-    required String subtitle,
-    required IconData icon,
-    required Color accentColor,
-    required bool isDark,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: accentColor.withValues(alpha: 0.25),
+          ),
         ),
+      );
+    }
+
+    Widget summaryPill({
+      required String label,
+      required String value,
+      required Color color,
+      required IconData icon,
+      required VoidCallback onTap,
+      bool isActive = false,
+    }) {
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: isActive
+                ? color.withValues(alpha: 0.2)
+                : color.withValues(alpha: isDark ? 0.1 : 0.08),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: isActive ? color : color.withValues(alpha: 0.28),
+              width: isActive ? 1.4 : 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 14, color: color),
+              const SizedBox(width: 5),
+              Text(
+                '$label: ',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white70 : const Color(0xFF475569),
+                ),
+              ),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: surfaceBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor),
       ),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: accentColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, size: 20, color: accentColor),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          // Left: Quick Column Group Switcher (fits screen without horizontal scroll!)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? Colors.white60 : const Color(0xFF64748B),
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                presetChip(
+                  preset: _ColumnGroupPreset.all,
+                  label: provider.translate('view_all_columns'),
+                  icon: Icons.view_column_rounded,
+                  accent: const Color(0xFF3B82F6),
                 ),
-                const SizedBox(height: 1),
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: accentColor,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                const SizedBox(width: 4),
+                presetChip(
+                  preset: _ColumnGroupPreset.hoursAndOt,
+                  label: provider.translate('view_hours_ot'),
+                  icon: Icons.schedule_rounded,
+                  accent: const Color(0xFF10B981),
                 ),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                const SizedBox(width: 4),
+                presetChip(
+                  preset: _ColumnGroupPreset.issuesAndPenalties,
+                  label: provider.translate('view_issues_penalties'),
+                  icon: Icons.warning_amber_rounded,
+                  accent: const Color(0xFFF59E0B),
+                ),
+                const SizedBox(width: 4),
+                presetChip(
+                  preset: _ColumnGroupPreset.leaves,
+                  label: provider.translate('view_leaves_balance'),
+                  icon: Icons.event_available_rounded,
+                  accent: const Color(0xFF0284C7),
                 ),
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
 
-  Widget _buildReportTable(List<PeriodicReportRow> rows, bool isDark, AttendanceProvider provider) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-      child: GlassContainer(
-        padding: const EdgeInsets.all(0),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Scrollbar(
-            controller: _verticalController,
-            thumbVisibility: true,
+          const SizedBox(width: 10),
+          Container(width: 1, height: 22, color: borderColor),
+          const SizedBox(width: 10),
+
+          // Right: Scrollable Live Interactive KPI Summary Chips (tap to focus & sort!)
+          Expanded(
             child: SingleChildScrollView(
-              controller: _verticalController,
-              scrollDirection: Axis.vertical,
-              child: Scrollbar(
-                controller: _horizontalController,
-                thumbVisibility: true,
-                child: SingleChildScrollView(
-                  controller: _horizontalController,
-                  scrollDirection: Axis.horizontal,
-                  child: DataTable(
-                    headingRowHeight: 46,
-                    dataRowMinHeight: 48,
-                    dataRowMaxHeight: 56,
-                    horizontalMargin: 16,
-                    columnSpacing: 18,
-                    headingRowColor: WidgetStateProperty.all(
-                      isDark ? const Color(0xFF0F172A) : const Color(0xFF1E293B),
-                    ),
-                    columns: [
-                      _buildHeaderCol(provider.translate('employee_col'), isDark: isDark),
-                      _buildHeaderCol(provider.translate('dept_col'), isDark: isDark),
-                      _buildHeaderCol(provider.translate('group_policy_col'), isDark: isDark),
-                      _buildHeaderCol(provider.translate('req_hrs_col'), isDark: isDark, isNumeric: true),
-                      _buildHeaderCol(provider.translate('actual_hrs_col'), isDark: isDark, isNumeric: true),
-                      _buildHeaderCol(provider.translate('deficit_shortage_col'), isDark: isDark, isNumeric: true),
-                      _buildHeaderCol(provider.translate('delay_m_col'), isDark: isDark, isNumeric: true),
-                      _buildHeaderCol(provider.translate('early_exit_m_col'), isDark: isDark, isNumeric: true),
-                      _buildHeaderCol(provider.translate('penalties_col'), isDark: isDark, isNumeric: true),
-                      _buildHeaderCol(provider.translate('extra_time_hrs_col'), isDark: isDark, isNumeric: true),
-                      _buildHeaderCol(provider.translate('overtime_hrs_col'), isDark: isDark, isNumeric: true),
-                      _buildHeaderCol(provider.translate('daily_leaves_col'), isDark: isDark, isNumeric: true),
-                      _buildHeaderCol(provider.translate('hourly_perm_col'), isDark: isDark, isNumeric: true),
-                      _buildHeaderCol(provider.translate('remaining_annual_col'), isDark: isDark, isNumeric: true),
-                      _buildHeaderCol(provider.translate('absences_col'), isDark: isDark, isNumeric: true),
-                      _buildHeaderCol(provider.translate('daily_audit_col'), isDark: isDark),
-                    ],
-                    rows: rows.map((r) {
-                      final hasDeficit = r.deficitHours > 0;
-                      final hasDelay = r.delayMinutes > 0;
-                      final hasEarly = r.earlyExitMinutes > 0;
-                      final hasOt = r.totalOvertimeHours > 0;
-                      final hasAbsence = r.absentDays > 0;
-
-                      return DataRow(
-                        color: WidgetStateProperty.resolveWith((states) {
-                          if (states.contains(WidgetState.hovered)) {
-                            return isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF1F5F9);
-                          }
-                          return rows.indexOf(r) % 2 == 0
-                              ? Colors.transparent
-                              : (isDark ? Colors.white.withValues(alpha: 0.015) : const Color(0xFFF8FAFC));
-                        }),
-                        cells: [
-                          // Employee Cell
-                          DataCell(
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                CircleAvatar(
-                                  radius: 14,
-                                  backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.15),
-                                  child: Text(
-                                    r.employee.name.isNotEmpty ? r.employee.name[0].toUpperCase() : '?',
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF10B981)),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      r.employee.name,
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                                    ),
-                                    Text(
-                                      'ID: ${r.employee.id} • ${r.employee.position}',
-                                      style: TextStyle(fontSize: 10, color: isDark ? Colors.white54 : Colors.grey.shade600),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          // Department
-                          DataCell(Text(r.structureName, style: const TextStyle(fontSize: 12))),
-
-                          // Group Policy
-                          DataCell(Text(r.groupName, style: const TextStyle(fontSize: 12))),
-
-                          // Required Hours
-                          DataCell(Text('${r.requiredHours.toStringAsFixed(1)}${provider.translate('unit_hrs_short')}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5))),
-
-                          // Actual Hours
-                          DataCell(Text('${r.actualWorkedHours.toStringAsFixed(1)}${provider.translate('unit_hrs_short')}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5))),
-
-                          // Deficit Hours
-                          DataCell(
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: hasDeficit ? const Color(0xFFEF4444).withValues(alpha: 0.12) : const Color(0xFF10B981).withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: hasDeficit ? const Color(0xFFEF4444).withValues(alpha: 0.3) : const Color(0xFF10B981).withValues(alpha: 0.3)),
-                              ),
-                              child: Text(
-                                hasDeficit ? '-${r.deficitHours.toStringAsFixed(1)}${provider.translate('unit_hrs_short')}' : '0.0${provider.translate('unit_hrs_short')}',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: hasDeficit ? const Color(0xFFEF4444) : const Color(0xFF10B981),
-                                ),
-                              ),
-                            ),
-                          ),
-
-                          // Delay
-                          DataCell(
-                            Text(
-                              hasDelay ? '${r.delayMinutes}m (${r.delayCount}x)' : '-',
-                              style: TextStyle(
-                                fontWeight: hasDelay ? FontWeight.bold : FontWeight.normal,
-                                color: hasDelay ? const Color(0xFFF59E0B) : Colors.grey,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-
-                          // Early Exit
-                          DataCell(
-                            Text(
-                              hasEarly ? '${r.earlyExitMinutes}m (${r.earlyExitCount}x)' : '-',
-                              style: TextStyle(
-                                fontWeight: hasEarly ? FontWeight.bold : FontWeight.normal,
-                                color: hasEarly ? const Color(0xFFF59E0B) : Colors.grey,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-
-                          // Penalties
-                          DataCell(
-                            Text(
-                              r.penaltyDeductions > 0 ? '${r.penaltyDeductions.toStringAsFixed(1)}d' : '-',
-                              style: TextStyle(
-                                fontWeight: r.penaltyDeductions > 0 ? FontWeight.bold : FontWeight.normal,
-                                color: r.penaltyDeductions > 0 ? const Color(0xFF8B5CF6) : Colors.grey,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-
-                          // Extra Time
-                          DataCell(
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: r.extraTimeHours > 0 ? const Color(0xFF0284C7).withValues(alpha: 0.12) : Colors.transparent,
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                              child: Text(
-                                r.extraTimeHours > 0 ? '+${r.extraTimeHours.toStringAsFixed(1)}${provider.translate('unit_hrs_short')}' : '-',
-                                style: TextStyle(
-                                  fontWeight: r.extraTimeHours > 0 ? FontWeight.bold : FontWeight.normal,
-                                  color: r.extraTimeHours > 0 ? const Color(0xFF0284C7) : Colors.grey,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                          ),
-
-                          // Overtime
-                          DataCell(
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: hasOt ? const Color(0xFF10B981).withValues(alpha: 0.12) : Colors.transparent,
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                              child: Text(
-                                hasOt ? '+${r.totalOvertimeHours.toStringAsFixed(1)}${provider.translate('unit_hrs_short')}' : '-',
-                                style: TextStyle(
-                                  fontWeight: hasOt ? FontWeight.bold : FontWeight.normal,
-                                  color: hasOt ? const Color(0xFF10B981) : Colors.grey,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                          ),
-
-                          // Daily Leaves
-                          DataCell(
-                            Text(
-                              r.dailyLeaveDays > 0 ? '${r.dailyLeaveDays} ${provider.translate('unit_days_short')}' : '-',
-                              style: TextStyle(fontSize: 12, fontWeight: r.dailyLeaveDays > 0 ? FontWeight.bold : FontWeight.normal),
-                            ),
-                          ),
-
-                          // Hourly Leaves
-                          DataCell(
-                            Text(
-                              r.hourlyLeaveHours > 0 ? '${r.hourlyLeaveHours.toStringAsFixed(1)}${provider.translate('unit_hrs_short')}' : '-',
-                              style: TextStyle(fontSize: 12, fontWeight: r.hourlyLeaveHours > 0 ? FontWeight.bold : FontWeight.normal),
-                            ),
-                          ),
-
-                          // Remaining Annual Leave Balance
-                          DataCell(
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0284C7).withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                '${r.remainingAnnualDays.toStringAsFixed(1)} ${provider.translate('unit_days_short')} (${r.remainingAnnualHours.toStringAsFixed(0)}${provider.translate('unit_hrs_short')})',
-                                style: const TextStyle(color: Color(0xFF0284C7), fontWeight: FontWeight.bold, fontSize: 11.5),
-                              ),
-                            ),
-                          ),
-
-                          // Absences
-                          DataCell(
-                            Text(
-                              hasAbsence ? '${r.absentDays} ${provider.translate('unit_days_short')}' : '-',
-                              style: TextStyle(
-                                fontWeight: hasAbsence ? FontWeight.bold : FontWeight.normal,
-                                color: hasAbsence ? const Color(0xFFEF4444) : Colors.grey,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-
-                          // Action: View Audit Log
-                          DataCell(
-                            IconButton(
-                              icon: const Icon(Icons.remove_red_eye_outlined, size: 18, color: Color(0xFF10B981)),
-                              tooltip: provider.translate('view_daily_audit_tooltip'),
-                              onPressed: () => _showAuditDialog(r, provider),
-                            ),
-                          ),
-                        ],
-                      );
-                    }).toList(),
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  summaryPill(
+                    label: provider.translate('employees_count_label'),
+                    value: '$rowCount',
+                    color: const Color(0xFF64748B),
+                    icon: Icons.groups_rounded,
+                    onTap: () => applyState(() {
+                      _sortKey = 'name';
+                      _sortAscending = true;
+                    }),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  summaryPill(
+                    label: provider.translate('deficit_shortage_col'),
+                    value: '${totalDeficitHours.toStringAsFixed(1)}${provider.translate('unit_hrs_short')}',
+                    color: const Color(0xFFEF4444),
+                    icon: Icons.hourglass_bottom_rounded,
+                    isActive: _sortKey == 'deficit',
+                    onTap: () => applyState(() {
+                      _columnPreset = _ColumnGroupPreset.hoursAndOt;
+                      _sortKey = 'deficit';
+                      _sortAscending = false;
+                    }),
+                  ),
+                  const SizedBox(width: 8),
+                  summaryPill(
+                    label: provider.translate('overtime'),
+                    value: '${totalOvertimeHours.toStringAsFixed(1)}${provider.translate('unit_hrs_short')}',
+                    color: const Color(0xFF10B981),
+                    icon: Icons.bolt_rounded,
+                    isActive: _sortKey == 'overtime',
+                    onTap: () => applyState(() {
+                      _columnPreset = _ColumnGroupPreset.hoursAndOt;
+                      _sortKey = 'overtime';
+                      _sortAscending = false;
+                    }),
+                  ),
+                  const SizedBox(width: 8),
+                  summaryPill(
+                    label: '${provider.translate('late_arrival')} / ${provider.translate('early_exit')}',
+                    value: '$totalDelays | $totalEarlyExits',
+                    color: const Color(0xFFF59E0B),
+                    icon: Icons.timer_outlined,
+                    isActive: _sortKey == 'delay',
+                    onTap: () => applyState(() {
+                      _columnPreset = _ColumnGroupPreset.issuesAndPenalties;
+                      _sortKey = 'delay';
+                      _sortAscending = false;
+                    }),
+                  ),
+                  const SizedBox(width: 8),
+                  summaryPill(
+                    label: provider.translate('penalties'),
+                    value: '${totalPenalties.toStringAsFixed(1)}d',
+                    color: const Color(0xFF8B5CF6),
+                    icon: Icons.gavel_rounded,
+                    isActive: _sortKey == 'penalties',
+                    onTap: () => applyState(() {
+                      _columnPreset = _ColumnGroupPreset.issuesAndPenalties;
+                      _sortKey = 'penalties';
+                      _sortAscending = false;
+                    }),
+                  ),
+                  const SizedBox(width: 8),
+                  summaryPill(
+                    label: provider.translate('absences_col'),
+                    value: '$totalAbsences | $totalLeaves ${provider.translate('unit_leaves_short')}',
+                    color: const Color(0xFF0284C7),
+                    icon: Icons.event_busy_rounded,
+                    isActive: _sortKey == 'absences',
+                    onTap: () => applyState(() {
+                      _columnPreset = _ColumnGroupPreset.issuesAndPenalties;
+                      _sortKey = 'absences';
+                      _sortAscending = false;
+                    }),
+                  ),
+                ],
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  DataColumn _buildHeaderCol(String label, {required bool isDark, bool isNumeric = false}) {
-    return DataColumn(
-      numeric: isNumeric,
-      label: Text(
-        label,
-        style: const TextStyle(
-          fontWeight: FontWeight.bold,
-          color: Colors.white,
-          fontSize: 12,
-        ),
+        ],
       ),
     );
   }
@@ -1778,8 +1793,8 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
           backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           child: Container(
-            width: 820,
-            height: 600,
+            width: math.min(860.0, MediaQuery.of(context).size.width * 0.94),
+            height: math.min(620.0, MediaQuery.of(context).size.height * 0.88),
             padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2030,5 +2045,961 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
     } finally {
       if (mounted) setState(() => _isExporting = false);
     }
+  }
+}
+
+class _ColDef {
+  final String key;
+  final String label;
+  final double width;
+  final Color accent;
+  final bool isNumeric;
+  final Widget Function(PeriodicReportRow row, double colWidth) cellBuilder;
+  final Widget Function(double colWidth) totalBuilder;
+
+  const _ColDef({
+    required this.key,
+    required this.label,
+    required this.width,
+    required this.accent,
+    required this.isNumeric,
+    required this.cellBuilder,
+    required this.totalBuilder,
+  });
+}
+
+class _PeriodicDataTable extends StatefulWidget {
+  final List<PeriodicReportRow> rows;
+  final AttendanceProvider provider;
+  final bool isDark;
+  final _ColumnGroupPreset preset;
+  final String sortKey;
+  final bool sortAscending;
+  final ValueChanged<String> onSort;
+  final ValueChanged<PeriodicReportRow> onRowTap;
+  final double totalReqHours;
+  final double totalWorkedHours;
+  final double totalDeficitHours;
+  final double totalExtraHours;
+  final double totalOvertimeHours;
+  final int totalDelayMins;
+  final int totalDelayCount;
+  final int totalEarlyMins;
+  final int totalEarlyCount;
+  final double totalPenalties;
+  final int totalAbsences;
+  final int totalDailyLeaves;
+  final double totalHourlyLeaves;
+
+  const _PeriodicDataTable({
+    required this.rows,
+    required this.provider,
+    required this.isDark,
+    required this.preset,
+    required this.sortKey,
+    required this.sortAscending,
+    required this.onSort,
+    required this.onRowTap,
+    required this.totalReqHours,
+    required this.totalWorkedHours,
+    required this.totalDeficitHours,
+    required this.totalExtraHours,
+    required this.totalOvertimeHours,
+    required this.totalDelayMins,
+    required this.totalDelayCount,
+    required this.totalEarlyMins,
+    required this.totalEarlyCount,
+    required this.totalPenalties,
+    required this.totalAbsences,
+    required this.totalDailyLeaves,
+    required this.totalHourlyLeaves,
+  });
+
+  @override
+  State<_PeriodicDataTable> createState() => _PeriodicDataTableState();
+}
+
+class _PeriodicDataTableState extends State<_PeriodicDataTable> {
+  final ScrollController _vertCtrl = ScrollController();
+  final ScrollController _headerHorizCtrl = ScrollController();
+  final ScrollController _bodyHorizCtrl = ScrollController();
+  final ScrollController _footerHorizCtrl = ScrollController();
+  bool _isSyncingHoriz = false;
+  int? _hoveredRow;
+
+  static const double _headerHeight = 52.0;
+  static const double _rowHeight = 56.0;
+  static const double _footerHeight = 46.0;
+  static const TextStyle _tabularNumBase = TextStyle(
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _bodyHorizCtrl.addListener(() => _syncHoriz(_bodyHorizCtrl, _headerHorizCtrl, _footerHorizCtrl));
+    _headerHorizCtrl.addListener(() => _syncHoriz(_headerHorizCtrl, _bodyHorizCtrl, _footerHorizCtrl));
+    _footerHorizCtrl.addListener(() => _syncHoriz(_footerHorizCtrl, _bodyHorizCtrl, _headerHorizCtrl));
+  }
+
+  void _syncHoriz(ScrollController src, ScrollController t1, ScrollController t2) {
+    if (_isSyncingHoriz || !src.hasClients) return;
+    _isSyncingHoriz = true;
+    final offset = src.offset;
+    for (final t in [t1, t2]) {
+      if (t.hasClients) {
+        final clamped = offset.clamp(0.0, t.position.maxScrollExtent);
+        if ((t.offset - clamped).abs() > 0.5) {
+          t.jumpTo(clamped);
+        }
+      }
+    }
+    _isSyncingHoriz = false;
+  }
+
+  void _scrollHorizontallyBy(double delta) {
+    if (!_bodyHorizCtrl.hasClients) return;
+    final target = (_bodyHorizCtrl.offset + delta).clamp(0.0, _bodyHorizCtrl.position.maxScrollExtent);
+    _bodyHorizCtrl.animateTo(
+      target,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  void dispose() {
+    _vertCtrl.dispose();
+    _headerHorizCtrl.dispose();
+    _bodyHorizCtrl.dispose();
+    _footerHorizCtrl.dispose();
+    super.dispose();
+  }
+
+  List<_ColDef> _buildColumnDefs() {
+    final p = widget.provider;
+    final hrsUnit = p.translate('unit_hrs_short');
+    final daysUnit = p.translate('unit_days_short');
+    final minsUnit = p.translate('unit_mins_short');
+    final isDark = widget.isDark;
+    final mutedDashColor = isDark ? Colors.white24 : const Color(0xFFCBD5E1);
+    final primaryText = isDark ? Colors.white : const Color(0xFF0F172A);
+    final secondaryText = isDark ? Colors.white70 : const Color(0xFF475569);
+
+    Widget dash() => Text(
+          '—',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: mutedDashColor),
+        );
+
+    Widget numCell(String text, {Color? color, FontWeight weight = FontWeight.w700, double size = 14}) {
+      return Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: _tabularNumBase.copyWith(
+          fontSize: size,
+          fontWeight: weight,
+          color: color ?? primaryText,
+        ),
+      );
+    }
+
+    Widget badgeNum(String text, Color color, {bool strongBg = false}) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: strongBg ? (isDark ? 0.22 : 0.14) : (isDark ? 0.14 : 0.1)),
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(color: color.withValues(alpha: 0.32)),
+        ),
+        child: Text(
+          text,
+          maxLines: 1,
+          style: _tabularNumBase.copyWith(
+            fontSize: 13.5,
+            fontWeight: FontWeight.bold,
+            color: isDark ? color.withValues(alpha: 0.95) : color,
+          ),
+        ),
+      );
+    }
+
+    Widget countCombo(int mins, int count, Color color) {
+      if (mins <= 0) return dash();
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$mins$minsUnit',
+            style: _tabularNumBase.copyWith(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+          const SizedBox(width: 5),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: isDark ? 0.2 : 0.12),
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: Text(
+              '${count}x',
+              style: _tabularNumBase.copyWith(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final colReq = _ColDef(
+      key: 'required',
+      label: p.translate('req_hrs_col'),
+      width: 112,
+      accent: const Color(0xFF64748B),
+      isNumeric: true,
+      cellBuilder: (r, _) => numCell('${r.requiredHours.toStringAsFixed(1)}$hrsUnit', color: secondaryText, weight: FontWeight.w600),
+      totalBuilder: (_) => numCell('${widget.totalReqHours.toStringAsFixed(1)}$hrsUnit', color: primaryText, size: 13.5),
+    );
+
+    final colActual = _ColDef(
+      key: 'actual',
+      label: p.translate('actual_hrs_col'),
+      width: 118,
+      accent: const Color(0xFF0F766E),
+      isNumeric: true,
+      cellBuilder: (r, _) => numCell('${r.actualWorkedHours.toStringAsFixed(1)}$hrsUnit', size: 14.5),
+      totalBuilder: (_) => numCell('${widget.totalWorkedHours.toStringAsFixed(1)}$hrsUnit', color: primaryText, size: 14),
+    );
+
+    final colDeficit = _ColDef(
+      key: 'deficit',
+      label: p.translate('deficit_shortage_col'),
+      width: 118,
+      accent: const Color(0xFFEF4444),
+      isNumeric: true,
+      cellBuilder: (r, _) => r.deficitHours > 0
+          ? badgeNum('-${r.deficitHours.toStringAsFixed(1)}$hrsUnit', const Color(0xFFEF4444), strongBg: true)
+          : dash(),
+      totalBuilder: (_) => widget.totalDeficitHours > 0
+          ? numCell('-${widget.totalDeficitHours.toStringAsFixed(1)}$hrsUnit', color: const Color(0xFFEF4444), size: 13.5)
+          : dash(),
+    );
+
+    final colExtra = _ColDef(
+      key: 'extra',
+      label: p.translate('extra_time_hrs_col'),
+      width: 114,
+      accent: const Color(0xFF0284C7),
+      isNumeric: true,
+      cellBuilder: (r, _) => r.extraTimeHours > 0
+          ? badgeNum('+${r.extraTimeHours.toStringAsFixed(1)}$hrsUnit', const Color(0xFF0284C7))
+          : dash(),
+      totalBuilder: (_) => widget.totalExtraHours > 0
+          ? numCell('+${widget.totalExtraHours.toStringAsFixed(1)}$hrsUnit', color: const Color(0xFF0284C7), size: 13.5)
+          : dash(),
+    );
+
+    final colOt = _ColDef(
+      key: 'overtime',
+      label: p.translate('overtime_hrs_col'),
+      width: 118,
+      accent: const Color(0xFF10B981),
+      isNumeric: true,
+      cellBuilder: (r, _) => r.totalOvertimeHours > 0
+          ? badgeNum('+${r.totalOvertimeHours.toStringAsFixed(1)}$hrsUnit', const Color(0xFF10B981), strongBg: true)
+          : dash(),
+      totalBuilder: (_) => widget.totalOvertimeHours > 0
+          ? numCell('+${widget.totalOvertimeHours.toStringAsFixed(1)}$hrsUnit', color: const Color(0xFF10B981), size: 13.5)
+          : dash(),
+    );
+
+    final colDelay = _ColDef(
+      key: 'delay',
+      label: p.translate('delay_m_col'),
+      width: 124,
+      accent: const Color(0xFFF59E0B),
+      isNumeric: true,
+      cellBuilder: (r, _) => countCombo(r.delayMinutes, r.delayCount, const Color(0xFFD97706)),
+      totalBuilder: (_) => widget.totalDelayMins > 0
+          ? countCombo(widget.totalDelayMins, widget.totalDelayCount, const Color(0xFFD97706))
+          : dash(),
+    );
+
+    final colEarly = _ColDef(
+      key: 'early',
+      label: p.translate('early_exit_m_col'),
+      width: 124,
+      accent: const Color(0xFFF97316),
+      isNumeric: true,
+      cellBuilder: (r, _) => countCombo(r.earlyExitMinutes, r.earlyExitCount, const Color(0xFFEA580C)),
+      totalBuilder: (_) => widget.totalEarlyMins > 0
+          ? countCombo(widget.totalEarlyMins, widget.totalEarlyCount, const Color(0xFFEA580C))
+          : dash(),
+    );
+
+    final colPenalties = _ColDef(
+      key: 'penalties',
+      label: p.translate('penalties_col'),
+      width: 112,
+      accent: const Color(0xFF8B5CF6),
+      isNumeric: true,
+      cellBuilder: (r, _) => r.penaltyDeductions > 0
+          ? badgeNum('${r.penaltyDeductions.toStringAsFixed(1)} $daysUnit', const Color(0xFF8B5CF6))
+          : dash(),
+      totalBuilder: (_) => widget.totalPenalties > 0
+          ? numCell('${widget.totalPenalties.toStringAsFixed(1)} $daysUnit', color: const Color(0xFF8B5CF6), size: 13.5)
+          : dash(),
+    );
+
+    final colAbsences = _ColDef(
+      key: 'absences',
+      label: p.translate('absences_col'),
+      width: 110,
+      accent: const Color(0xFFDC2626),
+      isNumeric: true,
+      cellBuilder: (r, _) => r.absentDays > 0
+          ? badgeNum('${r.absentDays} $daysUnit', const Color(0xFFDC2626), strongBg: true)
+          : dash(),
+      totalBuilder: (_) => widget.totalAbsences > 0
+          ? numCell('${widget.totalAbsences} $daysUnit', color: const Color(0xFFDC2626), size: 13.5)
+          : dash(),
+    );
+
+    final colDailyLeaves = _ColDef(
+      key: 'daily_leaves',
+      label: p.translate('daily_leaves_col'),
+      width: 112,
+      accent: const Color(0xFF14B8A6),
+      isNumeric: true,
+      cellBuilder: (r, _) => r.dailyLeaveDays > 0
+          ? numCell('${r.dailyLeaveDays} $daysUnit', color: const Color(0xFF0D9488))
+          : dash(),
+      totalBuilder: (_) => widget.totalDailyLeaves > 0
+          ? numCell('${widget.totalDailyLeaves} $daysUnit', color: const Color(0xFF0D9488), size: 13.5)
+          : dash(),
+    );
+
+    final colHourlyLeaves = _ColDef(
+      key: 'hourly_leaves',
+      label: p.translate('hourly_perm_col'),
+      width: 116,
+      accent: const Color(0xFF0EA5E9),
+      isNumeric: true,
+      cellBuilder: (r, _) => r.hourlyLeaveHours > 0
+          ? numCell('${r.hourlyLeaveHours.toStringAsFixed(1)}$hrsUnit', color: const Color(0xFF0284C7))
+          : dash(),
+      totalBuilder: (_) => widget.totalHourlyLeaves > 0
+          ? numCell('${widget.totalHourlyLeaves.toStringAsFixed(1)}$hrsUnit', color: const Color(0xFF0284C7), size: 13.5)
+          : dash(),
+    );
+
+    final colAnnual = _ColDef(
+      key: 'annual',
+      label: p.translate('remaining_annual_col'),
+      width: 146,
+      accent: const Color(0xFF2563EB),
+      isNumeric: true,
+      cellBuilder: (r, _) => Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '${r.remainingAnnualDays.toStringAsFixed(1)} $daysUnit',
+            style: _tabularNumBase.copyWith(
+              fontSize: 13.5,
+              fontWeight: FontWeight.bold,
+              color: const Color(0xFF2563EB),
+            ),
+          ),
+          const SizedBox(width: 5),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+            decoration: BoxDecoration(
+              color: const Color(0xFF2563EB).withValues(alpha: isDark ? 0.2 : 0.1),
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: Text(
+              '${r.remainingAnnualHours.toStringAsFixed(0)}$hrsUnit',
+              style: _tabularNumBase.copyWith(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: const Color(0xFF2563EB),
+              ),
+            ),
+          ),
+        ],
+      ),
+      totalBuilder: (_) => dash(),
+    );
+
+    final colDept = _ColDef(
+      key: 'dept',
+      label: p.translate('dept_col'),
+      width: 130,
+      accent: const Color(0xFF64748B),
+      isNumeric: false,
+      cellBuilder: (r, _) => Text(
+        r.structureName,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: secondaryText),
+      ),
+      totalBuilder: (_) => const SizedBox.shrink(),
+    );
+
+    final colGroup = _ColDef(
+      key: 'group',
+      label: p.translate('group_policy_col'),
+      width: 130,
+      accent: const Color(0xFF64748B),
+      isNumeric: false,
+      cellBuilder: (r, _) => Text(
+        r.groupName,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: secondaryText),
+      ),
+      totalBuilder: (_) => const SizedBox.shrink(),
+    );
+
+    switch (widget.preset) {
+      case _ColumnGroupPreset.hoursAndOt:
+        return [colReq, colActual, colDeficit, colExtra, colOt];
+      case _ColumnGroupPreset.issuesAndPenalties:
+        return [colDelay, colEarly, colPenalties, colAbsences];
+      case _ColumnGroupPreset.leaves:
+        return [colDailyLeaves, colHourlyLeaves, colAnnual];
+      case _ColumnGroupPreset.all:
+        return [
+          colReq,
+          colActual,
+          colDeficit,
+          colExtra,
+          colOt,
+          colDelay,
+          colEarly,
+          colPenalties,
+          colAbsences,
+          colDailyLeaves,
+          colHourlyLeaves,
+          colAnnual,
+          colDept,
+          colGroup,
+        ];
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = widget.isDark;
+    final rows = widget.rows;
+    final p = widget.provider;
+    final cols = _buildColumnDefs();
+
+    final cardBg = isDark ? const Color(0xFF141E30) : Colors.white;
+    final headerBg = isDark ? const Color(0xFF0F172A) : const Color(0xFF1E293B);
+    final frozenBg = isDark ? const Color(0xFF162236) : const Color(0xFFFAFBFD);
+    final footerBg = isDark ? const Color(0xFF18253A) : const Color(0xFFF1F5F9);
+    final gridLine = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0);
+    final hoverBg = isDark ? const Color(0xFF1D4ED8).withValues(alpha: 0.16) : const Color(0xFFEFF6FF);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: gridLine, width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.05),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(11),
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            dragDevices: {
+              PointerDeviceKind.touch,
+              PointerDeviceKind.mouse,
+              PointerDeviceKind.trackpad,
+            },
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final frozenWidth = constraints.maxWidth < 700 ? 185.0 : 255.0;
+              final availableMetricWidth = math.max(0.0, constraints.maxWidth - frozenWidth);
+              final rawTotalMetricWidth = cols.fold<double>(0.0, (s, c) => s + c.width);
+              final needsHorizScroll = rawTotalMetricWidth > availableMetricWidth + 1;
+              final scale = needsHorizScroll ? 1.0 : (availableMetricWidth / rawTotalMetricWidth);
+              final effectiveWidths = cols.map((c) => c.width * scale).toList();
+              final totalMetricWidth = effectiveWidths.fold<double>(0.0, (s, w) => s + w);
+
+              return Column(
+                children: [
+                  // 1. Sticky Header Row
+                  Container(
+                    height: _headerHeight,
+                    decoration: BoxDecoration(
+                      color: headerBg,
+                      border: Border(bottom: BorderSide(color: gridLine, width: 1.2)),
+                    ),
+                    child: Row(
+                      children: [
+                        // Frozen Employee Header Cell
+                        InkWell(
+                          onTap: () => widget.onSort('name'),
+                          child: Container(
+                            width: frozenWidth,
+                            height: _headerHeight,
+                            padding: const EdgeInsetsDirectional.only(start: 12, end: 8),
+                            decoration: BoxDecoration(
+                              border: BorderDirectional(
+                                end: BorderSide(color: Colors.white.withValues(alpha: 0.14), width: 1.5),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      Text(
+                                        '#  ${p.translate('employee_col')}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
+                                          color: widget.sortKey == 'name'
+                                              ? const Color(0xFF34D399)
+                                              : Colors.white,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        widget.sortKey == 'name'
+                                            ? (widget.sortAscending ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded)
+                                            : Icons.unfold_more_rounded,
+                                        size: 14,
+                                        color: widget.sortKey == 'name'
+                                            ? const Color(0xFF34D399)
+                                            : Colors.white38,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (needsHorizScroll) ...[
+                                  InkWell(
+                                    onTap: () => _scrollHorizontallyBy(
+                                      Directionality.of(context) == TextDirection.rtl ? 280 : -280,
+                                    ),
+                                    borderRadius: BorderRadius.circular(5),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(3),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(alpha: 0.1),
+                                        borderRadius: BorderRadius.circular(5),
+                                      ),
+                                      child: const Icon(Icons.chevron_left_rounded, size: 16, color: Colors.white),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  InkWell(
+                                    onTap: () => _scrollHorizontallyBy(
+                                      Directionality.of(context) == TextDirection.rtl ? -280 : 280,
+                                    ),
+                                    borderRadius: BorderRadius.circular(5),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(3),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(alpha: 0.1),
+                                        borderRadius: BorderRadius.circular(5),
+                                      ),
+                                      child: const Icon(Icons.chevron_right_rounded, size: 16, color: Colors.white),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                        // Scrollable Metric Headers
+                        Expanded(
+                          child: SingleChildScrollView(
+                            controller: _headerHorizCtrl,
+                            scrollDirection: Axis.horizontal,
+                            physics: const ClampingScrollPhysics(),
+                            child: SizedBox(
+                              width: totalMetricWidth,
+                              height: _headerHeight,
+                              child: Row(
+                                children: [
+                                  for (int ci = 0; ci < cols.length; ci++)
+                                    _buildMetricHeaderCell(cols[ci], effectiveWidths[ci]),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // 2. Scrollable Table Body (vertical scroll locks frozen column & metrics together!)
+                  Expanded(
+                    child: Scrollbar(
+                      controller: _vertCtrl,
+                      thumbVisibility: true,
+                      child: SingleChildScrollView(
+                        controller: _vertCtrl,
+                        scrollDirection: Axis.vertical,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Frozen Employee Column Rows
+                            SizedBox(
+                              width: frozenWidth,
+                              child: Column(
+                                children: [
+                                  for (int ri = 0; ri < rows.length; ri++)
+                                    _buildFrozenEmployeeCell(
+                                      row: rows[ri],
+                                      index: ri,
+                                      width: frozenWidth,
+                                      bg: _hoveredRow == ri
+                                          ? hoverBg
+                                          : (ri.isEven
+                                              ? frozenBg
+                                              : (isDark ? const Color(0xFF1A2840) : const Color(0xFFF4F7FB))),
+                                      gridLine: gridLine,
+                                    ),
+                                ],
+                              ),
+                            ),
+                            // Scrollable Metric Body Rows
+                            Expanded(
+                              child: Scrollbar(
+                                controller: _bodyHorizCtrl,
+                                thumbVisibility: needsHorizScroll,
+                                child: SingleChildScrollView(
+                                  controller: _bodyHorizCtrl,
+                                  scrollDirection: Axis.horizontal,
+                                  physics: const ClampingScrollPhysics(),
+                                  child: SizedBox(
+                                    width: totalMetricWidth,
+                                    child: Column(
+                                      children: [
+                                        for (int ri = 0; ri < rows.length; ri++)
+                                          _buildMetricRow(
+                                            row: rows[ri],
+                                            index: ri,
+                                            cols: cols,
+                                            widths: effectiveWidths,
+                                            bg: _hoveredRow == ri
+                                                ? hoverBg
+                                                : (ri.isEven
+                                                    ? cardBg
+                                                    : (isDark
+                                                        ? Colors.white.withValues(alpha: 0.025)
+                                                        : const Color(0xFFF8FAFC))),
+                                            gridLine: gridLine,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // 3. Pinned Summary Totals Footer Row
+                  Container(
+                    height: _footerHeight,
+                    decoration: BoxDecoration(
+                      color: footerBg,
+                      border: Border(top: BorderSide(color: gridLine, width: 1.5)),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: frozenWidth,
+                          height: _footerHeight,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          decoration: BoxDecoration(
+                            border: BorderDirectional(
+                              end: BorderSide(color: gridLine, width: 1.5),
+                            ),
+                          ),
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Row(
+                            children: [
+                              const Icon(Icons.functions_rounded, size: 17, color: Color(0xFF10B981)),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${p.translate('totals_summary_row')} (${rows.length})',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            controller: _footerHorizCtrl,
+                            scrollDirection: Axis.horizontal,
+                            physics: const ClampingScrollPhysics(),
+                            child: SizedBox(
+                              width: totalMetricWidth,
+                              height: _footerHeight,
+                              child: Row(
+                                children: [
+                                  for (int ci = 0; ci < cols.length; ci++)
+                                    Container(
+                                      width: effectiveWidths[ci],
+                                      height: _footerHeight,
+                                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                                      decoration: BoxDecoration(
+                                        border: BorderDirectional(
+                                          end: BorderSide(color: gridLine),
+                                        ),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: cols[ci].totalBuilder(effectiveWidths[ci]),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMetricHeaderCell(_ColDef col, double width) {
+    final isSorted = widget.sortKey == col.key;
+    return InkWell(
+      onTap: () => widget.onSort(col.key),
+      child: Container(
+        width: width,
+        height: _headerHeight,
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: col.accent, width: 3),
+          ),
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            border: BorderDirectional(
+              end: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+            ),
+          ),
+          alignment: col.isNumeric ? Alignment.center : AlignmentDirectional.centerStart,
+          child: Row(
+            mainAxisAlignment: col.isNumeric ? MainAxisAlignment.center : MainAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  col.label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: col.isNumeric ? TextAlign.center : TextAlign.start,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                    height: 1.15,
+                    color: isSorted ? const Color(0xFF34D399) : Colors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 3),
+              Icon(
+                isSorted
+                    ? (widget.sortAscending ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded)
+                    : Icons.unfold_more_rounded,
+                size: 13,
+                color: isSorted ? const Color(0xFF34D399) : Colors.white30,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFrozenEmployeeCell({
+    required PeriodicReportRow row,
+    required int index,
+    required double width,
+    required Color bg,
+    required Color gridLine,
+  }) {
+    final isDark = widget.isDark;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hoveredRow = index),
+      onExit: (_) {
+        if (_hoveredRow == index) setState(() => _hoveredRow = null);
+      },
+      child: InkWell(
+        onTap: () => widget.onRowTap(row),
+        child: Container(
+          width: width,
+          height: _rowHeight,
+          decoration: BoxDecoration(
+            color: bg,
+            border: Border(
+              bottom: BorderSide(color: gridLine),
+            ),
+          ),
+          child: Container(
+            padding: const EdgeInsetsDirectional.only(start: 10, end: 8),
+            decoration: BoxDecoration(
+              border: BorderDirectional(
+                end: BorderSide(color: gridLine, width: 1.5),
+              ),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 24,
+                  child: Text(
+                    '${index + 1}',
+                    textAlign: TextAlign.center,
+                    style: _tabularNumBase.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                CircleAvatar(
+                  radius: 15,
+                  backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.16),
+                  child: Text(
+                    row.employee.name.isNotEmpty ? row.employee.name[0].toUpperCase() : '?',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF10B981),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        row.employee.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                        ),
+                      ),
+                      Text(
+                        '${row.employee.id} • ${row.structureName}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Tooltip(
+                  message: widget.provider.translate('view_daily_audit_tooltip'),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Icon(
+                      Icons.visibility_outlined,
+                      size: 17,
+                      color: _hoveredRow == index
+                          ? const Color(0xFF10B981)
+                          : (isDark ? Colors.white38 : const Color(0xFF94A3B8)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMetricRow({
+    required PeriodicReportRow row,
+    required int index,
+    required List<_ColDef> cols,
+    required List<double> widths,
+    required Color bg,
+    required Color gridLine,
+  }) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hoveredRow = index),
+      onExit: (_) {
+        if (_hoveredRow == index) setState(() => _hoveredRow = null);
+      },
+      child: InkWell(
+        onTap: () => widget.onRowTap(row),
+        child: Container(
+          height: _rowHeight,
+          decoration: BoxDecoration(
+            color: bg,
+            border: Border(
+              bottom: BorderSide(color: gridLine),
+            ),
+          ),
+          child: Row(
+            children: [
+              for (int ci = 0; ci < cols.length; ci++)
+                Container(
+                  width: widths[ci],
+                  height: _rowHeight,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(
+                    border: BorderDirectional(
+                      end: BorderSide(color: gridLine),
+                    ),
+                  ),
+                  alignment: cols[ci].isNumeric ? Alignment.center : AlignmentDirectional.centerStart,
+                  child: cols[ci].cellBuilder(row, widths[ci]),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
