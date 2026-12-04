@@ -2450,41 +2450,33 @@ class _DailyDataTableState extends State<_DailyDataTable> {
       key: 'clockTime',
       label: p.translate('clock_time'),
       width: 175,
-      accent: const Color(0xFF3B82F6),
+      accent: const Color(0xFF5B9BFF),
       isNumeric: true,
       cellBuilder: (row, _) {
         final raw = row['clockTime'] as String;
         final text = widget.localizeClockTime(raw);
         final hasPunch = row['hasRecord'] as bool? ?? false;
-        return InkWell(
-          onTap: () => widget.onPunchTap(row),
-          borderRadius: BorderRadius.circular(7),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-            decoration: BoxDecoration(
-              color: hasPunch
-                  ? const Color(
-                      0xFF3B82F6,
-                    ).withValues(alpha: isDark ? 0.15 : 0.08)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(7),
-              border: Border.all(
-                color: hasPunch
-                    ? const Color(0xFF3B82F6).withValues(alpha: 0.3)
-                    : Colors.transparent,
-              ),
-            ),
-            child: Text(
-              text,
-              maxLines: 2,
-              textAlign: TextAlign.center,
-              overflow: TextOverflow.ellipsis,
-              style: _tabularNumBase.copyWith(
-                fontSize: hasPunch ? 13 : 12,
-                fontWeight: hasPunch ? FontWeight.w700 : FontWeight.w500,
-                color: hasPunch
-                    ? const Color(0xFF2563EB)
-                    : secondaryText.withValues(alpha: 0.65),
+        return Tooltip(
+          message: 'Click to view or delete punch sessions',
+          child: InkWell(
+            onTap: () => widget.onPunchTap(row),
+            borderRadius: BorderRadius.circular(6),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: Text(
+                text,
+                maxLines: 3,
+                textAlign: TextAlign.center,
+                textDirection: hasPunch ? TextDirection.ltr : null,
+                overflow: TextOverflow.ellipsis,
+                style: _tabularNumBase.copyWith(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: hasPunch
+                      ? const Color(0xFF5B9BFF)
+                      : secondaryText.withValues(alpha: 0.7),
+                  height: 1.25,
+                ),
               ),
             ),
           ),
