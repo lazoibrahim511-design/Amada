@@ -12,6 +12,7 @@ import '../../models/request_model.dart';
 import '../../providers/attendance_provider.dart';
 import '../../services/export_service.dart';
 import '../glass_container.dart';
+import '../neu_button.dart';
 import '../compact_date_picker_dialog.dart';
 import '../new_request_dialog.dart';
 import 'employee_day_punch_dialog.dart';
@@ -21,10 +22,7 @@ enum _DailyColumnPreset { all, timesAndHours, delaysAndOt }
 class HrDailyReportTab extends StatefulWidget {
   final String searchQuery;
 
-  const HrDailyReportTab({
-    super.key,
-    this.searchQuery = '',
-  });
+  const HrDailyReportTab({super.key, this.searchQuery = ''});
 
   @override
   State<HrDailyReportTab> createState() => _HrDailyReportTabState();
@@ -56,11 +54,22 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     final provider = Provider.of<AttendanceProvider>(context, listen: false);
     // Last 28 days are already kept fresh in memory by the 30-day real-time stream
     final liveWindowCutoff = DateTime.now().subtract(const Duration(days: 28));
-    final from = DateTime(date.year, date.month, date.day).subtract(const Duration(days: 1));
+    final from = DateTime(
+      date.year,
+      date.month,
+      date.day,
+    ).subtract(const Duration(days: 1));
     if (!from.isBefore(liveWindowCutoff)) {
       return;
     }
-    final to = DateTime(date.year, date.month, date.day, 23, 59, 59).add(const Duration(days: 1));
+    final to = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      23,
+      59,
+      59,
+    ).add(const Duration(days: 1));
     provider.loadHistoricalRecordsForRange(from, to);
   }
 
@@ -158,9 +167,13 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     List<Request>? allCombinedRequests,
   }) {
     final activeGroupId = provider.getGroupIdForDate(emp, date);
-    final group = provider.groups.where((g) => g.id == activeGroupId).firstOrNull;
+    final group = provider.groups
+        .where((g) => g.id == activeGroupId)
+        .firstOrNull;
     final shift = provider.getShiftForDate(emp, date);
-    final structure = provider.structures.where((s) => s.id == emp.structureId).firstOrNull;
+    final structure = provider.structures
+        .where((s) => s.id == emp.structureId)
+        .firstOrNull;
 
     final isWorkingDay = shift.isWorkingDay(date);
     final startTimeStr = shift.getStartTimeForDate(date);
@@ -176,11 +189,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
         : 1020;
 
     // Compile day requests
-    final allRequests = allCombinedRequests ??
-        [
-          ...provider.allCompanyRequests,
-          ...provider.requests,
-        ];
+    final allRequests =
+        allCombinedRequests ??
+        [...provider.allCompanyRequests, ...provider.requests];
 
     final empRequests = allRequests.where((r) {
       return provider.matchesEmployeeRequest(r, emp);
@@ -210,50 +221,50 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
       final reqDate = req.date;
       bool dateMatches = false;
 
-        if (reqDate.contains(' - ')) {
-          try {
-            final parts = reqDate.split(' - ');
-            final end = DateFormat('MMMM d, yyyy').parse(parts[1].trim());
-            var startStr = parts[0].trim();
-            if (!startStr.contains(',')) {
-              startStr = '$startStr, ${end.year}';
-            }
-            final start = DateFormat('MMMM d, yyyy').parse(startStr);
-            final target = DateTime(date.year, date.month, date.day);
-            final sOnly = DateTime(start.year, start.month, start.day);
-            final eOnly = DateTime(end.year, end.month, end.day);
-            if ((target.isAtSameMomentAs(sOnly) || target.isAfter(sOnly)) &&
-                (target.isAtSameMomentAs(eOnly) || target.isBefore(eOnly))) {
-              dateMatches = true;
-            }
-          } catch (_) {}
-        } else if (reqDate.contains(dateStrFormatted) ||
-            reqDate.contains(shortDateStr)) {
-          dateMatches = true;
-        }
+      if (reqDate.contains(' - ')) {
+        try {
+          final parts = reqDate.split(' - ');
+          final end = DateFormat('MMMM d, yyyy').parse(parts[1].trim());
+          var startStr = parts[0].trim();
+          if (!startStr.contains(',')) {
+            startStr = '$startStr, ${end.year}';
+          }
+          final start = DateFormat('MMMM d, yyyy').parse(startStr);
+          final target = DateTime(date.year, date.month, date.day);
+          final sOnly = DateTime(start.year, start.month, start.day);
+          final eOnly = DateTime(end.year, end.month, end.day);
+          if ((target.isAtSameMomentAs(sOnly) || target.isAfter(sOnly)) &&
+              (target.isAtSameMomentAs(eOnly) || target.isBefore(eOnly))) {
+            dateMatches = true;
+          }
+        } catch (_) {}
+      } else if (reqDate.contains(dateStrFormatted) ||
+          reqDate.contains(shortDateStr)) {
+        dateMatches = true;
+      }
 
-        if (dateMatches) {
-          dayRequests.add(req);
-          if (req.status == 'Approved') {
-            if (req.type == 'Hourly Leave' ||
-                req.type.toLowerCase().contains('hourly')) {
-              final mins = parseHourlyLeaveDurationMinutes(req.duration);
-              approvedHourlyLeaveMinutes += mins > 0 ? mins : 60;
-            } else if (req.type.contains('Leave')) {
-              hasFullDayLeave = true;
-              leaveType = req.type;
-            } else if (req.type == 'Missing Punch' ||
-                req.type == 'Forgot to Clock In' ||
-                req.type == 'Forgot to Clock Out') {
-              hasApprovedMissingPunch = true;
-            }
-            if (req.type == 'Overtime Approval') {
-              hasApprovedOt = true;
-              final parsed = parseOvertimeApprovalDurationMinutes(req.duration);
-              approvedOtMinutes += (parsed > 0 ? parsed : 0);
-            }
+      if (dateMatches) {
+        dayRequests.add(req);
+        if (req.status == 'Approved') {
+          if (req.type == 'Hourly Leave' ||
+              req.type.toLowerCase().contains('hourly')) {
+            final mins = parseHourlyLeaveDurationMinutes(req.duration);
+            approvedHourlyLeaveMinutes += mins > 0 ? mins : 60;
+          } else if (req.type.contains('Leave')) {
+            hasFullDayLeave = true;
+            leaveType = req.type;
+          } else if (req.type == 'Missing Punch' ||
+              req.type == 'Forgot to Clock In' ||
+              req.type == 'Forgot to Clock Out') {
+            hasApprovedMissingPunch = true;
+          }
+          if (req.type == 'Overtime Approval') {
+            hasApprovedOt = true;
+            final parsed = parseOvertimeApprovalDurationMinutes(req.duration);
+            approvedOtMinutes += (parsed > 0 ? parsed : 0);
           }
         }
+      }
     }
 
     final holiday = provider.getHolidayForEmployee(date, group?.id);
@@ -278,7 +289,8 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     }
 
     final isToday = DateUtils.isSameDay(date, DateTime.now());
-    final hasUnexcusedMissedPunch = !hasApprovedMissingPunch &&
+    final hasUnexcusedMissedPunch =
+        !hasApprovedMissingPunch &&
         sortedRecords.isNotEmpty &&
         sortedRecords.any((rec) {
           if (rec.checkIn == rec.checkOut) return true;
@@ -304,8 +316,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     if (sortedRecords.isNotEmpty) {
       for (var rec in sortedRecords) {
         final isMissedCheckIn = rec.checkIn == rec.checkOut;
-        final startStr =
-            isMissedCheckIn ? '--:--' : DateFormat('HH:mm').format(rec.checkIn);
+        final startStr = isMissedCheckIn
+            ? '--:--'
+            : DateFormat('HH:mm').format(rec.checkIn);
         final endStr = rec.checkOut != null
             ? DateFormat('HH:mm').format(rec.checkOut!)
             : (isToday ? 'Active' : 'Missing');
@@ -320,7 +333,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
       }
     }
 
-    String clockTimeStr = sessionTimes.isNotEmpty ? sessionTimes.join('\n') : '-';
+    String clockTimeStr = sessionTimes.isNotEmpty
+        ? sessionTimes.join('\n')
+        : '-';
 
     if (!hasUnexcusedMissedPunch) {
       // 2. Break / Rest calculation
@@ -417,14 +432,20 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
               final endBefore = sEnd.isBefore(shiftStart) ? sEnd : shiftStart;
               extraTimeMinutes += endBefore.difference(sStart).inMinutes;
               if (group?.nightOvertimeAllowed == true) {
-                nightExtraMinutes += group!.calculateNightMinutes(sStart, endBefore);
+                nightExtraMinutes += group!.calculateNightMinutes(
+                  sStart,
+                  endBefore,
+                );
               }
             }
             if (sEnd.isAfter(shiftEnd)) {
               final startAfter = sStart.isAfter(shiftEnd) ? sStart : shiftEnd;
               extraTimeMinutes += sEnd.difference(startAfter).inMinutes;
               if (group?.nightOvertimeAllowed == true) {
-                nightExtraMinutes += group!.calculateNightMinutes(startAfter, sEnd);
+                nightExtraMinutes += group!.calculateNightMinutes(
+                  startAfter,
+                  sEnd,
+                );
               }
             }
           }
@@ -434,13 +455,26 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
         final dayShiftDurMins = shift.getShiftDurationMinutesForDate(date);
 
         if (isSpecial) {
-          dutyMinutes = totalActualMinutes > dayShiftDurMins ? dayShiftDurMins : totalActualMinutes;
-          extraTimeMinutes = totalActualMinutes > dayShiftDurMins ? (totalActualMinutes - dayShiftDurMins) : 0;
-          if (group?.nightOvertimeAllowed == true && extraTimeMinutes > 0 && sortedRecords.isNotEmpty) {
+          dutyMinutes = totalActualMinutes > dayShiftDurMins
+              ? dayShiftDurMins
+              : totalActualMinutes;
+          extraTimeMinutes = totalActualMinutes > dayShiftDurMins
+              ? (totalActualMinutes - dayShiftDurMins)
+              : 0;
+          if (group?.nightOvertimeAllowed == true &&
+              extraTimeMinutes > 0 &&
+              sortedRecords.isNotEmpty) {
             final lastRec = sortedRecords.last;
-            final rawEnd = lastRec.checkOut ?? (isToday ? DateTime.now() : lastRec.checkIn);
-            final extraStart = rawEnd.subtract(Duration(minutes: extraTimeMinutes));
-            nightExtraMinutes = group!.calculateNightMinutes(extraStart, rawEnd);
+            final rawEnd =
+                lastRec.checkOut ??
+                (isToday ? DateTime.now() : lastRec.checkIn);
+            final extraStart = rawEnd.subtract(
+              Duration(minutes: extraTimeMinutes),
+            );
+            nightExtraMinutes = group!.calculateNightMinutes(
+              extraStart,
+              rawEnd,
+            );
           }
           delayMinutes = 0;
           earlyExitMinutes = 0;
@@ -494,7 +528,8 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
 
           if (effectiveOtExtra > 0) {
             final nightPortion = extraTimeMinutes > 0
-                ? (nightExtraMinutes * (effectiveOtExtra / extraTimeMinutes)).round()
+                ? (nightExtraMinutes * (effectiveOtExtra / extraTimeMinutes))
+                      .round()
                 : 0;
 
             if (group != null) {
@@ -514,7 +549,10 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
             }
 
             if (overtimeMinutes > 0) {
-              extraTimeMinutes = math.max(0, extraTimeMinutes - effectiveOtExtra);
+              extraTimeMinutes = math.max(
+                0,
+                extraTimeMinutes - effectiveOtExtra,
+              );
             }
           }
         }
@@ -569,7 +607,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
         status = 'Absent';
         statusColor = const Color(0xFFEF4444);
         statusIcon = Icons.cancel_rounded;
-        clockTimeStr = approvedHourlyLeaveMinutes > 0 ? 'Hourly Leave' : 'No Punch';
+        clockTimeStr = approvedHourlyLeaveMinutes > 0
+            ? 'Hourly Leave'
+            : 'No Punch';
       }
     }
 
@@ -578,7 +618,8 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
       'group': group,
       'groupName': group?.name ?? 'No Group',
       'shift': shift,
-      'shiftName': '${shift.name} (${shift.getStartTimeForDate(date)} - ${shift.getEndTimeForDate(date)})',
+      'shiftName':
+          '${shift.name} (${shift.getStartTimeForDate(date)} - ${shift.getEndTimeForDate(date)})',
       'structure': structure,
       'structureName': structure?.name ?? 'Head Office',
       'clockTime': clockTimeStr,
@@ -618,7 +659,11 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
 
     final filteredEmployees = allEmployees.where((emp) {
       // 1. Structure filter
-      if (!_matchesStructure(emp.structureId, _selectedStructureId, structures)) {
+      if (!_matchesStructure(
+        emp.structureId,
+        _selectedStructureId,
+        structures,
+      )) {
         return false;
       }
 
@@ -649,12 +694,23 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     }).toList();
 
     // Pre-filter records to +-2 days around _selectedDate ONCE per build
-    final winStart = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day)
-        .subtract(const Duration(days: 2));
-    final winEnd = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day, 23, 59, 59)
-        .add(const Duration(days: 2));
+    final winStart = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+    ).subtract(const Duration(days: 2));
+    final winEnd = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+      23,
+      59,
+      59,
+    ).add(const Duration(days: 2));
     final windowRecords = provider.allCompanyRecords
-        .where((r) => !r.checkIn.isBefore(winStart) && !r.checkIn.isAfter(winEnd))
+        .where(
+          (r) => !r.checkIn.isBefore(winStart) && !r.checkIn.isAfter(winEnd),
+        )
         .toList();
     final allCombinedRequests = [
       ...provider.allCompanyRequests,
@@ -663,13 +719,15 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
 
     // Compile daily attendance data for each matching employee
     final compiledRows = filteredEmployees
-        .map((emp) => _compileEmployeeDayData(
-              emp: emp,
-              date: _selectedDate,
-              provider: provider,
-              windowRecords: windowRecords,
-              allCombinedRequests: allCombinedRequests,
-            ))
+        .map(
+          (emp) => _compileEmployeeDayData(
+            emp: emp,
+            date: _selectedDate,
+            provider: provider,
+            windowRecords: windowRecords,
+            allCombinedRequests: allCombinedRequests,
+          ),
+        )
         .toList();
 
     // KPI Metrics calculation
@@ -713,7 +771,8 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
       if (_statusFilter == 'present') return s == 'present' || s == 'active';
       if (_statusFilter == 'late') return s == 'late';
       if (_statusFilter == 'absent') return s == 'absent';
-      if (_statusFilter == 'leave') return s.contains('leave') || s == 'holiday';
+      if (_statusFilter == 'leave')
+        return s.contains('leave') || s == 'holiday';
       return true;
     }).toList();
 
@@ -753,12 +812,18 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
         case 'clockTime':
           final recsA = a['records'] as List<AttendanceRecord>;
           final recsB = b['records'] as List<AttendanceRecord>;
-          final tA = recsA.isNotEmpty ? recsA.first.checkIn.millisecondsSinceEpoch : 0;
-          final tB = recsB.isNotEmpty ? recsB.first.checkIn.millisecondsSinceEpoch : 0;
+          final tA = recsA.isNotEmpty
+              ? recsA.first.checkIn.millisecondsSinceEpoch
+              : 0;
+          final tB = recsB.isNotEmpty
+              ? recsB.first.checkIn.millisecondsSinceEpoch
+              : 0;
           cmp = tA.compareTo(tB);
           break;
         case 'status':
-          cmp = (a['status'] as String).toLowerCase().compareTo((b['status'] as String).toLowerCase());
+          cmp = (a['status'] as String).toLowerCase().compareTo(
+            (b['status'] as String).toLowerCase(),
+          );
           break;
         case 'attendance':
           cmp = (a['attendance'] as int).compareTo(b['attendance'] as int);
@@ -779,13 +844,19 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
           cmp = (a['overtime'] as int).compareTo(b['overtime'] as int);
           break;
         case 'structure':
-          cmp = (a['structureName'] as String).toLowerCase().compareTo((b['structureName'] as String).toLowerCase());
+          cmp = (a['structureName'] as String).toLowerCase().compareTo(
+            (b['structureName'] as String).toLowerCase(),
+          );
           break;
         case 'shift':
-          cmp = (a['shiftName'] as String).toLowerCase().compareTo((b['shiftName'] as String).toLowerCase());
+          cmp = (a['shiftName'] as String).toLowerCase().compareTo(
+            (b['shiftName'] as String).toLowerCase(),
+          );
           break;
         case 'group':
-          cmp = (a['groupName'] as String).toLowerCase().compareTo((b['groupName'] as String).toLowerCase());
+          cmp = (a['groupName'] as String).toLowerCase().compareTo(
+            (b['groupName'] as String).toLowerCase(),
+          );
           break;
         case 'name':
         default:
@@ -806,7 +877,12 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
         _sortAscending = !_sortAscending;
       } else {
         _sortKey = key;
-        _sortAscending = key == 'name' || key == 'structure' || key == 'shift' || key == 'group' || key == 'status';
+        _sortAscending =
+            key == 'name' ||
+            key == 'structure' ||
+            key == 'shift' ||
+            key == 'group' ||
+            key == 'status';
       }
     });
   }
@@ -841,14 +917,24 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
               final query = _searchController.text.trim().toLowerCase();
 
               final filteredEmployees = allEmployees.where((emp) {
-                if (!_matchesStructure(emp.structureId, _selectedStructureId, structures)) {
+                if (!_matchesStructure(
+                  emp.structureId,
+                  _selectedStructureId,
+                  structures,
+                )) {
                   return false;
                 }
-                final activeGroupId = provider.getGroupIdForDate(emp, _selectedDate);
+                final activeGroupId = provider.getGroupIdForDate(
+                  emp,
+                  _selectedDate,
+                );
                 if (_selectedGroupId != null && _selectedGroupId != 'all') {
                   if (activeGroupId != _selectedGroupId) return false;
                 }
-                final activeShift = provider.getShiftForDate(emp, _selectedDate);
+                final activeShift = provider.getShiftForDate(
+                  emp,
+                  _selectedDate,
+                );
                 if (_selectedShiftId != null && _selectedShiftId != 'all') {
                   if (activeShift.id != _selectedShiftId) return false;
                 }
@@ -857,19 +943,35 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                   final matchesPos = emp.position.toLowerCase().contains(query);
                   final matchesId = emp.id.toLowerCase().contains(query);
                   final matchesEmail = emp.email.toLowerCase().contains(query);
-                  if (!matchesName && !matchesPos && !matchesId && !matchesEmail) {
+                  if (!matchesName &&
+                      !matchesPos &&
+                      !matchesId &&
+                      !matchesEmail) {
                     return false;
                   }
                 }
                 return true;
               }).toList();
 
-              final winStart = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day)
-                  .subtract(const Duration(days: 2));
-              final winEnd = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day, 23, 59, 59)
-                  .add(const Duration(days: 2));
+              final winStart = DateTime(
+                _selectedDate.year,
+                _selectedDate.month,
+                _selectedDate.day,
+              ).subtract(const Duration(days: 2));
+              final winEnd = DateTime(
+                _selectedDate.year,
+                _selectedDate.month,
+                _selectedDate.day,
+                23,
+                59,
+                59,
+              ).add(const Duration(days: 2));
               final windowRecords = provider.allCompanyRecords
-                  .where((r) => !r.checkIn.isBefore(winStart) && !r.checkIn.isAfter(winEnd))
+                  .where(
+                    (r) =>
+                        !r.checkIn.isBefore(winStart) &&
+                        !r.checkIn.isAfter(winEnd),
+                  )
                   .toList();
               final allCombinedRequests = [
                 ...provider.allCompanyRequests,
@@ -877,13 +979,15 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
               ];
 
               final compiledRows = filteredEmployees
-                  .map((emp) => _compileEmployeeDayData(
-                        emp: emp,
-                        date: _selectedDate,
-                        provider: provider,
-                        windowRecords: windowRecords,
-                        allCombinedRequests: allCombinedRequests,
-                      ))
+                  .map(
+                    (emp) => _compileEmployeeDayData(
+                      emp: emp,
+                      date: _selectedDate,
+                      provider: provider,
+                      windowRecords: windowRecords,
+                      allCombinedRequests: allCombinedRequests,
+                    ),
+                  )
                   .toList();
 
               final totalWorkforce = compiledRows.length;
@@ -891,8 +995,14 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                 final s = (r['status'] as String).toLowerCase();
                 return s == 'present' || s == 'active';
               }).length;
-              final lateCount = compiledRows.where((r) => (r['status'] as String).toLowerCase() == 'late').length;
-              final absentCount = compiledRows.where((r) => (r['status'] as String).toLowerCase() == 'absent').length;
+              final lateCount = compiledRows
+                  .where((r) => (r['status'] as String).toLowerCase() == 'late')
+                  .length;
+              final absentCount = compiledRows
+                  .where(
+                    (r) => (r['status'] as String).toLowerCase() == 'absent',
+                  )
+                  .length;
               final leaveCount = compiledRows.where((r) {
                 final s = (r['status'] as String).toLowerCase();
                 return s.contains('leave') || s == 'holiday';
@@ -901,7 +1011,10 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                 final s = (r['status'] as String).toLowerCase();
                 return s == 'day off' || !(r['isWorkingDay'] as bool? ?? true);
               }).length;
-              final totalLateMinutes = compiledRows.fold<int>(0, (sum, r) => sum + (r['delay'] as int));
+              final totalLateMinutes = compiledRows.fold<int>(
+                0,
+                (sum, r) => sum + (r['delay'] as int),
+              );
 
               final filteredRows = compiledRows.where((row) {
                 if (_statusFilter == 'all') return true;
@@ -913,10 +1026,12 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                 if (_statusFilter == 'on_duty' || _statusFilter == 'working') {
                   return isWorking;
                 }
-                if (_statusFilter == 'present') return s == 'present' || s == 'active';
+                if (_statusFilter == 'present')
+                  return s == 'present' || s == 'active';
                 if (_statusFilter == 'late') return s == 'late';
                 if (_statusFilter == 'absent') return s == 'absent';
-                if (_statusFilter == 'leave') return s.contains('leave') || s == 'holiday';
+                if (_statusFilter == 'leave')
+                  return s.contains('leave') || s == 'holiday';
                 return true;
               }).toList();
 
@@ -926,12 +1041,15 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                 textDirection: provider.currentLanguageDirection,
                 child: CallbackShortcuts(
                   bindings: <ShortcutActivator, VoidCallback>{
-                    const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(routeCtx).pop(),
+                    const SingleActivator(LogicalKeyboardKey.escape): () =>
+                        Navigator.of(routeCtx).pop(),
                   },
                   child: Focus(
                     autofocus: true,
                     child: Scaffold(
-                      backgroundColor: isDark ? const Color(0xFF0B1220) : const Color(0xFFF1F5F9),
+                      backgroundColor: isDark
+                          ? const Color(0xFF0B1220)
+                          : const Color(0xFFF1F5F9),
                       body: SafeArea(
                         child: _buildDailyReportContent(
                           context: overlayCtx,
@@ -950,7 +1068,8 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                           offCount: offCount,
                           totalLateMinutes: totalLateMinutes,
                           isFullScreen: true,
-                          onToggleFullScreen: () => Navigator.of(routeCtx).pop(),
+                          onToggleFullScreen: () =>
+                              Navigator.of(routeCtx).pop(),
                           applyState: applyState,
                         ),
                       ),
@@ -985,7 +1104,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     required VoidCallback onToggleFullScreen,
     required void Function(VoidCallback) applyState,
   }) {
-    final bool showDesktopTable = isWebOrDesktopLayout(context) || MediaQuery.of(context).size.width >= 780;
+    final bool showDesktopTable =
+        isWebOrDesktopLayout(context) ||
+        MediaQuery.of(context).size.width >= 780;
     final outerPad = isFullScreen
         ? const EdgeInsets.fromLTRB(6, 6, 6, 6)
         : EdgeInsets.fromLTRB(8.0, 2.0, 8.0, showDesktopTable ? 8.0 : 80.0);
@@ -1040,33 +1161,39 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
             child: displayedRows.isEmpty
                 ? _buildEmptyState(context, isDark, textColor)
                 : showDesktopTable
-                    ? _DailyDataTable(
-                        rows: displayedRows,
-                        provider: provider,
-                        isDark: isDark,
-                        preset: _columnPreset,
-                        sortKey: _sortKey,
-                        sortAscending: _sortAscending,
-                        selectedRow: _selectedRow,
-                        onSort: (key) => _toggleSort(key, applyState),
-                        onRowTap: (row) {
-                          applyState(() {
-                            _selectedRow = _selectedRow == row ? null : row;
-                          });
-                        },
-                        onRowDoubleTap: (emp) => _openNewRequestForEmployee(context, provider, emp),
-                        onPunchTap: (row) => _showEmployeeDayDialog(context, row),
-                        formatMinutes: _formatMinutes,
-                        localizeClockTime: (ct) => _localizeClockTime(ct, provider),
-                        localizeStatus: (st) => _localizeStatus(st, provider),
-                        sumAttendance: sumAttendance,
-                        sumRest: sumRest,
-                        sumDuty: sumDuty,
-                        sumDelay: sumDelay,
-                        sumEarly: sumEarly,
-                        sumOvertime: sumOvertime,
-                      )
-                    : _buildMobileReportList(context, displayedRows, isDark, textColor),
+                ? _DailyDataTable(
+                    rows: displayedRows,
+                    provider: provider,
+                    isDark: isDark,
+                    preset: _columnPreset,
+                    sortKey: _sortKey,
+                    sortAscending: _sortAscending,
+                    selectedRow: _selectedRow,
+                    onSort: (key) => _toggleSort(key, applyState),
+                    onRowTap: (row) {
+                      applyState(() {
+                        _selectedRow = _selectedRow == row ? null : row;
+                      });
+                    },
+                    onRowDoubleTap: (emp) =>
+                        _openNewRequestForEmployee(context, provider, emp),
+                    onPunchTap: (row) => _showEmployeeDayDialog(context, row),
+                    formatMinutes: _formatMinutes,
+                    localizeClockTime: (ct) => _localizeClockTime(ct, provider),
+                    localizeStatus: (st) => _localizeStatus(st, provider),
+                    sumAttendance: sumAttendance,
+                    sumRest: sumRest,
+                    sumDuty: sumDuty,
+                    sumDelay: sumDelay,
+                    sumEarly: sumEarly,
+                    sumOvertime: sumOvertime,
+                  )
+                : _buildMobileReportList(
+                    context,
+                    displayedRows,
+                    isDark,
+                    textColor,
+                  ),
           ),
         ],
       ),
@@ -1086,11 +1213,14 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     required void Function(VoidCallback) applyState,
   }) {
     final isToday = DateUtils.isSameDay(_selectedDate, DateTime.now());
-    final formattedDate = DateFormat('EEE, d MMM yyyy').format(_selectedDate);
+    final formattedDate = DateFormat('EEEE, d MMMM yyyy').format(_selectedDate);
     final surfaceBg = isDark ? const Color(0xFF141E30) : Colors.white;
-    final borderColor = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0);
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.1)
+        : const Color(0xFFE2E8F0);
 
-    final bool hasActiveFilter = (_selectedStructureId != null && _selectedStructureId != 'all') ||
+    final bool hasActiveFilter =
+        (_selectedStructureId != null && _selectedStructureId != 'all') ||
         (_selectedShiftId != null && _selectedShiftId != 'all') ||
         (_selectedGroupId != null && _selectedGroupId != 'all') ||
         _statusFilter != 'all' ||
@@ -1099,9 +1229,11 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     final dateControls = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        InkWell(
-          borderRadius: BorderRadius.circular(7),
-          onTap: () {
+        NeuIconButton(
+          size: 34,
+          variant: NeuButtonVariant.whitePill,
+          icon: const Icon(Icons.chevron_left_rounded, size: 20),
+          onPressed: () {
             final newDate = _selectedDate.subtract(const Duration(days: 1));
             applyState(() {
               _selectedDate = newDate;
@@ -1109,13 +1241,12 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
             });
             _loadRecordsForDate(newDate);
           },
-          child: const Padding(
-            padding: EdgeInsets.all(5),
-            child: Icon(Icons.chevron_left_rounded, size: 20),
-          ),
         ),
+        const SizedBox(width: 8),
+
+        // Date Capsule Pill
         InkWell(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(50),
           onTap: () async {
             final picked = await showCompactDatePicker(
               context: context,
@@ -1132,35 +1263,69 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
             }
           },
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
             decoration: BoxDecoration(
-              color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: borderColor),
+              gradient: isDark
+                  ? const LinearGradient(
+                      colors: [Color(0xFF1E283C), Color(0xFF161F2E)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    )
+                  : const LinearGradient(
+                      colors: [Colors.white, Color(0xFFF8FAFC)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+              borderRadius: BorderRadius.circular(50),
+              border: Border.all(
+                color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                width: 1.2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: isDark
+                      ? Colors.black26
+                      : const Color(0xFF0D2275).withValues(alpha: 0.06),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.calendar_month_rounded, size: 15, color: Color(0xFF10B981)),
-                const SizedBox(width: 6),
+                Icon(
+                  Icons.calendar_month_rounded,
+                  size: 16,
+                  color: isDark ? const Color(0xFF00F0D8) : const Color(0xFF0A2342),
+                ),
+                const SizedBox(width: 7),
                 Text(
                   formattedDate,
                   style: TextStyle(
                     color: textColor,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                    letterSpacing: -0.2,
                   ),
                 ),
-                const SizedBox(width: 4),
-                Icon(Icons.arrow_drop_down_rounded, size: 16, color: textColor.withValues(alpha: 0.6)),
+                const SizedBox(width: 5),
+                Icon(
+                  Icons.arrow_drop_down_rounded,
+                  size: 17,
+                  color: textColor.withValues(alpha: 0.6),
+                ),
               ],
             ),
           ),
         ),
-        InkWell(
-          borderRadius: BorderRadius.circular(7),
-          onTap: () {
+        const SizedBox(width: 8),
+
+        NeuIconButton(
+          size: 34,
+          variant: NeuButtonVariant.whitePill,
+          icon: const Icon(Icons.chevron_right_rounded, size: 20),
+          onPressed: () {
             final newDate = _selectedDate.add(const Duration(days: 1));
             applyState(() {
               _selectedDate = newDate;
@@ -1168,22 +1333,16 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
             });
             _loadRecordsForDate(newDate);
           },
-          child: const Padding(
-            padding: EdgeInsets.all(5),
-            child: Icon(Icons.chevron_right_rounded, size: 20),
-          ),
         ),
+
         if (!isToday) ...[
-          const SizedBox(width: 6),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF10B981),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              minimumSize: const Size(0, 30),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
-              elevation: 0,
-            ),
+          const SizedBox(width: 8),
+          NeuButton(
+            label: provider.translate('today'),
+            variant: NeuButtonVariant.primary,
+            height: 32,
+            fontSize: 11,
+            padding: const EdgeInsets.symmetric(horizontal: 11),
             onPressed: () {
               final now = DateTime.now();
               applyState(() {
@@ -1192,7 +1351,6 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
               });
               _loadRecordsForDate(now);
             },
-            child: Text(provider.translate('today'), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
           ),
         ],
       ],
@@ -1211,7 +1369,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
         decoration: BoxDecoration(
           color: isFiltered
               ? const Color(0xFF00E5CE).withValues(alpha: isDark ? 0.14 : 0.08)
-              : (isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC)),
+              : (isDark
+                    ? Colors.white.withValues(alpha: 0.05)
+                    : const Color(0xFFF8FAFC)),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: isFiltered ? const Color(0xFF00E5CE) : borderColor,
@@ -1221,10 +1381,18 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
           child: DropdownButton<String>(
             value: items.any((i) => i.value == value) ? value : 'all',
             isDense: true,
-            icon: Icon(icon, size: 15, color: isFiltered ? const Color(0xFF10B981) : null),
+            icon: Icon(
+              icon,
+              size: 15,
+              color: isFiltered ? const Color(0xFF10B981) : null,
+            ),
             dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
             borderRadius: BorderRadius.circular(12),
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textColor),
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: textColor,
+            ),
             items: items,
             onChanged: onChanged,
           ),
@@ -1241,11 +1409,20 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
         style: TextStyle(fontSize: 12.5, color: textColor),
         decoration: InputDecoration(
           isDense: true,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: 7,
+          ),
           hintText: provider.translate('search_user_hint'),
-          hintStyle: TextStyle(fontSize: 12, color: isDark ? Colors.white38 : Colors.grey),
+          hintStyle: TextStyle(
+            fontSize: 12,
+            color: isDark ? Colors.white38 : Colors.grey,
+          ),
           prefixIcon: const Icon(Icons.search_rounded, size: 16),
-          prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 32,
+            minHeight: 32,
+          ),
           suffixIcon: _searchController.text.isNotEmpty
               ? IconButton(
                   padding: EdgeInsets.zero,
@@ -1257,7 +1434,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                 )
               : null,
           filled: true,
-          fillColor: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC),
+          fillColor: isDark
+              ? Colors.white.withValues(alpha: 0.05)
+              : const Color(0xFFF8FAFC),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(8),
             borderSide: BorderSide(color: borderColor),
@@ -1279,11 +1458,16 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             minimumSize: const Size(0, 34),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
             elevation: 0,
           ),
           icon: const Icon(Icons.table_chart_rounded, size: 15),
-          label: Text(provider.translate('excel_export_btn'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+          label: Text(
+            provider.translate('excel_export_btn'),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+          ),
           onPressed: () => _exportReport(context, provider, isPdf: false),
         ),
         const SizedBox(width: 6),
@@ -1293,11 +1477,16 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             minimumSize: const Size(0, 34),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
             elevation: 0,
           ),
           icon: const Icon(Icons.picture_as_pdf_rounded, size: 15),
-          label: Text(provider.translate('pdf_export_btn'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+          label: Text(
+            provider.translate('pdf_export_btn'),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+          ),
           onPressed: () => _exportReport(context, provider, isPdf: true),
         ),
         const SizedBox(width: 6),
@@ -1316,14 +1505,20 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                 : const Color(0xFF0284C7).withValues(alpha: 0.08),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             minimumSize: const Size(0, 34),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
           ),
           icon: Icon(
-            isFullScreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+            isFullScreen
+                ? Icons.fullscreen_exit_rounded
+                : Icons.fullscreen_rounded,
             size: 17,
           ),
           label: Text(
-            provider.translate(isFullScreen ? 'exit_fullscreen' : 'fullscreen_table'),
+            provider.translate(
+              isFullScreen ? 'exit_fullscreen' : 'fullscreen_table',
+            ),
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
           ),
           onPressed: onToggleFullScreen,
@@ -1354,28 +1549,52 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                 value: _selectedStructureId ?? 'all',
                 icon: Icons.apartment_rounded,
                 items: [
-                  DropdownMenuItem(value: 'all', child: Text(provider.translate('all_branches_structures'))),
-                  ...structures.map((s) => DropdownMenuItem(value: s.id, child: Text(s.name))),
+                  DropdownMenuItem(
+                    value: 'all',
+                    child: Text(provider.translate('all_branches_structures')),
+                  ),
+                  ...structures.map(
+                    (s) => DropdownMenuItem(value: s.id, child: Text(s.name)),
+                  ),
                 ],
-                onChanged: (val) => applyState(() => _selectedStructureId = (val == 'all') ? null : val),
+                onChanged: (val) => applyState(
+                  () => _selectedStructureId = (val == 'all') ? null : val,
+                ),
               ),
               buildSmallDropdown(
                 value: _selectedShiftId ?? 'all',
                 icon: Icons.schedule_rounded,
                 items: [
-                  DropdownMenuItem(value: 'all', child: Text(provider.translate('all_shifts'))),
-                  ...shifts.map((s) => DropdownMenuItem(value: s.id, child: Text('${s.name} (${s.startTime}-${s.endTime})'))),
+                  DropdownMenuItem(
+                    value: 'all',
+                    child: Text(provider.translate('all_shifts')),
+                  ),
+                  ...shifts.map(
+                    (s) => DropdownMenuItem(
+                      value: s.id,
+                      child: Text('${s.name} (${s.startTime}-${s.endTime})'),
+                    ),
+                  ),
                 ],
-                onChanged: (val) => applyState(() => _selectedShiftId = (val == 'all') ? null : val),
+                onChanged: (val) => applyState(
+                  () => _selectedShiftId = (val == 'all') ? null : val,
+                ),
               ),
               buildSmallDropdown(
                 value: _selectedGroupId ?? 'all',
                 icon: Icons.group_outlined,
                 items: [
-                  DropdownMenuItem(value: 'all', child: Text(provider.translate('all_groups'))),
-                  ...groups.map((g) => DropdownMenuItem(value: g.id, child: Text(g.name))),
+                  DropdownMenuItem(
+                    value: 'all',
+                    child: Text(provider.translate('all_groups')),
+                  ),
+                  ...groups.map(
+                    (g) => DropdownMenuItem(value: g.id, child: Text(g.name)),
+                  ),
                 ],
-                onChanged: (val) => applyState(() => _selectedGroupId = (val == 'all') ? null : val),
+                onChanged: (val) => applyState(
+                  () => _selectedGroupId = (val == 'all') ? null : val,
+                ),
               ),
               searchBox,
               if (hasActiveFilter)
@@ -1394,16 +1613,26 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                     decoration: BoxDecoration(
                       color: const Color(0xFFEF4444).withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.3)),
+                      border: Border.all(
+                        color: const Color(0xFFEF4444).withValues(alpha: 0.3),
+                      ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.clear_all_rounded, size: 15, color: Color(0xFFEF4444)),
+                        const Icon(
+                          Icons.clear_all_rounded,
+                          size: 15,
+                          color: Color(0xFFEF4444),
+                        ),
                         const SizedBox(width: 4),
                         Text(
                           provider.translate('clear_filters_btn'),
-                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFFEF4444)),
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFFEF4444),
+                          ),
                         ),
                       ],
                     ),
@@ -1430,7 +1659,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     required void Function(VoidCallback) applyState,
   }) {
     final surfaceBg = isDark ? const Color(0xFF141E30) : Colors.white;
-    final borderColor = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0);
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.1)
+        : const Color(0xFFE2E8F0);
 
     Widget presetChip({
       required _DailyColumnPreset preset,
@@ -1446,21 +1677,35 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
           duration: const Duration(milliseconds: 140),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: isSelected ? accent.withValues(alpha: isDark ? 0.25 : 0.14) : Colors.transparent,
+            color: isSelected
+                ? accent.withValues(alpha: isDark ? 0.25 : 0.14)
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: isSelected ? accent.withValues(alpha: 0.7) : Colors.transparent),
+            border: Border.all(
+              color: isSelected
+                  ? accent.withValues(alpha: 0.7)
+                  : Colors.transparent,
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 14, color: isSelected ? accent : (isDark ? Colors.white60 : const Color(0xFF64748B))),
+              Icon(
+                icon,
+                size: 14,
+                color: isSelected
+                    ? accent
+                    : (isDark ? Colors.white60 : const Color(0xFF64748B)),
+              ),
               const SizedBox(width: 5),
               Text(
                 label,
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                  color: isSelected ? (isDark ? Colors.white : accent) : (isDark ? Colors.white70 : const Color(0xFF475569)),
+                  color: isSelected
+                      ? (isDark ? Colors.white : accent)
+                      : (isDark ? Colors.white70 : const Color(0xFF475569)),
                 ),
               ),
             ],
@@ -1485,7 +1730,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: isActive ? color.withValues(alpha: 0.2) : color.withValues(alpha: isDark ? 0.1 : 0.08),
+            color: isActive
+                ? color.withValues(alpha: 0.2)
+                : color.withValues(alpha: isDark ? 0.1 : 0.08),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: isActive ? color : color.withValues(alpha: 0.28),
@@ -1584,7 +1831,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                   statusPill(
                     key: 'late',
                     label: provider.translate('late_kpi'),
-                    value: totalLateMinutes > 0 ? '$lateCount (${totalLateMinutes}m)' : '$lateCount',
+                    value: totalLateMinutes > 0
+                        ? '$lateCount (${totalLateMinutes}m)'
+                        : '$lateCount',
                     color: const Color(0xFFF59E0B),
                     icon: Icons.alarm_rounded,
                   ),
@@ -1653,7 +1902,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                   children: [
                     CircleAvatar(
                       radius: 20,
-                      backgroundColor: const Color(0xFF00E5CE).withValues(alpha: 0.15),
+                      backgroundColor: const Color(
+                        0xFF00E5CE,
+                      ).withValues(alpha: 0.15),
                       child: Text(
                         emp.name.isNotEmpty ? emp.name[0].toUpperCase() : 'U',
                         style: const TextStyle(
@@ -1687,11 +1938,16 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: statusColor.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(50),
-                        border: Border.all(color: statusColor.withValues(alpha: 0.4)),
+                        border: Border.all(
+                          color: statusColor.withValues(alpha: 0.4),
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1718,27 +1974,49 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    _buildMiniBadge(Icons.apartment_rounded, row['structureName'] as String, isDark),
-                    _buildMiniBadge(Icons.schedule_rounded, row['shiftName'] as String, isDark),
-                    _buildMiniBadge(Icons.group_outlined, row['groupName'] as String, isDark),
+                    _buildMiniBadge(
+                      Icons.apartment_rounded,
+                      row['structureName'] as String,
+                      isDark,
+                    ),
+                    _buildMiniBadge(
+                      Icons.schedule_rounded,
+                      row['shiftName'] as String,
+                      isDark,
+                    ),
+                    _buildMiniBadge(
+                      Icons.group_outlined,
+                      row['groupName'] as String,
+                      isDark,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
 
                 // Clock Times Bar
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.access_time_rounded, size: 16, color: Color(0xFF5B9BFF)),
+                      const Icon(
+                        Icons.access_time_rounded,
+                        size: 16,
+                        color: Color(0xFF5B9BFF),
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          _localizeClockTime(row['clockTime'] as String, provider),
+                          _localizeClockTime(
+                            row['clockTime'] as String,
+                            provider,
+                          ),
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -1754,17 +2032,31 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                 // Metric Grid: Attendance, Duty, Delay, Overtime
                 Row(
                   children: [
-                    _buildMetricCol(provider.translate('attendance_col'), _formatMinutes(row['attendance'] as int), textColor),
-                    _buildMetricCol(provider.translate('duty_col'), _formatMinutes(row['duty'] as int), textColor),
+                    _buildMetricCol(
+                      provider.translate('attendance_col'),
+                      _formatMinutes(row['attendance'] as int),
+                      textColor,
+                    ),
+                    _buildMetricCol(
+                      provider.translate('duty_col'),
+                      _formatMinutes(row['duty'] as int),
+                      textColor,
+                    ),
                     _buildMetricCol(
                       provider.translate('delay_col'),
                       (row['delay'] as int) > 0 ? '${row['delay']}m' : '-',
-                      (row['delay'] as int) > 0 ? const Color(0xFFFF5C5C) : textColor,
+                      (row['delay'] as int) > 0
+                          ? const Color(0xFFFF5C5C)
+                          : textColor,
                     ),
                     _buildMetricCol(
                       provider.translate('overtime_col'),
-                      (row['overtime'] as int) > 0 ? _formatMinutes(row['overtime'] as int) : '-',
-                      (row['overtime'] as int) > 0 ? const Color(0xFF00FF87) : textColor,
+                      (row['overtime'] as int) > 0
+                          ? _formatMinutes(row['overtime'] as int)
+                          : '-',
+                      (row['overtime'] as int) > 0
+                          ? const Color(0xFF00FF87)
+                          : textColor,
                     ),
                   ],
                 ),
@@ -1780,7 +2072,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: 0.06) : Colors.black.withValues(alpha: 0.04),
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.06)
+            : Colors.black.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(50),
       ),
       child: Row(
@@ -1806,10 +2100,7 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 10, color: Colors.grey),
-          ),
+          Text(label, style: const TextStyle(fontSize: 10, color: Colors.grey)),
           const SizedBox(height: 2),
           Text(
             value,
@@ -1912,13 +2203,19 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     );
   }
 
-  void _exportReport(BuildContext context, AttendanceProvider provider, {required bool isPdf}) async {
+  void _exportReport(
+    BuildContext context,
+    AttendanceProvider provider, {
+    required bool isPdf,
+  }) async {
     final rows = provider.employees
-        .map((emp) => _compileEmployeeDayData(
-              emp: emp,
-              date: _selectedDate,
-              provider: provider,
-            ))
+        .map(
+          (emp) => _compileEmployeeDayData(
+            emp: emp,
+            date: _selectedDate,
+            provider: provider,
+          ),
+        )
         .toList();
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -1945,9 +2242,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Export error: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Export error: $e')));
       }
     }
   }
@@ -2040,12 +2337,22 @@ class _DailyDataTableState extends State<_DailyDataTable> {
   @override
   void initState() {
     super.initState();
-    _bodyHorizCtrl.addListener(() => _syncHoriz(_bodyHorizCtrl, _headerHorizCtrl, _footerHorizCtrl));
-    _headerHorizCtrl.addListener(() => _syncHoriz(_headerHorizCtrl, _bodyHorizCtrl, _footerHorizCtrl));
-    _footerHorizCtrl.addListener(() => _syncHoriz(_footerHorizCtrl, _bodyHorizCtrl, _headerHorizCtrl));
+    _bodyHorizCtrl.addListener(
+      () => _syncHoriz(_bodyHorizCtrl, _headerHorizCtrl, _footerHorizCtrl),
+    );
+    _headerHorizCtrl.addListener(
+      () => _syncHoriz(_headerHorizCtrl, _bodyHorizCtrl, _footerHorizCtrl),
+    );
+    _footerHorizCtrl.addListener(
+      () => _syncHoriz(_footerHorizCtrl, _bodyHorizCtrl, _headerHorizCtrl),
+    );
   }
 
-  void _syncHoriz(ScrollController src, ScrollController t1, ScrollController t2) {
+  void _syncHoriz(
+    ScrollController src,
+    ScrollController t1,
+    ScrollController t2,
+  ) {
     if (_isSyncingHoriz || !src.hasClients) return;
     _isSyncingHoriz = true;
     final offset = src.offset;
@@ -2062,7 +2369,10 @@ class _DailyDataTableState extends State<_DailyDataTable> {
 
   void _scrollHorizontallyBy(double delta) {
     if (!_bodyHorizCtrl.hasClients) return;
-    final target = (_bodyHorizCtrl.offset + delta).clamp(0.0, _bodyHorizCtrl.position.maxScrollExtent);
+    final target = (_bodyHorizCtrl.offset + delta).clamp(
+      0.0,
+      _bodyHorizCtrl.position.maxScrollExtent,
+    );
     _bodyHorizCtrl.animateTo(
       target,
       duration: const Duration(milliseconds: 220),
@@ -2088,11 +2398,20 @@ class _DailyDataTableState extends State<_DailyDataTable> {
     final secondaryText = isDark ? Colors.white70 : const Color(0xFF475569);
 
     Widget dash() => Text(
-          '—',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: mutedDashColor),
-        );
+      '—',
+      style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+        color: mutedDashColor,
+      ),
+    );
 
-    Widget numCell(String text, {Color? color, FontWeight weight = FontWeight.w700, double size = 14}) {
+    Widget numCell(
+      String text, {
+      Color? color,
+      FontWeight weight = FontWeight.w700,
+      double size = 14,
+    }) {
       return Text(
         text,
         maxLines: 1,
@@ -2109,7 +2428,9 @@ class _DailyDataTableState extends State<_DailyDataTable> {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: strongBg ? (isDark ? 0.22 : 0.14) : (isDark ? 0.14 : 0.1)),
+          color: color.withValues(
+            alpha: strongBg ? (isDark ? 0.22 : 0.14) : (isDark ? 0.14 : 0.1),
+          ),
           borderRadius: BorderRadius.circular(7),
           border: Border.all(color: color.withValues(alpha: 0.32)),
         ),
@@ -2142,7 +2463,9 @@ class _DailyDataTableState extends State<_DailyDataTable> {
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             decoration: BoxDecoration(
               color: hasPunch
-                  ? const Color(0xFF3B82F6).withValues(alpha: isDark ? 0.15 : 0.08)
+                  ? const Color(
+                      0xFF3B82F6,
+                    ).withValues(alpha: isDark ? 0.15 : 0.08)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(7),
               border: Border.all(
@@ -2159,7 +2482,9 @@ class _DailyDataTableState extends State<_DailyDataTable> {
               style: _tabularNumBase.copyWith(
                 fontSize: hasPunch ? 13 : 12,
                 fontWeight: hasPunch ? FontWeight.w700 : FontWeight.w500,
-                color: hasPunch ? const Color(0xFF2563EB) : secondaryText.withValues(alpha: 0.65),
+                color: hasPunch
+                    ? const Color(0xFF2563EB)
+                    : secondaryText.withValues(alpha: 0.65),
               ),
             ),
           ),
@@ -2217,10 +2542,16 @@ class _DailyDataTableState extends State<_DailyDataTable> {
       isNumeric: true,
       cellBuilder: (row, _) {
         final mins = row['attendance'] as int;
-        return mins > 0 ? numCell(widget.formatMinutes(mins), size: 14.5) : dash();
+        return mins > 0
+            ? numCell(widget.formatMinutes(mins), size: 14.5)
+            : dash();
       },
       totalBuilder: (_) => widget.sumAttendance > 0
-          ? numCell(widget.formatMinutes(widget.sumAttendance), color: primaryText, size: 13.5)
+          ? numCell(
+              widget.formatMinutes(widget.sumAttendance),
+              color: primaryText,
+              size: 13.5,
+            )
           : dash(),
     );
 
@@ -2232,10 +2563,20 @@ class _DailyDataTableState extends State<_DailyDataTable> {
       isNumeric: true,
       cellBuilder: (row, _) {
         final mins = row['rest'] as int;
-        return mins > 0 ? numCell(widget.formatMinutes(mins), color: const Color(0xFF10B981), weight: FontWeight.w600) : dash();
+        return mins > 0
+            ? numCell(
+                widget.formatMinutes(mins),
+                color: const Color(0xFF10B981),
+                weight: FontWeight.w600,
+              )
+            : dash();
       },
       totalBuilder: (_) => widget.sumRest > 0
-          ? numCell(widget.formatMinutes(widget.sumRest), color: const Color(0xFF10B981), size: 13.5)
+          ? numCell(
+              widget.formatMinutes(widget.sumRest),
+              color: const Color(0xFF10B981),
+              size: 13.5,
+            )
           : dash(),
     );
 
@@ -2247,10 +2588,20 @@ class _DailyDataTableState extends State<_DailyDataTable> {
       isNumeric: true,
       cellBuilder: (row, _) {
         final mins = row['duty'] as int;
-        return mins > 0 ? numCell(widget.formatMinutes(mins), color: secondaryText, weight: FontWeight.w600) : dash();
+        return mins > 0
+            ? numCell(
+                widget.formatMinutes(mins),
+                color: secondaryText,
+                weight: FontWeight.w600,
+              )
+            : dash();
       },
       totalBuilder: (_) => widget.sumDuty > 0
-          ? numCell(widget.formatMinutes(widget.sumDuty), color: primaryText, size: 13.5)
+          ? numCell(
+              widget.formatMinutes(widget.sumDuty),
+              color: primaryText,
+              size: 13.5,
+            )
           : dash(),
     );
 
@@ -2262,10 +2613,20 @@ class _DailyDataTableState extends State<_DailyDataTable> {
       isNumeric: true,
       cellBuilder: (row, _) {
         final mins = row['delay'] as int;
-        return mins > 0 ? badgeNum('$mins$minsUnit', const Color(0xFFEF4444), strongBg: true) : dash();
+        return mins > 0
+            ? badgeNum(
+                '$mins$minsUnit',
+                const Color(0xFFEF4444),
+                strongBg: true,
+              )
+            : dash();
       },
       totalBuilder: (_) => widget.sumDelay > 0
-          ? numCell('${widget.sumDelay}$minsUnit', color: const Color(0xFFEF4444), size: 13.5)
+          ? numCell(
+              '${widget.sumDelay}$minsUnit',
+              color: const Color(0xFFEF4444),
+              size: 13.5,
+            )
           : dash(),
     );
 
@@ -2277,10 +2638,16 @@ class _DailyDataTableState extends State<_DailyDataTable> {
       isNumeric: true,
       cellBuilder: (row, _) {
         final mins = row['earlyExit'] as int;
-        return mins > 0 ? badgeNum('$mins$minsUnit', const Color(0xFFEA580C)) : dash();
+        return mins > 0
+            ? badgeNum('$mins$minsUnit', const Color(0xFFEA580C))
+            : dash();
       },
       totalBuilder: (_) => widget.sumEarly > 0
-          ? numCell('${widget.sumEarly}$minsUnit', color: const Color(0xFFEA580C), size: 13.5)
+          ? numCell(
+              '${widget.sumEarly}$minsUnit',
+              color: const Color(0xFFEA580C),
+              size: 13.5,
+            )
           : dash(),
     );
 
@@ -2292,10 +2659,20 @@ class _DailyDataTableState extends State<_DailyDataTable> {
       isNumeric: true,
       cellBuilder: (row, _) {
         final mins = row['overtime'] as int;
-        return mins > 0 ? badgeNum('+${widget.formatMinutes(mins)}', const Color(0xFF10B981), strongBg: true) : dash();
+        return mins > 0
+            ? badgeNum(
+                '+${widget.formatMinutes(mins)}',
+                const Color(0xFF10B981),
+                strongBg: true,
+              )
+            : dash();
       },
       totalBuilder: (_) => widget.sumOvertime > 0
-          ? numCell('+${widget.formatMinutes(widget.sumOvertime)}', color: const Color(0xFF10B981), size: 13.5)
+          ? numCell(
+              '+${widget.formatMinutes(widget.sumOvertime)}',
+              color: const Color(0xFF10B981),
+              size: 13.5,
+            )
           : dash(),
     );
 
@@ -2309,7 +2686,11 @@ class _DailyDataTableState extends State<_DailyDataTable> {
         row['structureName'] as String,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: secondaryText),
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w500,
+          color: secondaryText,
+        ),
       ),
       totalBuilder: (_) => const SizedBox.shrink(),
     );
@@ -2324,7 +2705,11 @@ class _DailyDataTableState extends State<_DailyDataTable> {
         row['shiftName'] as String,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: secondaryText),
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: secondaryText,
+        ),
       ),
       totalBuilder: (_) => const SizedBox.shrink(),
     );
@@ -2339,7 +2724,11 @@ class _DailyDataTableState extends State<_DailyDataTable> {
         row['groupName'] as String,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: secondaryText),
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w500,
+          color: secondaryText,
+        ),
       ),
       totalBuilder: (_) => const SizedBox.shrink(),
     );
@@ -2377,9 +2766,15 @@ class _DailyDataTableState extends State<_DailyDataTable> {
     final headerBg = isDark ? const Color(0xFF0F172A) : const Color(0xFF1E293B);
     final frozenBg = isDark ? const Color(0xFF162236) : const Color(0xFFFAFBFD);
     final footerBg = isDark ? const Color(0xFF18253A) : const Color(0xFFF1F5F9);
-    final gridLine = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0);
-    final hoverBg = isDark ? const Color(0xFF1D4ED8).withValues(alpha: 0.16) : const Color(0xFFEFF6FF);
-    final selectedBg = isDark ? const Color(0xFF2E65FF).withValues(alpha: 0.25) : const Color(0xFFDBEAFE);
+    final gridLine = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFFE2E8F0);
+    final hoverBg = isDark
+        ? const Color(0xFF1D4ED8).withValues(alpha: 0.16)
+        : const Color(0xFFEFF6FF);
+    final selectedBg = isDark
+        ? const Color(0xFF2E65FF).withValues(alpha: 0.25)
+        : const Color(0xFFDBEAFE);
 
     return Container(
       decoration: BoxDecoration(
@@ -2407,12 +2802,24 @@ class _DailyDataTableState extends State<_DailyDataTable> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final frozenWidth = constraints.maxWidth < 700 ? 185.0 : 255.0;
-              final availableMetricWidth = math.max(0.0, constraints.maxWidth - frozenWidth);
-              final rawTotalMetricWidth = cols.fold<double>(0.0, (s, c) => s + c.width);
-              final needsHorizScroll = rawTotalMetricWidth > availableMetricWidth + 1;
-              final scale = needsHorizScroll ? 1.0 : (availableMetricWidth / rawTotalMetricWidth);
+              final availableMetricWidth = math.max(
+                0.0,
+                constraints.maxWidth - frozenWidth,
+              );
+              final rawTotalMetricWidth = cols.fold<double>(
+                0.0,
+                (s, c) => s + c.width,
+              );
+              final needsHorizScroll =
+                  rawTotalMetricWidth > availableMetricWidth + 1;
+              final scale = needsHorizScroll
+                  ? 1.0
+                  : (availableMetricWidth / rawTotalMetricWidth);
               final effectiveWidths = cols.map((c) => c.width * scale).toList();
-              final totalMetricWidth = effectiveWidths.fold<double>(0.0, (s, w) => s + w);
+              final totalMetricWidth = effectiveWidths.fold<double>(
+                0.0,
+                (s, w) => s + w,
+              );
 
               return Column(
                 children: [
@@ -2421,7 +2828,9 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                     height: _headerHeight,
                     decoration: BoxDecoration(
                       color: headerBg,
-                      border: Border(bottom: BorderSide(color: gridLine, width: 1.2)),
+                      border: Border(
+                        bottom: BorderSide(color: gridLine, width: 1.2),
+                      ),
                     ),
                     child: Row(
                       children: [
@@ -2430,10 +2839,16 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                           child: Container(
                             width: frozenWidth,
                             height: _headerHeight,
-                            padding: const EdgeInsetsDirectional.only(start: 12, end: 8),
+                            padding: const EdgeInsetsDirectional.only(
+                              start: 12,
+                              end: 8,
+                            ),
                             decoration: BoxDecoration(
                               border: BorderDirectional(
-                                end: BorderSide(color: Colors.white.withValues(alpha: 0.14), width: 1.5),
+                                end: BorderSide(
+                                  color: Colors.white.withValues(alpha: 0.14),
+                                  width: 1.5,
+                                ),
                               ),
                             ),
                             child: Row(
@@ -2456,7 +2871,10 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                                       const SizedBox(width: 4),
                                       Icon(
                                         widget.sortKey == 'name'
-                                            ? (widget.sortAscending ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded)
+                                            ? (widget.sortAscending
+                                                  ? Icons.arrow_upward_rounded
+                                                  : Icons
+                                                        .arrow_downward_rounded)
                                             : Icons.unfold_more_rounded,
                                         size: 14,
                                         color: widget.sortKey == 'name'
@@ -2469,31 +2887,49 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                                 if (needsHorizScroll) ...[
                                   InkWell(
                                     onTap: () => _scrollHorizontallyBy(
-                                      Directionality.of(context) == TextDirection.rtl ? 280 : -280,
+                                      Directionality.of(context) ==
+                                              TextDirection.rtl
+                                          ? 280
+                                          : -280,
                                     ),
                                     borderRadius: BorderRadius.circular(5),
                                     child: Container(
                                       padding: const EdgeInsets.all(3),
                                       decoration: BoxDecoration(
-                                        color: Colors.white.withValues(alpha: 0.1),
+                                        color: Colors.white.withValues(
+                                          alpha: 0.1,
+                                        ),
                                         borderRadius: BorderRadius.circular(5),
                                       ),
-                                      child: const Icon(Icons.chevron_left_rounded, size: 16, color: Colors.white),
+                                      child: const Icon(
+                                        Icons.chevron_left_rounded,
+                                        size: 16,
+                                        color: Colors.white,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 4),
                                   InkWell(
                                     onTap: () => _scrollHorizontallyBy(
-                                      Directionality.of(context) == TextDirection.rtl ? -280 : 280,
+                                      Directionality.of(context) ==
+                                              TextDirection.rtl
+                                          ? -280
+                                          : 280,
                                     ),
                                     borderRadius: BorderRadius.circular(5),
                                     child: Container(
                                       padding: const EdgeInsets.all(3),
                                       decoration: BoxDecoration(
-                                        color: Colors.white.withValues(alpha: 0.1),
+                                        color: Colors.white.withValues(
+                                          alpha: 0.1,
+                                        ),
                                         borderRadius: BorderRadius.circular(5),
                                       ),
-                                      child: const Icon(Icons.chevron_right_rounded, size: 16, color: Colors.white),
+                                      child: const Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 16,
+                                        color: Colors.white,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -2512,7 +2948,10 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                               child: Row(
                                 children: [
                                   for (int ci = 0; ci < cols.length; ci++)
-                                    _buildMetricHeaderCell(cols[ci], effectiveWidths[ci]),
+                                    _buildMetricHeaderCell(
+                                      cols[ci],
+                                      effectiveWidths[ci],
+                                    ),
                                 ],
                               ),
                             ),
@@ -2545,10 +2984,16 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                                       bg: widget.selectedRow == rows[ri]
                                           ? selectedBg
                                           : (_hoveredRow == ri
-                                              ? hoverBg
-                                              : (ri.isEven
-                                                  ? frozenBg
-                                                  : (isDark ? const Color(0xFF1A2840) : const Color(0xFFF4F7FB)))),
+                                                ? hoverBg
+                                                : (ri.isEven
+                                                      ? frozenBg
+                                                      : (isDark
+                                                            ? const Color(
+                                                                0xFF1A2840,
+                                                              )
+                                                            : const Color(
+                                                                0xFFF4F7FB,
+                                                              )))),
                                       gridLine: gridLine,
                                     ),
                                 ],
@@ -2575,12 +3020,18 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                                             bg: widget.selectedRow == rows[ri]
                                                 ? selectedBg
                                                 : (_hoveredRow == ri
-                                                    ? hoverBg
-                                                    : (ri.isEven
-                                                        ? cardBg
-                                                        : (isDark
-                                                            ? Colors.white.withValues(alpha: 0.025)
-                                                            : const Color(0xFFF8FAFC)))),
+                                                      ? hoverBg
+                                                      : (ri.isEven
+                                                            ? cardBg
+                                                            : (isDark
+                                                                  ? Colors.white
+                                                                        .withValues(
+                                                                          alpha:
+                                                                              0.025,
+                                                                        )
+                                                                  : const Color(
+                                                                      0xFFF8FAFC,
+                                                                    )))),
                                             gridLine: gridLine,
                                           ),
                                       ],
@@ -2600,7 +3051,9 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                     height: _footerHeight,
                     decoration: BoxDecoration(
                       color: footerBg,
-                      border: Border(top: BorderSide(color: gridLine, width: 1.5)),
+                      border: Border(
+                        top: BorderSide(color: gridLine, width: 1.5),
+                      ),
                     ),
                     child: Row(
                       children: [
@@ -2616,14 +3069,20 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                           alignment: AlignmentDirectional.centerStart,
                           child: Row(
                             children: [
-                              const Icon(Icons.functions_rounded, size: 17, color: Color(0xFF10B981)),
+                              const Icon(
+                                Icons.functions_rounded,
+                                size: 17,
+                                color: Color(0xFF10B981),
+                              ),
                               const SizedBox(width: 8),
                               Text(
                                 '${p.translate('totals_summary_row')} (${rows.length})',
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 13,
-                                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF0F172A),
                                 ),
                               ),
                             ],
@@ -2643,14 +3102,18 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                                     Container(
                                       width: effectiveWidths[ci],
                                       height: _footerHeight,
-                                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                      ),
                                       decoration: BoxDecoration(
                                         border: BorderDirectional(
                                           end: BorderSide(color: gridLine),
                                         ),
                                       ),
                                       alignment: Alignment.center,
-                                      child: cols[ci].totalBuilder(effectiveWidths[ci]),
+                                      child: cols[ci].totalBuilder(
+                                        effectiveWidths[ci],
+                                      ),
                                     ),
                                 ],
                               ),
@@ -2677,9 +3140,7 @@ class _DailyDataTableState extends State<_DailyDataTable> {
         width: width,
         height: _headerHeight,
         decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: col.accent, width: 3),
-          ),
+          border: Border(top: BorderSide(color: col.accent, width: 3)),
         ),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -2688,9 +3149,13 @@ class _DailyDataTableState extends State<_DailyDataTable> {
               end: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
             ),
           ),
-          alignment: col.isNumeric ? Alignment.center : AlignmentDirectional.centerStart,
+          alignment: col.isNumeric
+              ? Alignment.center
+              : AlignmentDirectional.centerStart,
           child: Row(
-            mainAxisAlignment: col.isNumeric ? MainAxisAlignment.center : MainAxisAlignment.start,
+            mainAxisAlignment: col.isNumeric
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               Flexible(
@@ -2710,7 +3175,9 @@ class _DailyDataTableState extends State<_DailyDataTable> {
               const SizedBox(width: 3),
               Icon(
                 isSorted
-                    ? (widget.sortAscending ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded)
+                    ? (widget.sortAscending
+                          ? Icons.arrow_upward_rounded
+                          : Icons.arrow_downward_rounded)
                     : Icons.unfold_more_rounded,
                 size: 13,
                 color: isSorted ? const Color(0xFF34D399) : Colors.white30,
@@ -2747,9 +3214,7 @@ class _DailyDataTableState extends State<_DailyDataTable> {
           height: _rowHeight,
           decoration: BoxDecoration(
             color: bg,
-            border: Border(
-              bottom: BorderSide(color: gridLine),
-            ),
+            border: Border(bottom: BorderSide(color: gridLine)),
           ),
           child: Container(
             padding: const EdgeInsetsDirectional.only(start: 10, end: 6),
@@ -2775,7 +3240,9 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                 const SizedBox(width: 6),
                 CircleAvatar(
                   radius: 15,
-                  backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.16),
+                  backgroundColor: const Color(
+                    0xFF10B981,
+                  ).withValues(alpha: 0.16),
                   child: Text(
                     emp.name.isNotEmpty ? emp.name[0].toUpperCase() : '?',
                     style: const TextStyle(
@@ -2798,7 +3265,9 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 13.5,
-                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF0F172A),
                         ),
                       ),
                       Text(
@@ -2807,7 +3276,9 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 11,
-                          color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                          color: isDark
+                              ? Colors.white54
+                              : const Color(0xFF64748B),
                         ),
                       ),
                     ],
@@ -2815,7 +3286,10 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                 ),
                 IconButton(
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  constraints: const BoxConstraints(
+                    minWidth: 28,
+                    minHeight: 28,
+                  ),
                   iconSize: 17,
                   tooltip: widget.provider.translate('clock_time'),
                   onPressed: () => widget.onPunchTap(row),
@@ -2857,9 +3331,7 @@ class _DailyDataTableState extends State<_DailyDataTable> {
           height: _rowHeight,
           decoration: BoxDecoration(
             color: bg,
-            border: Border(
-              bottom: BorderSide(color: gridLine),
-            ),
+            border: Border(bottom: BorderSide(color: gridLine)),
           ),
           child: Row(
             children: [
@@ -2869,11 +3341,11 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                   height: _rowHeight,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   decoration: BoxDecoration(
-                    border: BorderDirectional(
-                      end: BorderSide(color: gridLine),
-                    ),
+                    border: BorderDirectional(end: BorderSide(color: gridLine)),
                   ),
-                  alignment: cols[ci].isNumeric ? Alignment.center : AlignmentDirectional.centerStart,
+                  alignment: cols[ci].isNumeric
+                      ? Alignment.center
+                      : AlignmentDirectional.centerStart,
                   child: cols[ci].cellBuilder(row, widths[ci]),
                 ),
             ],
