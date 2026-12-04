@@ -563,6 +563,13 @@ class ExportService {
     String? languageCode,
   }) async {
     final lang = languageCode ?? 'en';
+    final bool isRtl = lang == 'ar' || lang == 'ku';
+    final bool isKurdish = lang == 'ku';
+    final dict =
+        TranslationKeys.translations[lang] ??
+        TranslationKeys.translations['en']!;
+    String t(String key, [String fallback = '']) => dict[key] ?? fallback;
+
     final fonts = await _loadPdfFonts(lang);
     final pw.Font? baseFont = fonts['base'];
     final pw.Font? boldFont = fonts['bold'];
@@ -577,178 +584,411 @@ class ExportService {
     );
     final pdf = pw.Document(theme: pdfTheme);
 
-    final headers = [
-      'Date',
-      'Shift',
-      'Clock Time',
-      'Attendance',
-      'Duty',
-      'Delay',
-      'Early Exit',
-      'Deficit',
-      'Extra Time',
-      'Overtime',
-      'Penalty',
+    pw.Widget smartText(
+      String text, {
+      pw.TextStyle? style,
+      pw.TextAlign? textAlign,
+      pw.TextDirection? textDirection,
+      int? maxLines,
+      pw.TextOverflow? overflow,
+      int? wrapAtChars,
+    }) =>
+        _pdfSmartText(
+          text,
+          isRtl: isRtl,
+          preferUniQaidar: isKurdish,
+          style: style,
+          textAlign: textAlign,
+          textDirection: textDirection,
+          maxLines: maxLines,
+          overflow: overflow,
+          wrapAtChars: wrapAtChars,
+        );
+
+    String localizeClock(String rawClock) {
+      final trimmed = rawClock.trim();
+      if (trimmed.isEmpty || trimmed == '-') return '-';
+      switch (trimmed) {
+        case 'No Punch':
+          return t('no_punch_label', 'No Punch');
+        case 'Off Duty':
+          return t('off_duty_label', 'Off Duty');
+        case 'Scheduled':
+          return t('scheduled_label', 'Scheduled');
+      }
+      return trimmed
+          .replaceAll('\n', ' / ')
+          .replaceAll('Active', t('active', 'Active'))
+          .replaceAll('Missing', t('missing', 'Missing'));
+    }
+
+    int sumAttendance = 0;
+    int sumDuty = 0;
+    int sumDelay = 0;
+    int sumEarly = 0;
+    int sumDeficit = 0;
+    int sumExtra = 0;
+    int sumOvertime = 0;
+    double sumPenalty = 0.0;
+
+    for (final r in records) {
+      sumAttendance += (r['attendance'] as int? ?? 0);
+      sumDuty += (r['duty'] as int? ?? 0);
+      sumDelay += (r['delay'] as int? ?? 0);
+      sumEarly += (r['earlyExit'] as int? ?? 0);
+      sumDeficit += (r['deficit'] as int? ?? 0);
+      sumExtra += (r['extraTime'] as int? ?? 0);
+      sumOvertime += (r['overtime'] as int? ?? 0);
+      sumPenalty += (r['penalty'] as num? ?? 0).toDouble();
+    }
+
+    final localizedMonth = t('month_${month.month}', DateFormat('MMMM').format(month));
+    final monthDisplay = '$localizedMonth ${month.year}';
+    final genDateStr = DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
+    final genLabel = t(
+      'generated_date',
+      isRtl ? (isKurdish ? 'بەرواری دەرچوون' : 'تاريخ الإنشاء') : 'Generated',
+    );
+    final empLine =
+        '${t('employee', 'Employee')}: ${employee.name}${employee.position.isNotEmpty ? " (${employee.position})" : ""}';
+    final currencyUnit = t('iqd', isKurdish ? 'د.ع' : (isRtl ? 'د.ع' : 'IQD'));
+
+    final logoWidget = _decodePdfLogo(profile, size: 42);
+    final kpiStrip = _buildPdfKpiStrip(
+      [
+        (label: t('total_attendance', 'Attendance'), value: _formatPdfMinsHHMM(sumAttendance, dashOnZero: false), accent: PdfColors.teal800, bg: const PdfColor.fromInt(0xFFF0FDFA)),
+        (label: t('total_duty', 'Duty'), value: _formatPdfMinsHHMM(sumDuty, dashOnZero: false), accent: PdfColors.blueGrey800, bg: const PdfColor.fromInt(0xFFF8FAFC)),
+        (label: t('deficit', 'Deficit'), value: _formatPdfMinsHHMM(sumDeficit, dashOnZero: false), accent: PdfColors.red800, bg: const PdfColor.fromInt(0xFFFEF2F2)),
+        (label: t('delay', 'Delay'), value: _formatPdfMinsHHMM(sumDelay, dashOnZero: false), accent: PdfColors.amber800, bg: const PdfColor.fromInt(0xFFFFFBEB)),
+        (label: t('overtime', 'Overtime'), value: _formatPdfMinsHHMM(sumOvertime, dashOnZero: false), accent: PdfColors.green800, bg: const PdfColor.fromInt(0xFFECFDF5)),
+        (label: t('penalty', 'Penalty'), value: sumPenalty > 0 ? '${NumberFormat('#,##0').format(sumPenalty)} $currencyUnit' : '0', accent: PdfColors.purple800, bg: const PdfColor.fromInt(0xFFF5F3FF)),
+      ],
+      isRtl: isRtl,
+      isKurdish: isKurdish,
+    );
+
+    final colDefs = <({String header, double flex})>[
+      (header: t('date', 'Date'), flex: 1.25),
+      (header: t('single_shift', isKurdish ? 'شەفت' : (isRtl ? 'الوردية' : 'Shift')), flex: 1.5),
+      (header: t('clock_time', 'Clock Time'), flex: 1.55),
+      (header: t('attendance', 'Attendance'), flex: 0.9),
+      (header: t('duty', 'Duty'), flex: 0.9),
+      (header: t('delay', 'Delay'), flex: 0.85),
+      (header: t('early_exit', 'Early Exit'), flex: 1.05),
+      (header: t('deficit', 'Deficit'), flex: 0.95),
+      (header: t('extra_time', 'Extra Time'), flex: 0.9),
+      (header: t('overtime', 'Overtime'), flex: 0.9),
+      (header: t('penalty', 'Penalty'), flex: 1.05),
     ];
 
-    String formatMins(int mins) {
-      if (mins == 0) return '0m';
-      final h = mins ~/ 60;
-      final m = mins % 60;
-      return h > 0 ? '${h}h ${m}m' : '${m}m';
-    }
+    List<T> orderCols<T>(List<T> list) => isRtl ? list.reversed.toList() : list;
+    final orderedDefs = orderCols(colDefs);
+    final columnWidths = <int, pw.TableColumnWidth>{
+      for (int i = 0; i < orderedDefs.length; i++) i: pw.FlexColumnWidth(orderedDefs[i].flex),
+    };
+
+    const headerBg = PdfColor.fromInt(0xFF0F172A);
+    const zebraBg = PdfColor.fromInt(0xFFF8FAFC);
+    const footerRowBg = PdfColor.fromInt(0xFFEEF2F7);
 
     pdf.addPage(
       pw.MultiPage(
-        maxPages: 1,
-        pageFormat: PdfPageFormat.a4.copyWith(
+        pageFormat: PdfPageFormat.a4.landscape.copyWith(
           marginLeft: 16,
           marginRight: 16,
           marginTop: 14,
-          marginBottom: 14,
+          marginBottom: 16,
+        ),
+        textDirection: pw.TextDirection.ltr,
+        theme: pdfTheme,
+        footer: (ctx) => _buildExecutivePdfFooter(
+          ctx,
+          dict: dict,
+          isRtl: isRtl,
+          isKurdish: isKurdish,
         ),
         build: (pw.Context context) {
-          pw.Widget? logoWidget;
-          if (profile?.logoBase64 != null && profile!.logoBase64!.isNotEmpty) {
-            try {
-              final image = pw.MemoryImage(base64Decode(profile.logoBase64!));
-              logoWidget = pw.Image(image, width: 42, height: 42);
-            } catch (e) {
-              debugPrint('Could not decode pdf logo: $e');
-            }
-          }
-
           return [
-            // Top Header: Company Info (Left) & Report/Employee Info (Right)
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
+            _buildExecutivePdfHeader(
+              profile: profile,
+              logoWidget: logoWidget,
+              reportTitle: t(
+                'attendance_history',
+                isKurdish ? 'مێژووی ئامادەبوون' : (isRtl ? 'سجل الحضور' : 'Attendance History'),
+              ),
+              subtitleWidget: smartText(
+                empLine,
+                textAlign: isRtl ? pw.TextAlign.left : pw.TextAlign.right,
+                style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColors.blueGrey900),
+              ),
+              extraInfoWidget: smartText(
+                '${t('month_label', isKurdish ? 'مانگ' : (isRtl ? 'الشهر' : 'Month'))}: $monthDisplay',
+                textAlign: isRtl ? pw.TextAlign.left : pw.TextAlign.right,
+                style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.blueGrey700),
+              ),
+              genLabel: genLabel,
+              genDateStr: genDateStr,
+              isRtl: isRtl,
+              isKurdish: isKurdish,
+            ),
+            pw.SizedBox(height: 8),
+            kpiStrip,
+            pw.SizedBox(height: 8),
+
+            pw.Table(
+              columnWidths: columnWidths,
+              defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+              border: const pw.TableBorder(
+                top: pw.BorderSide(color: PdfColors.grey400, width: 0.7),
+                bottom: pw.BorderSide(color: PdfColors.grey400, width: 0.7),
+                horizontalInside: pw.BorderSide(color: PdfColors.grey300, width: 0.45),
+              ),
               children: [
-                // Left: Company Info
-                pw.Row(
-                  crossAxisAlignment: pw.CrossAxisAlignment.center,
-                  children: [
-                    if (logoWidget != null) ...[
-                      logoWidget,
-                      pw.SizedBox(width: 10),
-                    ],
-                    pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Text(
-                          profile?.name ?? 'Company',
-                          style: pw.TextStyle(
-                            fontSize: 16,
-                            fontWeight: pw.FontWeight.bold,
-                          ),
-                        ),
-                        if (profile != null && profile.address.isNotEmpty) ...[
-                          pw.SizedBox(height: 2),
-                          pw.Text(
-                            profile.address,
-                            style: const pw.TextStyle(
-                              fontSize: 9,
-                              color: PdfColors.grey700,
+                // Repeating Header Row
+                pw.TableRow(
+                  repeat: true,
+                  decoration: const pw.BoxDecoration(color: headerBg),
+                  children: orderedDefs
+                      .map(
+                        (d) => pw.Padding(
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                          child: smartText(
+                            d.header,
+                            textAlign: pw.TextAlign.center,
+                            wrapAtChars: d.flex >= 1.2 ? 18 : 13,
+                            style: pw.TextStyle(
+                              fontSize: (d.header.length > 14 && d.flex < 1.15) ? 7.3 : 8,
+                              fontWeight: pw.FontWeight.bold,
+                              color: PdfColors.white,
                             ),
                           ),
-                        ],
-                      ],
-                    ),
-                  ],
+                        ),
+                      )
+                      .toList(),
                 ),
 
-                // Right: Attendance History Report Details
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.end,
-                  children: [
-                    pw.Text(
-                      'Attendance History Report',
-                      style: pw.TextStyle(
-                        fontSize: 13,
-                        fontWeight: pw.FontWeight.bold,
-                        color: PdfColors.black,
+                // Daily History Rows
+                for (int ri = 0; ri < records.length; ri++)
+                  () {
+                    final r = records[ri];
+                    final date = r['date'] as DateTime;
+                    final weekdayKey = DateFormat('EEEE').format(date).toLowerCase();
+                    final weekdayStr = t(weekdayKey, DateFormat('EEE').format(date));
+                    final shiftName = (r['shiftName'] as String?) ?? '';
+                    final shiftWorkHours = (r['shiftWorkHours'] as String?) ?? '';
+                    final hasRecord = r['hasRecord'] as bool? ?? false;
+                    final rawClock = r['clockTime']?.toString() ?? '-';
+                    final clockText = localizeClock(rawClock);
+                    final isClockNumeric = RegExp(r'\d').hasMatch(clockText) && !_hasArabicOrKurdish(clockText);
+
+                    final attMins = r['attendance'] as int? ?? 0;
+                    final dutyMins = r['duty'] as int? ?? 0;
+                    final delayMins = r['delay'] as int? ?? 0;
+                    final earlyMins = r['earlyExit'] as int? ?? 0;
+                    final deficitMins = r['deficit'] as int? ?? 0;
+                    final extraMins = r['extraTime'] as int? ?? 0;
+                    final otMins = r['overtime'] as int? ?? 0;
+                    final penaltyVal = (r['penalty'] as num? ?? 0).toDouble();
+
+                    pw.Widget cellPad(pw.Widget child) => pw.Padding(
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3.6),
+                          child: child,
+                        );
+
+                    final cells = <pw.Widget>[
+                      // Date + Weekday
+                      cellPad(
+                        pw.Column(
+                          mainAxisSize: pw.MainAxisSize.min,
+                          children: [
+                            pw.Text(
+                              DateFormat('dd-MM-yyyy').format(date),
+                              textAlign: pw.TextAlign.center,
+                              textDirection: pw.TextDirection.ltr,
+                              style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: headerBg),
+                            ),
+                            pw.SizedBox(height: 1),
+                            smartText(
+                              weekdayStr,
+                              textAlign: pw.TextAlign.center,
+                              style: const pw.TextStyle(fontSize: 6.8, color: PdfColors.grey600),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    pw.SizedBox(height: 2),
-                    pw.Text(
-                      'Employee: ${employee.name}${employee.position.isNotEmpty ? " (${employee.position})" : ""}',
-                      style: const pw.TextStyle(fontSize: 9.5),
-                    ),
-                    pw.SizedBox(height: 1),
-                    pw.Text(
-                      'Month: ${DateFormat('MMMM yyyy').format(month)}',
-                      style: const pw.TextStyle(fontSize: 9.5),
-                    ),
-                    pw.SizedBox(height: 1),
-                    pw.Text(
-                      'Export Date: ${DateFormat('MMMM d, yyyy - h:mm a').format(DateTime.now())}',
-                      style: const pw.TextStyle(
-                        fontSize: 8,
-                        color: PdfColors.grey600,
+                      // Shift
+                      cellPad(
+                        shiftName.isEmpty
+                            ? smartText('-', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey500))
+                            : pw.Column(
+                                mainAxisSize: pw.MainAxisSize.min,
+                                children: [
+                                  smartText(
+                                    shiftName,
+                                    textAlign: pw.TextAlign.center,
+                                    wrapAtChars: 18,
+                                    style: const pw.TextStyle(fontSize: 7.2),
+                                  ),
+                                  if (shiftWorkHours.isNotEmpty) ...[
+                                    pw.SizedBox(height: 1),
+                                    pw.Text(
+                                      '($shiftWorkHours)',
+                                      textAlign: pw.TextAlign.center,
+                                      textDirection: pw.TextDirection.ltr,
+                                      style: const pw.TextStyle(fontSize: 6.5, color: PdfColors.grey700),
+                                    ),
+                                  ],
+                                ],
+                              ),
                       ),
-                    ),
-                  ],
-                ),
+                      // Clock Time
+                      cellPad(
+                        smartText(
+                          clockText,
+                          textAlign: pw.TextAlign.center,
+                          textDirection: isClockNumeric ? pw.TextDirection.ltr : null,
+                          style: pw.TextStyle(
+                            fontSize: 7.6,
+                            fontWeight: (hasRecord && isClockNumeric) ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            color: (hasRecord && isClockNumeric) ? headerBg : PdfColors.grey600,
+                          ),
+                        ),
+                      ),
+                      // Attendance
+                      cellPad(
+                        smartText(
+                          _formatPdfMinsHHMM(attMins),
+                          textAlign: pw.TextAlign.center,
+                          textDirection: pw.TextDirection.ltr,
+                          style: pw.TextStyle(fontSize: 7.6, fontWeight: pw.FontWeight.bold, color: headerBg),
+                        ),
+                      ),
+                      // Duty
+                      cellPad(
+                        smartText(
+                          _formatPdfMinsHHMM(dutyMins),
+                          textAlign: pw.TextAlign.center,
+                          textDirection: pw.TextDirection.ltr,
+                          style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.blueGrey700),
+                        ),
+                      ),
+                      // Delay
+                      cellPad(
+                        smartText(
+                          _formatPdfMinsHHMM(delayMins),
+                          textAlign: pw.TextAlign.center,
+                          textDirection: pw.TextDirection.ltr,
+                          style: pw.TextStyle(
+                            fontSize: 7.5,
+                            fontWeight: delayMins > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            color: delayMins > 0 ? PdfColors.amber900 : PdfColors.grey500,
+                          ),
+                        ),
+                      ),
+                      // Early Exit
+                      cellPad(
+                        smartText(
+                          _formatPdfMinsHHMM(earlyMins),
+                          textAlign: pw.TextAlign.center,
+                          textDirection: pw.TextDirection.ltr,
+                          style: pw.TextStyle(
+                            fontSize: 7.5,
+                            fontWeight: earlyMins > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            color: earlyMins > 0 ? PdfColors.deepOrange800 : PdfColors.grey500,
+                          ),
+                        ),
+                      ),
+                      // Deficit
+                      cellPad(
+                        smartText(
+                          deficitMins > 0 ? '-${_formatPdfMinsHHMM(deficitMins)}' : '-',
+                          textAlign: pw.TextAlign.center,
+                          textDirection: pw.TextDirection.ltr,
+                          style: pw.TextStyle(
+                            fontSize: 7.5,
+                            fontWeight: deficitMins > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            color: deficitMins > 0 ? PdfColors.red800 : PdfColors.grey500,
+                          ),
+                        ),
+                      ),
+                      // Extra Time
+                      cellPad(
+                        smartText(
+                          _formatPdfMinsHHMM(extraMins),
+                          textAlign: pw.TextAlign.center,
+                          textDirection: pw.TextDirection.ltr,
+                          style: pw.TextStyle(
+                            fontSize: 7.5,
+                            fontWeight: extraMins > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            color: extraMins > 0 ? PdfColors.teal800 : PdfColors.grey500,
+                          ),
+                        ),
+                      ),
+                      // Overtime
+                      cellPad(
+                        smartText(
+                          _formatPdfMinsHHMM(otMins),
+                          textAlign: pw.TextAlign.center,
+                          textDirection: pw.TextDirection.ltr,
+                          style: pw.TextStyle(
+                            fontSize: 7.5,
+                            fontWeight: otMins > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            color: otMins > 0 ? PdfColors.green800 : PdfColors.grey500,
+                          ),
+                        ),
+                      ),
+                      // Penalty
+                      cellPad(
+                        smartText(
+                          penaltyVal > 0 ? '${NumberFormat('#,##0').format(penaltyVal)} $currencyUnit' : '-',
+                          textAlign: pw.TextAlign.center,
+                          style: pw.TextStyle(
+                            fontSize: 7.3,
+                            fontWeight: penaltyVal > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            color: penaltyVal > 0 ? PdfColors.purple800 : PdfColors.grey500,
+                          ),
+                        ),
+                      ),
+                    ];
+
+                    return pw.TableRow(
+                      decoration: pw.BoxDecoration(
+                        color: ri.isEven ? PdfColors.white : zebraBg,
+                      ),
+                      children: orderCols(cells),
+                    );
+                  }(),
+
+                // Totals Row
+                () {
+                  pw.Widget totCell(String txt, {PdfColor color = headerBg, bool ltr = true}) => pw.Padding(
+                        padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                        child: smartText(
+                          txt,
+                          textAlign: pw.TextAlign.center,
+                          textDirection: ltr ? pw.TextDirection.ltr : null,
+                          style: pw.TextStyle(fontSize: 7.8, fontWeight: pw.FontWeight.bold, color: color),
+                        ),
+                      );
+                  final totalCells = <pw.Widget>[
+                    totCell('${t('totals_summary_row', 'TOTAL')} (${records.length})', ltr: false),
+                    totCell('-'),
+                    totCell('-'),
+                    totCell(_formatPdfMinsHHMM(sumAttendance, dashOnZero: false)),
+                    totCell(_formatPdfMinsHHMM(sumDuty, dashOnZero: false)),
+                    totCell(_formatPdfMinsHHMM(sumDelay), color: PdfColors.amber900),
+                    totCell(_formatPdfMinsHHMM(sumEarly), color: PdfColors.deepOrange800),
+                    totCell(sumDeficit > 0 ? '-${_formatPdfMinsHHMM(sumDeficit)}' : '-', color: PdfColors.red800),
+                    totCell(_formatPdfMinsHHMM(sumExtra), color: PdfColors.teal800),
+                    totCell(_formatPdfMinsHHMM(sumOvertime), color: PdfColors.green800),
+                    totCell(sumPenalty > 0 ? '${NumberFormat('#,##0').format(sumPenalty)} $currencyUnit' : '-', color: PdfColors.purple800, ltr: false),
+                  ];
+                  return pw.TableRow(
+                    decoration: const pw.BoxDecoration(color: footerRowBg),
+                    children: orderCols(totalCells),
+                  );
+                }(),
               ],
-            ),
-            pw.SizedBox(height: 6),
-            pw.Divider(thickness: 0.8, color: PdfColors.grey400),
-            pw.SizedBox(height: 6),
-
-            pw.TableHelper.fromTextArray(
-              headers: headers,
-              data: records.map((r) {
-                final date = r['date'] as DateTime;
-                final shiftName = (r['shiftName'] as String?) ?? '';
-                final shiftWorkHours = (r['shiftWorkHours'] as String?) ?? '';
-                final shiftCell = shiftName.isNotEmpty
-                    ? (shiftWorkHours.isNotEmpty
-                          ? '$shiftName\n($shiftWorkHours)'
-                          : shiftName)
-                    : '-';
-
-                return [
-                  DateFormat('dd MMM').format(date),
-                  shiftCell,
-                  r['clockTime'].toString().replaceAll('\n', ' / '),
-                  formatMins(r['attendance'] as int),
-                  formatMins(r['duty'] as int),
-                  formatMins(r['delay'] as int),
-                  formatMins(r['earlyExit'] as int),
-                  formatMins((r['deficit'] ?? 0) as int),
-                  formatMins(r['extraTime'] as int),
-                  formatMins(r['overtime'] as int),
-                  (r['penalty'] as double) > 0
-                      ? '${NumberFormat('#,##0').format(r['penalty'] as double)} IQD'
-                      : '-',
-                ];
-              }).toList(),
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-                fontSize: 8.5,
-              ),
-              cellStyle: const pw.TextStyle(fontSize: 8),
-              headerDecoration: const pw.BoxDecoration(
-                color: PdfColors.grey100,
-              ),
-              cellPadding: const pw.EdgeInsets.symmetric(
-                horizontal: 2.5,
-                vertical: 2.8,
-              ),
-              cellAlignment: pw.Alignment.center,
-              columnWidths: {
-                0: const pw.FlexColumnWidth(1.1), // Date
-                1: const pw.FlexColumnWidth(1.3), // Shift
-                2: const pw.FlexColumnWidth(1.5), // Clock Time
-                3: const pw.FlexColumnWidth(1.1), // Attendance
-                4: const pw.FlexColumnWidth(1.0), // Duty
-                5: const pw.FlexColumnWidth(0.9), // Delay
-                6: const pw.FlexColumnWidth(1.0), // Early Exit
-                7: const pw.FlexColumnWidth(1.0), // Deficit
-                8: const pw.FlexColumnWidth(1.1), // Extra Time
-                9: const pw.FlexColumnWidth(1.1), // Overtime
-                10: const pw.FlexColumnWidth(1.2), // Penalty
-              },
             ),
           ];
         },
@@ -759,21 +999,12 @@ class ExportService {
     final fileName =
         'Attendance_${employee.name.replaceAll(" ", "_")}_${DateFormat('MM_yyyy').format(month)}.pdf';
 
-    if (kIsWeb) {
-      await FileSaver.instance.saveFile(
-        name: fileName,
-        bytes: bytes,
-        fileExtension: 'pdf',
-        mimeType: MimeType.pdf,
-      );
-    } else {
-      await FileSaver.instance.saveFile(
-        name: fileName,
-        bytes: bytes,
-        fileExtension: 'pdf',
-        mimeType: MimeType.pdf,
-      );
-    }
+    await FileSaver.instance.saveFile(
+      name: fileName,
+      bytes: bytes,
+      fileExtension: 'pdf',
+      mimeType: MimeType.pdf,
+    );
   }
 
   static const Set<int> _connectsToLeftVisual = <int>{
@@ -1009,6 +1240,229 @@ class ExportService {
     final h = safe ~/ 60;
     final m = safe % 60;
     return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+  }
+
+  static String _formatPdfHoursHHMM(double hours, {bool dashOnZero = true}) {
+    final mins = (hours * 60).round().abs();
+    return _formatPdfMinsHHMM(mins, dashOnZero: dashOnZero);
+  }
+
+  static pw.Widget? _decodePdfLogo(CompanyProfile? profile, {double size = 40}) {
+    final raw = profile?.logoBase64;
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return pw.Image(pw.MemoryImage(base64Decode(raw)), width: size, height: size);
+    } catch (e) {
+      debugPrint('Could not decode pdf logo: $e');
+      return null;
+    }
+  }
+
+  static pw.Widget _buildExecutivePdfHeader({
+    required CompanyProfile? profile,
+    required pw.Widget? logoWidget,
+    required String reportTitle,
+    required pw.Widget subtitleWidget,
+    required String genLabel,
+    required String genDateStr,
+    required bool isRtl,
+    required bool isKurdish,
+    pw.Widget? extraInfoWidget,
+  }) {
+    const headerBg = PdfColor.fromInt(0xFF0F172A);
+    pw.Widget st(
+      String text, {
+      pw.TextStyle? style,
+      pw.TextAlign? textAlign,
+      pw.TextDirection? textDirection,
+    }) =>
+        _pdfSmartText(
+          text,
+          isRtl: isRtl,
+          preferUniQaidar: isKurdish,
+          style: style,
+          textAlign: textAlign,
+          textDirection: textDirection,
+        );
+
+    final companyTextCol = pw.Column(
+      crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
+      children: [
+        st(
+          profile?.name.isNotEmpty == true ? profile!.name : 'Amada',
+          style: pw.TextStyle(fontSize: 14.5, fontWeight: pw.FontWeight.bold, color: headerBg),
+        ),
+        if (profile != null && profile.address.isNotEmpty) ...[
+          pw.SizedBox(height: 2),
+          st(
+            profile.address,
+            style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
+          ),
+        ],
+      ],
+    );
+
+    final companyBlock = pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.center,
+      mainAxisSize: pw.MainAxisSize.min,
+      children: isRtl
+          ? [
+              companyTextCol,
+              if (logoWidget != null) ...[
+                pw.SizedBox(width: 10),
+                logoWidget,
+              ],
+            ]
+          : [
+              if (logoWidget != null) ...[
+                logoWidget,
+                pw.SizedBox(width: 10),
+              ],
+              companyTextCol,
+            ],
+    );
+
+    final titleBlock = pw.Column(
+      crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.start : pw.CrossAxisAlignment.end,
+      children: [
+        st(
+          reportTitle,
+          textAlign: isRtl ? pw.TextAlign.left : pw.TextAlign.right,
+          style: pw.TextStyle(
+            fontSize: 14,
+            fontWeight: pw.FontWeight.bold,
+            color: PdfColors.teal800,
+          ),
+        ),
+        pw.SizedBox(height: 2),
+        subtitleWidget,
+        if (extraInfoWidget != null) ...[
+          pw.SizedBox(height: 1.5),
+          extraInfoWidget,
+        ],
+        pw.SizedBox(height: 1.5),
+        isRtl
+            ? pw.Row(
+                mainAxisSize: pw.MainAxisSize.min,
+                children: [
+                  pw.Text(
+                    genDateStr,
+                    textDirection: pw.TextDirection.ltr,
+                    style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
+                  ),
+                  pw.SizedBox(width: 4),
+                  st(
+                    '$genLabel:',
+                    style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
+                  ),
+                ],
+              )
+            : st(
+                '$genLabel: $genDateStr',
+                textAlign: pw.TextAlign.right,
+                style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
+              ),
+      ],
+    );
+
+    return pw.Container(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: pw.BoxDecoration(
+        color: const PdfColor.fromInt(0xFFF8FAFC),
+        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
+        border: pw.Border.all(color: PdfColors.grey300, width: 0.6),
+      ),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: pw.CrossAxisAlignment.center,
+        children: isRtl ? [titleBlock, companyBlock] : [companyBlock, titleBlock],
+      ),
+    );
+  }
+
+  static pw.Widget _buildPdfKpiStrip(
+    List<({String label, String value, PdfColor accent, PdfColor bg})> items, {
+    required bool isRtl,
+    required bool isKurdish,
+  }) {
+    final boxes = items
+        .map(
+          (item) => pw.Expanded(
+            child: pw.Container(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+              decoration: pw.BoxDecoration(
+                color: item.bg,
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(5)),
+                border: pw.Border.all(color: item.accent, width: 0.6),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
+                children: [
+                  _pdfSmartText(
+                    item.label,
+                    isRtl: isRtl,
+                    preferUniQaidar: isKurdish,
+                    style: pw.TextStyle(
+                      fontSize: 7,
+                      color: PdfColors.blueGrey700,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                    maxLines: 1,
+                  ),
+                  pw.SizedBox(height: 2),
+                  _pdfSmartText(
+                    item.value,
+                    isRtl: isRtl,
+                    preferUniQaidar: isKurdish,
+                    textDirection: pw.TextDirection.ltr,
+                    style: pw.TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: pw.FontWeight.bold,
+                      color: item.accent,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        )
+        .toList();
+    final ordered = isRtl ? boxes.reversed.toList() : boxes;
+    return pw.Row(
+      children: [
+        for (int i = 0; i < ordered.length; i++) ...[
+          if (i > 0) pw.SizedBox(width: 6),
+          ordered[i],
+        ],
+      ],
+    );
+  }
+
+  static pw.Widget _buildExecutivePdfFooter(
+    pw.Context ctx, {
+    required Map<String, String> dict,
+    required bool isRtl,
+    required bool isKurdish,
+  }) {
+    String t(String key, String fallback) => dict[key] ?? fallback;
+    final pageStr = pw.Text(
+      '${ctx.pageNumber} / ${ctx.pagesCount}',
+      textDirection: pw.TextDirection.ltr,
+      style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+    );
+    final signStr = _pdfSmartText(
+      '${t('prepared_by_label', 'Prepared By')}: ________________    ${t('approved_by_label', 'Approved By')}: ________________',
+      isRtl: isRtl,
+      preferUniQaidar: isKurdish,
+      style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700),
+    );
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(top: 6),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: isRtl ? [pageStr, signStr] : [signStr, pageStr],
+      ),
+    );
   }
 
   static Future<void> exportDailyReportToPdf({
@@ -3285,10 +3739,14 @@ class ExportService {
   }) async {
     final lang = languageCode ?? 'en';
     final bool isRtl = lang == 'ar' || lang == 'ku';
+    final bool isKurdish = lang == 'ku';
     final dict =
         TranslationKeys.translations[lang] ??
         TranslationKeys.translations['en']!;
     String t(String key, [String fallback = '']) => dict[key] ?? fallback;
+
+    String stripParensUnit(String raw) =>
+        raw.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
 
     final startStr = DateFormat('yyyy-MM-dd').format(startDate);
     final endStr = DateFormat('yyyy-MM-dd').format(endDate);
@@ -3312,65 +3770,32 @@ class ExportService {
       pw.TextDirection? textDirection,
       int? maxLines,
       pw.TextOverflow? overflow,
+      int? wrapAtChars,
     }) =>
         _pdfSmartText(
           text,
           isRtl: isRtl,
-          preferUniQaidar: lang == 'ku',
+          preferUniQaidar: isKurdish,
           style: style,
-          textAlign: textAlign ?? pw.TextAlign.left,
+          textAlign: textAlign,
           textDirection: textDirection,
           maxLines: maxLines,
           overflow: overflow,
+          wrapAtChars: wrapAtChars,
         );
 
-    pw.Widget? logoWidget;
-    if (profile?.logoBase64 != null && profile!.logoBase64!.isNotEmpty) {
-      try {
-        final image = pw.MemoryImage(base64Decode(profile.logoBase64!));
-        logoWidget = pw.Image(image, width: 36, height: 36);
-      } catch (_) {}
-    }
-
-    final toWord = t('date_to', isRtl ? (lang == 'ku' ? 'بۆ' : 'إلى') : 'to');
+    final logoWidget = _decodePdfLogo(profile, size: 42);
+    final toWord = t('date_to', isRtl ? (isKurdish ? 'بۆ' : 'إلى') : 'to');
     final reportTitle = t(
       'periodic_report_title',
       'Periodic Attendance & Deficit Report',
     );
     final genDateStr = DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
-    final genLabel = t('generated_date', isRtl ? (lang == 'ku' ? 'بەرواری دەرچوون' : 'تاريخ الإنشاء') : 'Generated');
-
-    final headers = [
-      t('id_label', 'Employee ID'),
-      t('employee_col', 'Employee'),
-      t('dept_col', 'Department'),
-      t('req_hrs_col', 'Req. (hrs)'),
-      t('actual_hrs_col', 'Actual (hrs)'),
-      t('deficit_shortage_col', 'Deficit (Shortage)'),
-      t('delay_m_col', 'Delay (m)'),
-      t('early_exit_m_col', 'Early Exit (m)'),
-      t('penalties_col', 'Penalties'),
-      t('extra_time_hrs_col', 'Extra (hrs)'),
-      t('overtime_hrs_col', 'Overtime (hrs)'),
-      t('leaves_filter', 'Leaves'),
-      t('absences_col', 'Absences'),
-    ];
-
-    final columnWidths = <int, pw.TableColumnWidth>{
-      0: const pw.FlexColumnWidth(1.1), // ID
-      1: const pw.FlexColumnWidth(2.0), // Name
-      2: const pw.FlexColumnWidth(1.5), // Dept
-      3: const pw.FlexColumnWidth(1.0), // Req
-      4: const pw.FlexColumnWidth(1.0), // Act
-      5: const pw.FlexColumnWidth(1.0), // Deficit
-      6: const pw.FlexColumnWidth(1.1), // Delay
-      7: const pw.FlexColumnWidth(1.1), // Early
-      8: const pw.FlexColumnWidth(0.9), // Penalties
-      9: const pw.FlexColumnWidth(1.0), // Extra
-      10: const pw.FlexColumnWidth(1.0), // OT
-      11: const pw.FlexColumnWidth(0.9), // Leaves
-      12: const pw.FlexColumnWidth(0.9), // Absences
-    };
+    final genLabel = t(
+      'generated_date',
+      isRtl ? (isKurdish ? 'بەرواری دەرچوون' : 'تاريخ الإنشاء') : 'Generated',
+    );
+    final daysUnit = t('unit_days_short', 'd');
 
     double totalReq = 0;
     double totalAct = 0;
@@ -3400,86 +3825,142 @@ class ExportService {
       totalAbs += r.absentDays;
     }
 
+    final kpiStrip = _buildPdfKpiStrip(
+      [
+        (label: t('total_deficit_card', 'Total Deficit'), value: _formatPdfHoursHHMM(totalDef, dashOnZero: false), accent: PdfColors.red800, bg: const PdfColor.fromInt(0xFFFEF2F2)),
+        (label: t('total_overtime_card', 'Total Overtime'), value: _formatPdfHoursHHMM(totalOt, dashOnZero: false), accent: PdfColors.green800, bg: const PdfColor.fromInt(0xFFECFDF5)),
+        (label: t('delays_early_exits_card', 'Delays & Early Exits'), value: '${_formatPdfMinsHHMM(totalDelM, dashOnZero: false)} / ${_formatPdfMinsHHMM(totalEarM, dashOnZero: false)}', accent: PdfColors.amber800, bg: const PdfColor.fromInt(0xFFFFFBEB)),
+        (label: t('penalties_deductions_card', 'Penalties'), value: totalPen > 0 ? '${totalPen.toStringAsFixed(1)} $daysUnit' : '0', accent: PdfColors.purple800, bg: const PdfColor.fromInt(0xFFF5F3FF)),
+        (label: t('absences_leaves_card', 'Absences / Leaves'), value: '$totalAbs / $totalDailyL', accent: PdfColors.indigo800, bg: const PdfColor.fromInt(0xFFEEF2FF)),
+        (label: t('workforce_kpi', 'Employees'), value: '${rows.length}', accent: PdfColors.blueGrey800, bg: const PdfColor.fromInt(0xFFF8FAFC)),
+      ],
+      isRtl: isRtl,
+      isKurdish: isKurdish,
+    );
+
+    final colDefs = <({String header, double flex})>[
+      (header: '#', flex: 0.45),
+      (header: t('employee_col', 'Employee'), flex: 1.95),
+      (header: t('dept_col', 'Department'), flex: 1.25),
+      (header: stripParensUnit(t('req_hrs_col', 'Req.')), flex: 0.85),
+      (header: stripParensUnit(t('actual_hrs_col', 'Actual')), flex: 0.85),
+      (header: t('deficit_shortage_col', 'Deficit'), flex: 1.0),
+      (header: stripParensUnit(t('extra_time_hrs_col', 'Extra')), flex: 0.85),
+      (header: stripParensUnit(t('overtime_hrs_col', 'Overtime')), flex: 0.9),
+      (header: stripParensUnit(t('delay_m_col', 'Delay')), flex: 1.0),
+      (header: stripParensUnit(t('early_exit_m_col', 'Early Exit')), flex: 1.05),
+      (header: t('penalties_col', 'Penalties'), flex: 0.85),
+      (header: t('daily_leaves_col', 'Leaves'), flex: 0.85),
+      (header: t('absences_col', 'Absences'), flex: 0.85),
+    ];
+
+    List<T> orderCols<T>(List<T> list) => isRtl ? list.reversed.toList() : list;
+    final orderedDefs = orderCols(colDefs);
+    final columnWidths = <int, pw.TableColumnWidth>{
+      for (int i = 0; i < orderedDefs.length; i++) i: pw.FlexColumnWidth(orderedDefs[i].flex),
+    };
+
+    const headerBg = PdfColor.fromInt(0xFF0F172A);
+    const zebraBg = PdfColor.fromInt(0xFFF8FAFC);
+    const footerRowBg = PdfColor.fromInt(0xFFEEF2F7);
+
+    final dateRangeSubtitle = pw.Row(
+      mainAxisSize: pw.MainAxisSize.min,
+      children: isRtl
+          ? [
+              pw.Text(
+                endStr,
+                textDirection: pw.TextDirection.ltr,
+                style: const pw.TextStyle(fontSize: 9, color: PdfColors.blueGrey800),
+              ),
+              pw.SizedBox(width: 4),
+              smartText(
+                toWord,
+                style: const pw.TextStyle(fontSize: 9, color: PdfColors.blueGrey800),
+              ),
+              pw.SizedBox(width: 4),
+              pw.Text(
+                startStr,
+                textDirection: pw.TextDirection.ltr,
+                style: const pw.TextStyle(fontSize: 9, color: PdfColors.blueGrey800),
+              ),
+            ]
+          : [
+              pw.Text(
+                startStr,
+                textDirection: pw.TextDirection.ltr,
+                style: const pw.TextStyle(fontSize: 9, color: PdfColors.blueGrey800),
+              ),
+              pw.SizedBox(width: 4),
+              smartText(
+                toWord,
+                style: const pw.TextStyle(fontSize: 9, color: PdfColors.blueGrey800),
+              ),
+              pw.SizedBox(width: 4),
+              pw.Text(
+                endStr,
+                textDirection: pw.TextDirection.ltr,
+                style: const pw.TextStyle(fontSize: 9, color: PdfColors.blueGrey800),
+              ),
+            ],
+    );
+
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4.landscape.copyWith(
           marginLeft: 16,
           marginRight: 16,
           marginTop: 14,
-          marginBottom: 14,
+          marginBottom: 16,
         ),
         textDirection: pw.TextDirection.ltr,
         theme: pdfTheme,
+        footer: (ctx) => _buildExecutivePdfFooter(
+          ctx,
+          dict: dict,
+          isRtl: isRtl,
+          isKurdish: isKurdish,
+        ),
         build: (pw.Context context) {
           return [
-            // Top Header: Company Info (Left) & Generated Info (Right)
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: pw.CrossAxisAlignment.center,
-              children: [
-                pw.Row(
-                  crossAxisAlignment: pw.CrossAxisAlignment.center,
-                  children: [
-                    if (logoWidget != null) ...[
-                      logoWidget,
-                      pw.SizedBox(width: 8),
-                    ],
-                    pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        smartText(
-                          profile?.name.isNotEmpty == true ? profile!.name : 'Amada',
-                          style: pw.TextStyle(
-                            fontSize: 14,
-                            fontWeight: pw.FontWeight.bold,
-                            color: PdfColors.blueGrey800,
-                          ),
-                        ),
-                        pw.SizedBox(height: 2),
-                        smartText(
-                          '$reportTitle ($startStr $toWord $endStr)',
-                          style: const pw.TextStyle(
-                            fontSize: 9.5,
-                            color: PdfColors.grey700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                smartText(
-                  '$genLabel: $genDateStr',
-                  style: const pw.TextStyle(
-                    fontSize: 8,
-                    color: PdfColors.grey600,
-                  ),
-                ),
-              ],
+            _buildExecutivePdfHeader(
+              profile: profile,
+              logoWidget: logoWidget,
+              reportTitle: reportTitle,
+              subtitleWidget: dateRangeSubtitle,
+              genLabel: genLabel,
+              genDateStr: genDateStr,
+              isRtl: isRtl,
+              isKurdish: isKurdish,
             ),
-            pw.SizedBox(height: 10),
+            pw.SizedBox(height: 8),
+            kpiStrip,
+            pw.SizedBox(height: 8),
 
-            // Report Table
+            // Clean Executive Table (horizontal row lines only)
             pw.Table(
-              border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
               columnWidths: columnWidths,
+              defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+              border: const pw.TableBorder(
+                top: pw.BorderSide(color: PdfColors.grey400, width: 0.7),
+                bottom: pw.BorderSide(color: PdfColors.grey400, width: 0.7),
+                horizontalInside: pw.BorderSide(color: PdfColors.grey300, width: 0.45),
+              ),
               children: [
-                // Header Row
+                // Repeating Header Row
                 pw.TableRow(
-                  decoration: const pw.BoxDecoration(
-                    color: PdfColors.blueGrey900,
-                  ),
-                  children: headers
+                  repeat: true,
+                  decoration: const pw.BoxDecoration(color: headerBg),
+                  children: orderedDefs
                       .map(
-                        (h) => pw.Padding(
-                          padding: const pw.EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 4,
-                          ),
+                        (d) => pw.Padding(
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 5),
                           child: smartText(
-                            h,
+                            d.header,
                             textAlign: pw.TextAlign.center,
+                            wrapAtChars: d.flex >= 1.2 ? 18 : 13,
                             style: pw.TextStyle(
-                              fontSize: 7.5,
+                              fontSize: (d.header.length > 14 && d.flex < 1.15) ? 7.2 : 7.8,
                               fontWeight: pw.FontWeight.bold,
                               color: PdfColors.white,
                             ),
@@ -3489,299 +3970,252 @@ class ExportService {
                       .toList(),
                 ),
 
-                // Data Rows
-                ...rows.map(
-                  (r) => pw.TableRow(
-                    decoration: pw.BoxDecoration(
-                      color: rows.indexOf(r) % 2 == 0
-                          ? PdfColors.white
-                          : PdfColors.grey100,
-                    ),
-                    children: [
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(3),
-                        child: smartText(
-                          r.employee.id,
+                // Employee Rows
+                for (int ri = 0; ri < rows.length; ri++)
+                  () {
+                    final r = rows[ri];
+                    pw.Widget cellPad(pw.Widget child) => pw.Padding(
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                          child: child,
+                        );
+
+                    final cells = <pw.Widget>[
+                      // #
+                      cellPad(
+                        pw.Text(
+                          '${ri + 1}',
                           textAlign: pw.TextAlign.center,
                           textDirection: pw.TextDirection.ltr,
+                          style: const pw.TextStyle(fontSize: 7.4, color: PdfColors.grey700),
                         ),
                       ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(3),
-                        child: smartText(
-                          r.employee.name,
-                          textAlign: pw.TextAlign.left,
+                      // Employee
+                      cellPad(
+                        pw.Column(
+                          crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
+                          mainAxisSize: pw.MainAxisSize.min,
+                          children: [
+                            smartText(
+                              r.employee.name,
+                              wrapAtChars: 26,
+                              style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: headerBg),
+                            ),
+                            if (r.employee.position.isNotEmpty)
+                              smartText(
+                                r.employee.position,
+                                wrapAtChars: 26,
+                                style: const pw.TextStyle(fontSize: 6.7, color: PdfColors.grey600),
+                              ),
+                          ],
                         ),
                       ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(3),
-                        child: smartText(
-                          r.structureName,
-                          textAlign: pw.TextAlign.left,
-                        ),
-                      ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(3),
-                        child: smartText(
-                          r.requiredHours.toStringAsFixed(1),
+                      // Department
+                      cellPad(
+                        smartText(
+                          r.structureName.isNotEmpty ? r.structureName : '-',
                           textAlign: pw.TextAlign.center,
+                          wrapAtChars: 16,
+                          style: const pw.TextStyle(fontSize: 7.4, color: PdfColors.blueGrey800),
                         ),
                       ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(3),
-                        child: smartText(
-                          r.actualWorkedHours.toStringAsFixed(1),
+                      // Required
+                      cellPad(
+                        pw.Text(
+                          _formatPdfHoursHHMM(r.requiredHours, dashOnZero: false),
                           textAlign: pw.TextAlign.center,
+                          textDirection: pw.TextDirection.ltr,
+                          style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.blueGrey700),
                         ),
                       ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(3),
-                        child: smartText(
-                          r.deficitHours > 0
-                              ? '-${r.deficitHours.toStringAsFixed(1)}'
-                              : '0.0',
+                      // Actual
+                      cellPad(
+                        pw.Text(
+                          _formatPdfHoursHHMM(r.actualWorkedHours, dashOnZero: false),
                           textAlign: pw.TextAlign.center,
+                          textDirection: pw.TextDirection.ltr,
+                          style: pw.TextStyle(fontSize: 7.6, fontWeight: pw.FontWeight.bold, color: headerBg),
+                        ),
+                      ),
+                      // Deficit
+                      cellPad(
+                        pw.Text(
+                          r.deficitHours > 0 ? '-${_formatPdfHoursHHMM(r.deficitHours, dashOnZero: false)}' : '-',
+                          textAlign: pw.TextAlign.center,
+                          textDirection: pw.TextDirection.ltr,
                           style: pw.TextStyle(
-                            color: r.deficitHours > 0
-                                ? PdfColors.red800
-                                : PdfColors.green800,
+                            fontSize: 7.5,
                             fontWeight: r.deficitHours > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            color: r.deficitHours > 0 ? PdfColors.red800 : PdfColors.grey500,
                           ),
                         ),
                       ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(3),
-                        child: smartText(
-                          r.delayMinutes > 0 ? '${r.delayMinutes} (${r.delayCount})' : '-',
+                      // Extra Time
+                      cellPad(
+                        pw.Text(
+                          r.extraTimeHours > 0 ? '+${_formatPdfHoursHHMM(r.extraTimeHours, dashOnZero: false)}' : '-',
                           textAlign: pw.TextAlign.center,
-                        ),
-                      ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(3),
-                        child: smartText(
-                          r.earlyExitMinutes > 0 ? '${r.earlyExitMinutes} (${r.earlyExitCount})' : '-',
-                          textAlign: pw.TextAlign.center,
-                        ),
-                      ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(3),
-                        child: smartText(
-                          r.penaltyDeductions > 0
-                              ? r.penaltyDeductions.toStringAsFixed(1)
-                              : '0',
-                          textAlign: pw.TextAlign.center,
-                        ),
-                      ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(3),
-                        child: smartText(
-                          r.extraTimeHours > 0 ? r.extraTimeHours.toStringAsFixed(1) : '0.0',
-                          textAlign: pw.TextAlign.center,
+                          textDirection: pw.TextDirection.ltr,
                           style: pw.TextStyle(
+                            fontSize: 7.5,
                             fontWeight: r.extraTimeHours > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
-                            color: r.extraTimeHours > 0 ? PdfColors.teal800 : PdfColors.black,
+                            color: r.extraTimeHours > 0 ? PdfColors.teal800 : PdfColors.grey500,
                           ),
                         ),
                       ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(3),
-                        child: smartText(
-                          r.totalOvertimeHours > 0 ? r.totalOvertimeHours.toStringAsFixed(1) : '0.0',
+                      // Overtime
+                      cellPad(
+                        pw.Text(
+                          r.totalOvertimeHours > 0 ? '+${_formatPdfHoursHHMM(r.totalOvertimeHours, dashOnZero: false)}' : '-',
                           textAlign: pw.TextAlign.center,
+                          textDirection: pw.TextDirection.ltr,
                           style: pw.TextStyle(
+                            fontSize: 7.5,
                             fontWeight: r.totalOvertimeHours > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
-                            color: r.totalOvertimeHours > 0 ? PdfColors.blue800 : PdfColors.black,
+                            color: r.totalOvertimeHours > 0 ? PdfColors.green800 : PdfColors.grey500,
                           ),
                         ),
                       ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(3),
-                        child: smartText(
-                          r.dailyLeaveDays > 0 ? '${r.dailyLeaveDays}' : '0',
+                      // Delay
+                      cellPad(
+                        pw.Text(
+                          r.delayMinutes > 0 ? '${_formatPdfMinsHHMM(r.delayMinutes)} (${r.delayCount}x)' : '-',
                           textAlign: pw.TextAlign.center,
+                          textDirection: pw.TextDirection.ltr,
+                          style: pw.TextStyle(
+                            fontSize: 7.4,
+                            fontWeight: r.delayMinutes > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            color: r.delayMinutes > 0 ? PdfColors.amber900 : PdfColors.grey500,
+                          ),
                         ),
                       ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(3),
-                        child: smartText(
-                          r.absentDays > 0 ? '${r.absentDays}' : '0',
+                      // Early Exit
+                      cellPad(
+                        pw.Text(
+                          r.earlyExitMinutes > 0 ? '${_formatPdfMinsHHMM(r.earlyExitMinutes)} (${r.earlyExitCount}x)' : '-',
+                          textAlign: pw.TextAlign.center,
+                          textDirection: pw.TextDirection.ltr,
+                          style: pw.TextStyle(
+                            fontSize: 7.4,
+                            fontWeight: r.earlyExitMinutes > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            color: r.earlyExitMinutes > 0 ? PdfColors.deepOrange800 : PdfColors.grey500,
+                          ),
+                        ),
+                      ),
+                      // Penalties
+                      cellPad(
+                        smartText(
+                          r.penaltyDeductions > 0 ? '${r.penaltyDeductions.toStringAsFixed(1)} $daysUnit' : '-',
                           textAlign: pw.TextAlign.center,
                           style: pw.TextStyle(
-                            color: r.absentDays > 0
-                                ? PdfColors.red900
-                                : PdfColors.grey700,
-                            fontWeight: r.absentDays > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            fontSize: 7.4,
+                            fontWeight: r.penaltyDeductions > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            color: r.penaltyDeductions > 0 ? PdfColors.purple800 : PdfColors.grey500,
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
+                      // Daily Leaves
+                      cellPad(
+                        smartText(
+                          r.dailyLeaveDays > 0 ? '${r.dailyLeaveDays} $daysUnit' : '-',
+                          textAlign: pw.TextAlign.center,
+                          style: pw.TextStyle(
+                            fontSize: 7.4,
+                            color: r.dailyLeaveDays > 0 ? PdfColors.indigo800 : PdfColors.grey500,
+                          ),
+                        ),
+                      ),
+                      // Absences
+                      cellPad(
+                        smartText(
+                          r.absentDays > 0 ? '${r.absentDays} $daysUnit' : '-',
+                          textAlign: pw.TextAlign.center,
+                          style: pw.TextStyle(
+                            fontSize: 7.4,
+                            fontWeight: r.absentDays > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            color: r.absentDays > 0 ? PdfColors.red900 : PdfColors.grey500,
+                          ),
+                        ),
+                      ),
+                    ];
+
+                    return pw.TableRow(
+                      decoration: pw.BoxDecoration(
+                        color: ri.isEven ? PdfColors.white : zebraBg,
+                      ),
+                      children: orderCols(cells),
+                    );
+                  }(),
 
                 // Totals Row
-                pw.TableRow(
-                  decoration: const pw.BoxDecoration(
-                    color: PdfColors.blueGrey100,
-                  ),
-                  children: [
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(3.5),
-                      child: smartText(
-                        t('total', 'TOTAL'),
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(
-                          fontSize: 7.5,
-                          fontWeight: pw.FontWeight.bold,
-                          color: PdfColors.blueGrey900,
+                () {
+                  pw.Widget totCell(String txt, {PdfColor color = headerBg, bool ltr = true}) => pw.Padding(
+                        padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                        child: smartText(
+                          txt,
+                          textAlign: pw.TextAlign.center,
+                          textDirection: ltr ? pw.TextDirection.ltr : null,
+                          style: pw.TextStyle(fontSize: 7.7, fontWeight: pw.FontWeight.bold, color: color),
                         ),
-                      ),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(3.5),
-                      child: smartText('-', textAlign: pw.TextAlign.center),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(3.5),
-                      child: smartText('-', textAlign: pw.TextAlign.center),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(3.5),
-                      child: smartText(
-                        totalReq.toStringAsFixed(1),
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold),
-                      ),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(3.5),
-                      child: smartText(
-                        totalAct.toStringAsFixed(1),
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold),
-                      ),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(3.5),
-                      child: smartText(
-                        totalDef > 0 ? '-${totalDef.toStringAsFixed(1)}' : '0.0',
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(
-                          fontSize: 7.5,
-                          fontWeight: pw.FontWeight.bold,
-                          color: totalDef > 0 ? PdfColors.red800 : PdfColors.green800,
-                        ),
-                      ),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(3.5),
-                      child: smartText(
-                        totalDelM > 0 ? '$totalDelM ($totalDelC)' : '-',
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold),
-                      ),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(3.5),
-                      child: smartText(
-                        totalEarM > 0 ? '$totalEarM ($totalEarC)' : '-',
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold),
-                      ),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(3.5),
-                      child: smartText(
-                        totalPen > 0 ? totalPen.toStringAsFixed(1) : '0',
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold),
-                      ),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(3.5),
-                      child: smartText(
-                        totalExtra > 0 ? totalExtra.toStringAsFixed(1) : '0.0',
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: PdfColors.teal800),
-                      ),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(3.5),
-                      child: smartText(
-                        totalOt > 0 ? totalOt.toStringAsFixed(1) : '0.0',
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(
-                          fontSize: 7.5,
-                          fontWeight: pw.FontWeight.bold,
-                          color: PdfColors.blue800,
-                        ),
-                      ),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(3.5),
-                      child: smartText(
-                        totalDailyL > 0 ? '$totalDailyL' : '0',
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold),
-                      ),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(3.5),
-                      child: smartText(
-                        totalAbs > 0 ? '$totalAbs' : '0',
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(
-                          fontSize: 7.5,
-                          fontWeight: pw.FontWeight.bold,
-                          color: totalAbs > 0 ? PdfColors.red900 : PdfColors.grey700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                      );
+                  final totalCells = <pw.Widget>[
+                    totCell('${rows.length}'),
+                    totCell(t('totals_summary_row', t('total', 'TOTAL')), ltr: false),
+                    totCell('-'),
+                    totCell(_formatPdfHoursHHMM(totalReq, dashOnZero: false)),
+                    totCell(_formatPdfHoursHHMM(totalAct, dashOnZero: false)),
+                    totCell(totalDef > 0 ? '-${_formatPdfHoursHHMM(totalDef, dashOnZero: false)}' : '-', color: PdfColors.red800),
+                    totCell(totalExtra > 0 ? '+${_formatPdfHoursHHMM(totalExtra, dashOnZero: false)}' : '-', color: PdfColors.teal800),
+                    totCell(totalOt > 0 ? '+${_formatPdfHoursHHMM(totalOt, dashOnZero: false)}' : '-', color: PdfColors.green800),
+                    totCell(totalDelM > 0 ? '${_formatPdfMinsHHMM(totalDelM)} (${totalDelC}x)' : '-', color: PdfColors.amber900),
+                    totCell(totalEarM > 0 ? '${_formatPdfMinsHHMM(totalEarM)} (${totalEarC}x)' : '-', color: PdfColors.deepOrange800),
+                    totCell(totalPen > 0 ? '${totalPen.toStringAsFixed(1)} $daysUnit' : '-', color: PdfColors.purple800, ltr: false),
+                    totCell(totalDailyL > 0 ? '$totalDailyL $daysUnit' : '-', color: PdfColors.indigo800, ltr: false),
+                    totCell(totalAbs > 0 ? '$totalAbs $daysUnit' : '-', color: PdfColors.red900, ltr: false),
+                  ];
+                  return pw.TableRow(
+                    decoration: const pw.BoxDecoration(color: footerRowBg),
+                    children: orderCols(totalCells),
+                  );
+                }(),
               ],
             ),
-            pw.SizedBox(height: 18),
+            pw.SizedBox(height: 14),
 
             // Signatures Section
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    smartText(
-                      '${t('prepared_by_label', 'Prepared By')}: ___________________',
-                      style: const pw.TextStyle(fontSize: 8),
-                    ),
-                    pw.SizedBox(height: 4),
-                    smartText(
-                      t('hr_department_label', 'HR Department'),
-                      style: const pw.TextStyle(
-                        fontSize: 7.5,
-                        color: PdfColors.grey600,
-                      ),
-                    ),
-                  ],
-                ),
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.end,
-                  children: [
-                    smartText(
-                      '${t('approved_by_label', 'Approved By')}: ___________________',
-                      style: const pw.TextStyle(fontSize: 8),
-                    ),
-                    pw.SizedBox(height: 4),
-                    smartText(
-                      t('general_manager_label', 'General Manager'),
-                      style: const pw.TextStyle(
-                        fontSize: 7.5,
-                        color: PdfColors.grey600,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+            () {
+              final prepCol = pw.Column(
+                crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
+                children: [
+                  smartText(
+                    '${t('prepared_by_label', 'Prepared By')}: ___________________',
+                    style: const pw.TextStyle(fontSize: 8),
+                  ),
+                  pw.SizedBox(height: 3),
+                  smartText(
+                    t('hr_department_label', 'HR Department'),
+                    style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
+                  ),
+                ],
+              );
+              final appCol = pw.Column(
+                crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.start : pw.CrossAxisAlignment.end,
+                children: [
+                  smartText(
+                    '${t('approved_by_label', 'Approved By')}: ___________________',
+                    style: const pw.TextStyle(fontSize: 8),
+                  ),
+                  pw.SizedBox(height: 3),
+                  smartText(
+                    t('general_manager_label', 'General Manager'),
+                    style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
+                  ),
+                ],
+              );
+              return pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: isRtl ? [appCol, prepCol] : [prepCol, appCol],
+              );
+            }(),
           ];
         },
       ),

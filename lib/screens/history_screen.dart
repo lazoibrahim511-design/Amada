@@ -2434,7 +2434,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     return NeuIconButton(
       size: 44,
       variant: NeuButtonVariant.whitePill,
-      tooltip: 'Export PDF',
+      tooltip: provider.translate('export_to_pdf'),
       icon: const Icon(Icons.file_download_outlined, size: 20),
       onPressed: () async {
         final activeEmpId = _resolveActiveEmployeeId(provider, subordinates);
@@ -2445,7 +2445,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
         AppSnackBar.info(
           context,
-          'Exporting attendance history...',
+          provider.translate('export_to_pdf'),
         );
 
         await ExportService.exportHistoryToPdf(
