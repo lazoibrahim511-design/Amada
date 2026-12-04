@@ -1020,42 +1020,42 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
               const SizedBox(width: 8),
               if (_isMonthMode) ...[
                 InkWell(
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(8),
                   onTap: () => applyState(() {
                     _onMonthChanged(DateTime(_selectedMonth.year, _selectedMonth.month - 1, 1));
                   }),
                   child: const Padding(
-                    padding: EdgeInsets.all(4),
-                    child: Icon(Icons.chevron_left_rounded, size: 20),
+                    padding: EdgeInsets.all(6),
+                    child: Icon(Icons.chevron_left_rounded, size: 22),
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
                   decoration: BoxDecoration(
                     color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(9),
                     border: Border.all(color: borderColor),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.calendar_today_rounded, size: 14, color: Color(0xFF10B981)),
-                      const SizedBox(width: 6),
+                      const Icon(Icons.calendar_today_rounded, size: 15, color: Color(0xFF10B981)),
+                      const SizedBox(width: 7),
                       Text(
                         '${provider.translate('month_${_selectedMonth.month}')} ${_selectedMonth.year}',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                       ),
                     ],
                   ),
                 ),
                 InkWell(
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(8),
                   onTap: () => applyState(() {
                     _onMonthChanged(DateTime(_selectedMonth.year, _selectedMonth.month + 1, 1));
                   }),
                   child: const Padding(
-                    padding: EdgeInsets.all(4),
-                    child: Icon(Icons.chevron_right_rounded, size: 20),
+                    padding: EdgeInsets.all(6),
+                    child: Icon(Icons.chevron_right_rounded, size: 22),
                   ),
                 ),
               ] else
@@ -1064,22 +1064,22 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
                     await _pickDateRange();
                     applyState(() {});
                   },
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(9),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
                     decoration: BoxDecoration(
                       color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(9),
                       border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.5)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.date_range_rounded, size: 14, color: Color(0xFF10B981)),
-                        const SizedBox(width: 6),
+                        const Icon(Icons.date_range_rounded, size: 15, color: Color(0xFF10B981)),
+                        const SizedBox(width: 7),
                         Text(
                           '${DateFormat('yyyy-MM-dd').format(_startDate)}  ➔  ${DateFormat('yyyy-MM-dd').format(_endDate)}',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                         ),
                       ],
                     ),
@@ -1089,27 +1089,27 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
           );
 
           final structureDropdown = Container(
-            height: 34,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
               color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(9),
               border: Border.all(color: borderColor),
             ),
             child: DropdownButtonHideUnderline(
               child: DropdownButton<String?>(
                 value: _selectedStructureId,
-                hint: Text(provider.translate('all_structures_dropdown'), style: const TextStyle(fontSize: 12)),
-                icon: const Icon(Icons.apartment_rounded, size: 15),
+                hint: Text(provider.translate('all_structures_dropdown'), style: const TextStyle(fontSize: 13)),
+                icon: const Icon(Icons.apartment_rounded, size: 17),
                 isDense: true,
                 items: [
                   DropdownMenuItem<String?>(
                     value: null,
-                    child: Text(provider.translate('all_structures_dropdown'), style: const TextStyle(fontSize: 12)),
+                    child: Text(provider.translate('all_structures_dropdown'), style: const TextStyle(fontSize: 13)),
                   ),
                   ...provider.structures.map((s) => DropdownMenuItem<String?>(
                         value: s.id,
-                        child: Text(s.name, style: const TextStyle(fontSize: 12)),
+                        child: Text(s.name, style: const TextStyle(fontSize: 13)),
                       )),
                 ],
                 onChanged: (val) => applyState(() => _selectedStructureId = val),
@@ -1118,27 +1118,27 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
           );
 
           final groupDropdown = Container(
-            height: 34,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
               color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(9),
               border: Border.all(color: borderColor),
             ),
             child: DropdownButtonHideUnderline(
               child: DropdownButton<String?>(
                 value: _selectedGroupId,
-                hint: Text(provider.translate('all_groups_dropdown'), style: const TextStyle(fontSize: 12)),
-                icon: const Icon(Icons.people_alt_outlined, size: 15),
+                hint: Text(provider.translate('all_groups_dropdown'), style: const TextStyle(fontSize: 13)),
+                icon: const Icon(Icons.people_alt_outlined, size: 17),
                 isDense: true,
                 items: [
                   DropdownMenuItem<String?>(
                     value: null,
-                    child: Text(provider.translate('all_groups_dropdown'), style: const TextStyle(fontSize: 12)),
+                    child: Text(provider.translate('all_groups_dropdown'), style: const TextStyle(fontSize: 13)),
                   ),
                   ...provider.groups.map((g) => DropdownMenuItem<String?>(
                         value: g.id,
-                        child: Text(g.name, style: const TextStyle(fontSize: 12)),
+                        child: Text(g.name, style: const TextStyle(fontSize: 13)),
                       )),
                 ],
                 onChanged: (val) => applyState(() => _selectedGroupId = val),
@@ -1147,23 +1147,23 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
           );
 
           final searchBox = SizedBox(
-            height: 34,
-            width: isNarrow ? 200 : 210,
+            height: 40,
+            width: isNarrow ? 210 : 220,
             child: TextField(
               controller: _searchController,
               onChanged: (_) => applyState(() {}),
-              style: const TextStyle(fontSize: 12.5),
+              style: const TextStyle(fontSize: 13.5),
               decoration: InputDecoration(
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 hintText: provider.translate('search_periodic_employee_hint'),
-                hintStyle: const TextStyle(fontSize: 12),
-                prefixIcon: const Icon(Icons.search_rounded, size: 16),
-                prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                hintStyle: const TextStyle(fontSize: 13),
+                prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(
                         padding: EdgeInsets.zero,
-                        icon: const Icon(Icons.clear_rounded, size: 15),
+                        icon: const Icon(Icons.clear_rounded, size: 17),
                         onPressed: () {
                           _searchController.clear();
                           applyState(() {});
@@ -1173,11 +1173,11 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
                 filled: true,
                 fillColor: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(9),
                   borderSide: BorderSide(color: borderColor),
                 ),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(9),
                   borderSide: BorderSide(color: borderColor),
                 ),
               ),
@@ -1191,30 +1191,30 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF10B981),
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                  minimumSize: const Size(0, 34),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  minimumSize: const Size(0, 40),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
                   elevation: 0,
                 ),
-                icon: const Icon(Icons.table_chart_rounded, size: 15),
-                label: Text(provider.translate('excel_export_btn'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                icon: const Icon(Icons.table_chart_rounded, size: 17),
+                label: Text(provider.translate('excel_export_btn'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                 onPressed: _isExporting ? null : () => _exportExcel(rows, provider),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFEF4444),
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                  minimumSize: const Size(0, 34),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  minimumSize: const Size(0, 40),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
                   elevation: 0,
                 ),
-                icon: const Icon(Icons.picture_as_pdf_rounded, size: 15),
-                label: Text(provider.translate('pdf_export_btn'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
+                label: Text(provider.translate('pdf_export_btn'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                 onPressed: _isExporting ? null : () => _exportPdf(rows, provider),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: isFullScreen
@@ -1228,17 +1228,17 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
                   backgroundColor: isFullScreen
                       ? const Color(0xFFEF4444).withValues(alpha: 0.1)
                       : const Color(0xFF0284C7).withValues(alpha: 0.08),
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                  minimumSize: const Size(0, 34),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  minimumSize: const Size(0, 40),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
                 ),
                 icon: Icon(
                   isFullScreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
-                  size: 17,
+                  size: 19,
                 ),
                 label: Text(
                   provider.translate(isFullScreen ? 'exit_fullscreen' : 'fullscreen_table'),
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
                 onPressed: onToggleFullScreen,
               ),
@@ -1280,28 +1280,28 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(7),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
           color: isSelected
               ? (isDark ? const Color(0xFF10B981).withValues(alpha: 0.25) : const Color(0xFF10B981))
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(7),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               icon,
-              size: 13,
+              size: 15,
               color: isSelected ? (isDark ? const Color(0xFF34D399) : Colors.white) : Colors.grey,
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 5),
             Text(
               title,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: 12.5,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                 color: isSelected ? (isDark ? const Color(0xFF34D399) : Colors.white) : Colors.grey,
               ),
@@ -1321,13 +1321,13 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
     final isCount = _isCountMetric(_selectedMetricFilter);
 
     return Container(
-      height: 34,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      height: 40,
+      padding: const EdgeInsets.symmetric(horizontal: 11),
       decoration: BoxDecoration(
         color: isFiltering
             ? const Color(0xFF3B82F6).withValues(alpha: isDark ? 0.15 : 0.08)
             : (isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC)),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(9),
         border: Border.all(
           color: isFiltering
               ? const Color(0xFF3B82F6).withValues(alpha: 0.5)
@@ -1340,16 +1340,16 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
         children: [
           Icon(
             Icons.filter_alt_outlined,
-            size: 15,
+            size: 17,
             color: isFiltering ? const Color(0xFF3B82F6) : (isDark ? Colors.white60 : Colors.blueGrey),
           ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 6),
           DropdownButtonHideUnderline(
             child: DropdownButton<String>(
               value: _selectedMetricFilter,
               isDense: true,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 13,
                 fontWeight: isFiltering ? FontWeight.bold : FontWeight.w500,
                 color: isFiltering ? const Color(0xFF3B82F6) : (isDark ? Colors.white : const Color(0xFF1E293B)),
               ),
@@ -1510,15 +1510,15 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
       final isSelected = _columnPreset == preset;
       return InkWell(
         onTap: () => applyState(() => _columnPreset = preset),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(9),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
           decoration: BoxDecoration(
             color: isSelected
                 ? accent.withValues(alpha: isDark ? 0.25 : 0.14)
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(9),
             border: Border.all(
               color: isSelected ? accent.withValues(alpha: 0.7) : Colors.transparent,
             ),
@@ -1528,14 +1528,14 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
             children: [
               Icon(
                 icon,
-                size: 14,
+                size: 16,
                 color: isSelected ? accent : (isDark ? Colors.white60 : const Color(0xFF64748B)),
               ),
-              const SizedBox(width: 5),
+              const SizedBox(width: 6),
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                   color: isSelected
                       ? (isDark ? Colors.white : accent)
@@ -1558,14 +1558,14 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
     }) {
       return InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(9),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
             color: isActive
                 ? color.withValues(alpha: 0.2)
                 : color.withValues(alpha: isDark ? 0.1 : 0.08),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(9),
             border: Border.all(
               color: isActive ? color : color.withValues(alpha: 0.28),
               width: isActive ? 1.4 : 1,
@@ -1574,12 +1574,12 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 14, color: color),
-              const SizedBox(width: 5),
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 6),
               Text(
                 '$label: ',
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                   color: isDark ? Colors.white70 : const Color(0xFF475569),
                 ),
@@ -1587,7 +1587,7 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
               Text(
                 value,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.bold,
                   color: color,
                   fontFeatures: const [FontFeature.tabularFigures()],
@@ -2561,11 +2561,6 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
                             width: frozenWidth,
                             height: _headerHeight,
                             padding: const EdgeInsetsDirectional.only(start: 12, end: 8),
-                            decoration: BoxDecoration(
-                              border: BorderDirectional(
-                                end: BorderSide(color: Colors.white.withValues(alpha: 0.14), width: 1.5),
-                              ),
-                            ),
                             child: Row(
                               children: [
                                 Expanded(
@@ -2737,11 +2732,6 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
                           width: frozenWidth,
                           height: _footerHeight,
                           padding: const EdgeInsets.symmetric(horizontal: 14),
-                          decoration: BoxDecoration(
-                            border: BorderDirectional(
-                              end: BorderSide(color: gridLine, width: 1.5),
-                            ),
-                          ),
                           alignment: AlignmentDirectional.centerStart,
                           child: Row(
                             children: [
@@ -2773,11 +2763,6 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
                                       width: effectiveWidths[ci],
                                       height: _footerHeight,
                                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                                      decoration: BoxDecoration(
-                                        border: BorderDirectional(
-                                          end: BorderSide(color: gridLine),
-                                        ),
-                                      ),
                                       alignment: Alignment.center,
                                       child: cols[ci].totalBuilder(effectiveWidths[ci]),
                                     ),
@@ -2812,11 +2797,6 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
         ),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            border: BorderDirectional(
-              end: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
-            ),
-          ),
           alignment: col.isNumeric ? Alignment.center : AlignmentDirectional.centerStart,
           child: Row(
             mainAxisAlignment: col.isNumeric ? MainAxisAlignment.center : MainAxisAlignment.start,
@@ -2877,11 +2857,6 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
           ),
           child: Container(
             padding: const EdgeInsetsDirectional.only(start: 10, end: 8),
-            decoration: BoxDecoration(
-              border: BorderDirectional(
-                end: BorderSide(color: gridLine, width: 1.5),
-              ),
-            ),
             child: Row(
               children: [
                 SizedBox(
@@ -2988,11 +2963,6 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
                   width: widths[ci],
                   height: _rowHeight,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(
-                    border: BorderDirectional(
-                      end: BorderSide(color: gridLine),
-                    ),
-                  ),
                   alignment: cols[ci].isNumeric ? Alignment.center : AlignmentDirectional.centerStart,
                   child: cols[ci].cellBuilder(row, widths[ci]),
                 ),

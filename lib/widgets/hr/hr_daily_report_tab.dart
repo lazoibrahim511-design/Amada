@@ -1230,9 +1230,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
       mainAxisSize: MainAxisSize.min,
       children: [
         NeuIconButton(
-          size: 34,
+          size: 38,
           variant: NeuButtonVariant.whitePill,
-          icon: const Icon(Icons.chevron_left_rounded, size: 20),
+          icon: const Icon(Icons.chevron_left_rounded, size: 22),
           onPressed: () {
             final newDate = _selectedDate.subtract(const Duration(days: 1));
             applyState(() {
@@ -1263,7 +1263,7 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
             }
           },
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
             decoration: BoxDecoration(
               gradient: isDark
                   ? const LinearGradient(
@@ -1278,7 +1278,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                     ),
               borderRadius: BorderRadius.circular(50),
               border: Border.all(
-                color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                color: isDark
+                    ? const Color(0xFF334155)
+                    : const Color(0xFFE2E8F0),
                 width: 1.2,
               ),
               boxShadow: [
@@ -1296,15 +1298,17 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
               children: [
                 Icon(
                   Icons.calendar_month_rounded,
-                  size: 16,
-                  color: isDark ? const Color(0xFF00F0D8) : const Color(0xFF0A2342),
+                  size: 17,
+                  color: isDark
+                      ? const Color(0xFF00F0D8)
+                      : const Color(0xFF0A2342),
                 ),
                 const SizedBox(width: 7),
                 Text(
                   formattedDate,
                   style: TextStyle(
                     color: textColor,
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.2,
                   ),
@@ -1312,7 +1316,7 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                 const SizedBox(width: 5),
                 Icon(
                   Icons.arrow_drop_down_rounded,
-                  size: 17,
+                  size: 18,
                   color: textColor.withValues(alpha: 0.6),
                 ),
               ],
@@ -1322,9 +1326,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
         const SizedBox(width: 8),
 
         NeuIconButton(
-          size: 34,
+          size: 38,
           variant: NeuButtonVariant.whitePill,
-          icon: const Icon(Icons.chevron_right_rounded, size: 20),
+          icon: const Icon(Icons.chevron_right_rounded, size: 22),
           onPressed: () {
             final newDate = _selectedDate.add(const Duration(days: 1));
             applyState(() {
@@ -1340,9 +1344,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
           NeuButton(
             label: provider.translate('today'),
             variant: NeuButtonVariant.primary,
-            height: 32,
-            fontSize: 11,
-            padding: const EdgeInsets.symmetric(horizontal: 11),
+            height: 38,
+            fontSize: 12.5,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             onPressed: () {
               final now = DateTime.now();
               applyState(() {
@@ -1364,15 +1368,15 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     }) {
       final isFiltered = value != 'all';
       return Container(
-        height: 34,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: isFiltered
               ? const Color(0xFF00E5CE).withValues(alpha: isDark ? 0.14 : 0.08)
               : (isDark
                     ? Colors.white.withValues(alpha: 0.05)
                     : const Color(0xFFF8FAFC)),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(9),
           border: Border.all(
             color: isFiltered ? const Color(0xFF00E5CE) : borderColor,
           ),
@@ -1383,13 +1387,13 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
             isDense: true,
             icon: Icon(
               icon,
-              size: 15,
+              size: 17,
               color: isFiltered ? const Color(0xFF10B981) : null,
             ),
             dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
             borderRadius: BorderRadius.circular(12),
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 13,
               fontWeight: FontWeight.w600,
               color: textColor,
             ),
@@ -1401,32 +1405,32 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     }
 
     final searchBox = SizedBox(
-      height: 34,
-      width: 185,
+      height: 40,
+      width: 205,
       child: TextField(
         controller: _searchController,
         onChanged: (_) => applyState(() {}),
-        style: TextStyle(fontSize: 12.5, color: textColor),
+        style: TextStyle(fontSize: 13.5, color: textColor),
         decoration: InputDecoration(
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(
-            horizontal: 10,
-            vertical: 7,
+            horizontal: 12,
+            vertical: 10,
           ),
           hintText: provider.translate('search_user_hint'),
           hintStyle: TextStyle(
-            fontSize: 12,
+            fontSize: 13,
             color: isDark ? Colors.white38 : Colors.grey,
           ),
-          prefixIcon: const Icon(Icons.search_rounded, size: 16),
+          prefixIcon: const Icon(Icons.search_rounded, size: 18),
           prefixIconConstraints: const BoxConstraints(
-            minWidth: 32,
-            minHeight: 32,
+            minWidth: 36,
+            minHeight: 36,
           ),
           suffixIcon: _searchController.text.isNotEmpty
               ? IconButton(
                   padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.clear_rounded, size: 15),
+                  icon: const Icon(Icons.clear_rounded, size: 17),
                   onPressed: () {
                     _searchController.clear();
                     applyState(() {});
@@ -1438,11 +1442,11 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
               ? Colors.white.withValues(alpha: 0.05)
               : const Color(0xFFF8FAFC),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(9),
             borderSide: BorderSide(color: borderColor),
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(9),
             borderSide: BorderSide(color: borderColor),
           ),
         ),
@@ -1456,40 +1460,40 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFF10B981),
             foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            minimumSize: const Size(0, 34),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            minimumSize: const Size(0, 40),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(9),
             ),
             elevation: 0,
           ),
-          icon: const Icon(Icons.table_chart_rounded, size: 15),
+          icon: const Icon(Icons.table_chart_rounded, size: 17),
           label: Text(
             provider.translate('excel_export_btn'),
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
           ),
           onPressed: () => _exportReport(context, provider, isPdf: false),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 8),
         ElevatedButton.icon(
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFFEF4444),
             foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            minimumSize: const Size(0, 34),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            minimumSize: const Size(0, 40),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(9),
             ),
             elevation: 0,
           ),
-          icon: const Icon(Icons.picture_as_pdf_rounded, size: 15),
+          icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
           label: Text(
             provider.translate('pdf_export_btn'),
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
           ),
           onPressed: () => _exportReport(context, provider, isPdf: true),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 8),
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
             foregroundColor: isFullScreen
@@ -1503,23 +1507,23 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
             backgroundColor: isFullScreen
                 ? const Color(0xFFEF4444).withValues(alpha: 0.1)
                 : const Color(0xFF0284C7).withValues(alpha: 0.08),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            minimumSize: const Size(0, 34),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            minimumSize: const Size(0, 40),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(9),
             ),
           ),
           icon: Icon(
             isFullScreen
                 ? Icons.fullscreen_exit_rounded
                 : Icons.fullscreen_rounded,
-            size: 17,
+            size: 19,
           ),
           label: Text(
             provider.translate(
               isFullScreen ? 'exit_fullscreen' : 'fullscreen_table',
             ),
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
           ),
           onPressed: onToggleFullScreen,
         ),
@@ -1608,11 +1612,11 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                     _searchController.clear();
                   }),
                   child: Container(
-                    height: 34,
-                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                    height: 40,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
                       color: const Color(0xFFEF4444).withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(9),
                       border: Border.all(
                         color: const Color(0xFFEF4444).withValues(alpha: 0.3),
                       ),
@@ -1622,14 +1626,14 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                       children: [
                         const Icon(
                           Icons.clear_all_rounded,
-                          size: 15,
+                          size: 17,
                           color: Color(0xFFEF4444),
                         ),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 5),
                         Text(
                           provider.translate('clear_filters_btn'),
                           style: const TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 12.5,
                             fontWeight: FontWeight.bold,
                             color: Color(0xFFEF4444),
                           ),
@@ -1672,15 +1676,15 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
       final isSelected = _columnPreset == preset;
       return InkWell(
         onTap: () => applyState(() => _columnPreset = preset),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(9),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
           decoration: BoxDecoration(
             color: isSelected
                 ? accent.withValues(alpha: isDark ? 0.25 : 0.14)
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(9),
             border: Border.all(
               color: isSelected
                   ? accent.withValues(alpha: 0.7)
@@ -1692,16 +1696,16 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
             children: [
               Icon(
                 icon,
-                size: 14,
+                size: 16,
                 color: isSelected
                     ? accent
                     : (isDark ? Colors.white60 : const Color(0xFF64748B)),
               ),
-              const SizedBox(width: 5),
+              const SizedBox(width: 6),
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                   color: isSelected
                       ? (isDark ? Colors.white : accent)
@@ -1726,14 +1730,14 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
         onTap: () => applyState(() {
           _statusFilter = (isActive && key != 'all') ? 'all' : key;
         }),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(9),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
             color: isActive
                 ? color.withValues(alpha: 0.2)
                 : color.withValues(alpha: isDark ? 0.1 : 0.08),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(9),
             border: Border.all(
               color: isActive ? color : color.withValues(alpha: 0.28),
               width: isActive ? 1.4 : 1,
@@ -1742,12 +1746,12 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 14, color: color),
-              const SizedBox(width: 5),
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 6),
               Text(
                 '$label: ',
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                   color: isDark ? Colors.white70 : const Color(0xFF475569),
                 ),
@@ -1755,7 +1759,7 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
               Text(
                 value,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.bold,
                   color: color,
                   fontFeatures: const [FontFeature.tabularFigures()],
@@ -2473,7 +2477,7 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: hasPunch
-                      ? const Color(0xFF5B9BFF)
+                      ? (isDark ? Colors.white : primaryText)
                       : secondaryText.withValues(alpha: 0.7),
                   height: 1.25,
                 ),
@@ -2835,14 +2839,6 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                               start: 12,
                               end: 8,
                             ),
-                            decoration: BoxDecoration(
-                              border: BorderDirectional(
-                                end: BorderSide(
-                                  color: Colors.white.withValues(alpha: 0.14),
-                                  width: 1.5,
-                                ),
-                              ),
-                            ),
                             child: Row(
                               children: [
                                 Expanded(
@@ -3053,11 +3049,6 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                           width: frozenWidth,
                           height: _footerHeight,
                           padding: const EdgeInsets.symmetric(horizontal: 14),
-                          decoration: BoxDecoration(
-                            border: BorderDirectional(
-                              end: BorderSide(color: gridLine, width: 1.5),
-                            ),
-                          ),
                           alignment: AlignmentDirectional.centerStart,
                           child: Row(
                             children: [
@@ -3097,11 +3088,6 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 8,
                                       ),
-                                      decoration: BoxDecoration(
-                                        border: BorderDirectional(
-                                          end: BorderSide(color: gridLine),
-                                        ),
-                                      ),
                                       alignment: Alignment.center,
                                       child: cols[ci].totalBuilder(
                                         effectiveWidths[ci],
@@ -3136,11 +3122,6 @@ class _DailyDataTableState extends State<_DailyDataTable> {
         ),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            border: BorderDirectional(
-              end: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
-            ),
-          ),
           alignment: col.isNumeric
               ? Alignment.center
               : AlignmentDirectional.centerStart,
@@ -3210,11 +3191,6 @@ class _DailyDataTableState extends State<_DailyDataTable> {
           ),
           child: Container(
             padding: const EdgeInsetsDirectional.only(start: 10, end: 6),
-            decoration: BoxDecoration(
-              border: BorderDirectional(
-                end: BorderSide(color: gridLine, width: 1.5),
-              ),
-            ),
             child: Row(
               children: [
                 SizedBox(
@@ -3332,9 +3308,6 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                   width: widths[ci],
                   height: _rowHeight,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(
-                    border: BorderDirectional(end: BorderSide(color: gridLine)),
-                  ),
                   alignment: cols[ci].isNumeric
                       ? Alignment.center
                       : AlignmentDirectional.centerStart,
