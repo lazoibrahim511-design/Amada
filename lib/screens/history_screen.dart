@@ -171,12 +171,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
+  String formatMinutesHHMM(int minutes) {
+    final absMins = minutes < 0 ? 0 : minutes;
+    final h = absMins ~/ 60;
+    final m = absMins % 60;
+    return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+  }
+
   String formatMinutes(int minutes) {
     if (minutes <= 0) return '-';
-    final h = minutes ~/ 60;
-    final m = minutes % 60;
-    if (h > 0) return '${h}h ${m}m';
-    return '${m}m';
+    return formatMinutesHHMM(minutes);
   }
 
   @override
@@ -1399,14 +1403,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
       }
     }
 
-    final String totalAttendanceStr =
-        '${totalAttendance ~/ 60}h ${totalAttendance % 60}m';
-    final String totalDutyStr = '${totalDuty ~/ 60}h ${totalDuty % 60}m';
-    final String totalRestStr = '${totalRest ~/ 60}h ${totalRest % 60}m';
-    final String totalOvertimeStr =
-        '${totalOvertime ~/ 60}h ${totalOvertime % 60}m';
-    final String totalDeficitStr =
-        '${totalDeficit ~/ 60}h ${totalDeficit % 60}m';
+    final String totalAttendanceStr = formatMinutesHHMM(totalAttendance);
+    final String totalDutyStr = formatMinutesHHMM(totalDuty);
+    final String totalRestStr = formatMinutesHHMM(totalRest);
+    final String totalOvertimeStr = formatMinutesHHMM(totalOvertime);
+    final String totalDeficitStr = formatMinutesHHMM(totalDeficit);
 
     int totalUnpaidLeave = 0;
     for (var row in compiledData) {
@@ -1441,12 +1442,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ),
       _buildMiniSummaryCard(
         provider.translate('delay'),
-        '${totalDelay}m',
+        formatMinutesHHMM(totalDelay),
         const Color(0xFFFF5C5C),
       ),
       _buildMiniSummaryCard(
         provider.translate('early_exit'),
-        '${totalEarlyExit}m',
+        formatMinutesHHMM(totalEarlyExit),
         const Color(0xFFFF5C5C),
       ),
       _buildMiniSummaryCard(
@@ -1462,7 +1463,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       if (totalUnpaidLeave > 0)
         _buildMiniSummaryCard(
           provider.translate('unpaid_leave'),
-          '${totalUnpaidLeave ~/ 60}h ${totalUnpaidLeave % 60}m',
+          formatMinutesHHMM(totalUnpaidLeave),
           const Color(0xFFF59E0B),
         ),
     ];
@@ -2644,7 +2645,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             ),
                             _buildDialogDayStat(
                               label: provider.translate('delay'),
-                              value: '${rowData['delay']}m',
+                              value: formatMinutes(rowData['delay'] as int),
                               color: (rowData['delay'] as int) > 0
                                   ? const Color(0xFFFF5C5C)
                                   : textColor.withValues(alpha: 0.7),
