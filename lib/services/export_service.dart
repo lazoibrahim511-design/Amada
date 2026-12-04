@@ -268,6 +268,13 @@ class ExportService {
     String? languageCode,
   ]) async {
     final lang = languageCode ?? 'en';
+    final bool isRtl = lang == 'ar' || lang == 'ku';
+    final bool isKurdish = lang == 'ku';
+    final dict =
+        TranslationKeys.translations[lang] ??
+        TranslationKeys.translations['en']!;
+    String t(String key, [String fallback = '']) => dict[key] ?? fallback;
+
     final fonts = await _loadPdfFonts(lang);
     final pw.Font? baseFont = fonts['base'];
     final pw.Font? boldFont = fonts['bold'];
@@ -282,253 +289,344 @@ class ExportService {
     );
     final pdf = pw.Document(theme: pdfTheme);
 
-    final headers = [
-      'Emp',
-      'Basic',
-      'Sal/Day',
-      'Days',
-      'Hrs',
-      'OT Hrs',
-      'OT Val',
-      'Def Hrs',
-      'Def Val',
-      'Food',
-      'Trans.',
-      'Other',
-      'Ins.Sal',
-      'Ins.5%',
-      'Ins.12%',
-      'Add.',
-      'Penal.',
-      'Other Ded.',
-      'Gross',
-      'Ded.',
-      'Net',
-      'Cur.',
+    pw.Widget smartText(
+      String text, {
+      pw.TextStyle? style,
+      pw.TextAlign? textAlign,
+      pw.TextDirection? textDirection,
+      int? maxLines,
+      pw.TextOverflow? overflow,
+      int? wrapAtChars,
+    }) =>
+        _pdfSmartText(
+          text,
+          isRtl: isRtl,
+          preferUniQaidar: isKurdish,
+          style: style,
+          textAlign: textAlign,
+          textDirection: textDirection,
+          maxLines: maxLines,
+          overflow: overflow,
+          wrapAtChars: wrapAtChars,
+        );
+
+    String fmtAmt(double v, {bool dashOnZero = false}) {
+      if (v.abs() < 0.005 && dashOnZero) return '-';
+      if ((v - v.roundToDouble()).abs() < 0.01) {
+        return NumberFormat('#,##0').format(v.round());
+      }
+      return NumberFormat('#,##0.00').format(v);
+    }
+
+    final localizedMonth = t('month_${month.month}', DateFormat('MMMM').format(month));
+    final monthDisplay = '$localizedMonth ${month.year}';
+    final genDateStr = DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
+    final genLabel = t(
+      'generated_date',
+      isRtl ? (isKurdish ? 'بەرواری دەرچوون' : 'تاريخ الإنشاء') : 'Generated',
+    );
+    final contactParts = <String>[
+      if (profile?.phone != null && profile!.phone!.isNotEmpty) profile.phone!,
+      if (profile?.email != null && profile!.email!.isNotEmpty) profile.email!,
     ];
+
+    final hasAnyInsurance = reports.any((r) => r.hasInsurance);
+    final hasAnyUnpaid = reports.any((r) => r.unpaidLeaveHours > 0 || r.unpaidLeaveDeduction > 0);
+
+    final totalBasicSalary = reports.fold(0.0, (s, r) => s + r.basicSalary);
+    final totalSalaryCalcByDay = reports.fold(0.0, (s, r) => s + r.salaryCalcByDay);
+    final totalDaysWorked = reports.fold(0, (s, r) => s + r.daysWorked);
+    final totalWorkingHours = reports.fold(0.0, (s, r) => s + r.workingHours);
+    final totalOvertimeHours = reports.fold(0.0, (s, r) => s + r.overtimeHours);
+    final totalOvertimeValue = reports.fold(0.0, (s, r) => s + r.overtimeValue);
+    final totalDeficitHours = reports.fold(0.0, (s, r) => s + r.attendanceDeficitHours);
+    final totalDeficitValue = reports.fold(0.0, (s, r) => s + r.attendanceDeficit);
+    final totalUnpaidHours = reports.fold(0.0, (s, r) => s + r.unpaidLeaveHours);
+    final totalUnpaidValue = reports.fold(0.0, (s, r) => s + r.unpaidLeaveDeduction);
+    final totalFoodAllowance = reports.fold(0.0, (s, r) => s + r.foodAllowance);
+    final totalTransportationAllowance = reports.fold(0.0, (s, r) => s + r.transportationAllowance);
+    final totalOtherAllowance = reports.fold(0.0, (s, r) => s + r.otherAllowance);
+    final totalInsuranceSalary = reports.where((r) => r.hasInsurance).fold(0.0, (s, r) => s + r.insuranceSalary);
+    final totalInsurance5 = reports.fold(0.0, (s, r) => s + r.insuranceEmployee);
+    final totalInsurance12 = reports.fold(0.0, (s, r) => s + r.insuranceCompany);
+    final totalMonthlyAdditions = reports.fold(0.0, (s, r) => s + r.monthlyAdditions);
+    final totalPenalties = reports.fold(0.0, (s, r) => s + r.monthlyPenalties);
+    final totalMonthlyDeductions = reports.fold(0.0, (s, r) => s + r.monthlyDeductions);
+    final totalGrossSalary = reports.fold(0.0, (s, r) => s + r.incrementalSalary);
+    final totalDeductions = reports.fold(0.0, (s, r) => s + r.decrementalSalary);
+    final totalNetEarnings = reports.fold(0.0, (s, r) => s + r.netEarnings);
+
+    final logoWidget = _decodePdfLogo(profile, size: 38);
+    final kpiStrip = _buildPdfKpiStrip(
+      [
+        (label: t('workforce_kpi', 'Employees'), value: '${reports.length}', accent: PdfColors.blueGrey800, bg: const PdfColor.fromInt(0xFFF8FAFC)),
+        (label: t('basic_salary', 'Basic Salary'), value: fmtAmt(totalBasicSalary), accent: PdfColors.indigo800, bg: const PdfColor.fromInt(0xFFEEF2FF)),
+        (label: t('overtime', 'Overtime'), value: fmtAmt(totalOvertimeValue), accent: PdfColors.teal800, bg: const PdfColor.fromInt(0xFFF0FDFA)),
+        (label: t('additions', 'Additions'), value: fmtAmt(totalMonthlyAdditions), accent: PdfColors.green800, bg: const PdfColor.fromInt(0xFFECFDF5)),
+        (label: t('deductions', 'Deductions'), value: fmtAmt(totalDeductions), accent: PdfColors.red800, bg: const PdfColor.fromInt(0xFFFEF2F2)),
+        (label: t('net_earnings', 'Net Earnings'), value: fmtAmt(totalNetEarnings), accent: PdfColors.teal900, bg: const PdfColor.fromInt(0xFFE6FFFA)),
+      ],
+      isRtl: isRtl,
+      isKurdish: isKurdish,
+      compact: true,
+    );
+
+    final colDefs = <({String header, double flex})>[
+      (header: '#', flex: 0.42),
+      (header: t('employee_col', t('employee', 'Employee')), flex: 1.95),
+      (header: t('basic_salary', 'Basic'), flex: 0.98),
+      (header: t('salary_by_day', 'Sal/Day'), flex: 0.95),
+      (header: t('days_worked', 'Days'), flex: 0.65),
+      (header: t('working_hrs', 'Hrs'), flex: 0.85),
+      (header: t('overtime_hrs', 'OT Hrs'), flex: 0.85),
+      (header: t('overtime_val', 'OT Val'), flex: 0.92),
+      (header: t('deficit_hrs', 'Def Hrs'), flex: 0.85),
+      (header: t('deficit_val', 'Def Val'), flex: 0.92),
+      if (hasAnyUnpaid) ...[
+        (header: t('unpaid_leave_hrs', 'Unpaid Hrs'), flex: 0.85),
+        (header: t('unpaid_leave_val', 'Unpaid Val'), flex: 0.92),
+      ],
+      (header: t('food_allow_short', 'Food'), flex: 0.82),
+      (header: t('trans_allow_short', 'Trans.'), flex: 0.82),
+      (header: t('other_allow_short', 'Other'), flex: 0.82),
+      if (hasAnyInsurance) ...[
+        (header: t('ins_salary_short', 'Ins.Sal'), flex: 0.92),
+        (header: t('ins_5_short', 'Ins.5%'), flex: 0.82),
+        (header: t('ins_12_short', 'Ins.12%'), flex: 0.82),
+      ],
+      (header: t('additions', 'Add.'), flex: 0.82),
+      (header: t('penalties', 'Penal.'), flex: 0.82),
+      (header: t('other_deduct', 'Other Ded.'), flex: 0.85),
+      (header: t('gross_salary', 'Gross'), flex: 0.98),
+      (header: t('deductions', 'Ded.'), flex: 0.95),
+      (header: t('net_earnings', 'Net'), flex: 1.08),
+      (header: t('currency', 'Cur.'), flex: 0.55),
+    ];
+
+    List<T> orderCols<T>(List<T> list) => isRtl ? list.reversed.toList() : list;
+    final orderedDefs = orderCols(colDefs);
+    final columnWidths = <int, pw.TableColumnWidth>{
+      for (int i = 0; i < orderedDefs.length; i++) i: pw.FlexColumnWidth(orderedDefs[i].flex),
+    };
+
+    const headerBg = PdfColor.fromInt(0xFF0F172A);
+    const zebraBg = PdfColor.fromInt(0xFFF8FAFC);
+    const footerRowBg = PdfColor.fromInt(0xFFEEF2F7);
 
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4.landscape.copyWith(
           marginLeft: 10,
           marginRight: 10,
-          marginTop: 20,
-          marginBottom: 20,
+          marginTop: 12,
+          marginBottom: 14,
+        ),
+        textDirection: pw.TextDirection.ltr,
+        theme: pdfTheme,
+        footer: (ctx) => _buildExecutivePdfFooter(
+          ctx,
+          dict: dict,
+          isRtl: isRtl,
+          isKurdish: isKurdish,
         ),
         build: (pw.Context context) {
-          pw.Widget? logoWidget;
-          if (profile?.logoBase64 != null && profile!.logoBase64!.isNotEmpty) {
-            try {
-              final image = pw.MemoryImage(base64Decode(profile.logoBase64!));
-              logoWidget = pw.Image(image, width: 50, height: 50);
-            } catch (e) {
-              debugPrint('Could not decode pdf logo: $e');
-            }
-          }
-
-          final List<List<String>> tableData = reports
-              .map(
-                (r) => [
-                  r.employee.name,
-                  r.basicSalary.toStringAsFixed(0),
-                  r.salaryCalcByDay.toStringAsFixed(0),
-                  r.daysWorked.toString(),
-                  r.workingHours.toStringAsFixed(1),
-                  r.overtimeHours.toStringAsFixed(1),
-                  r.overtimeValue.toStringAsFixed(0),
-                  r.attendanceDeficitHours.toStringAsFixed(1),
-                  r.attendanceDeficit.toStringAsFixed(0),
-                  r.foodAllowance.toStringAsFixed(0),
-                  r.transportationAllowance.toStringAsFixed(0),
-                  r.otherAllowance.toStringAsFixed(0),
-                  r.hasInsurance ? r.insuranceSalary.toStringAsFixed(0) : '-',
-                  r.hasInsurance ? r.insuranceEmployee.toStringAsFixed(0) : '-',
-                  r.hasInsurance ? r.insuranceCompany.toStringAsFixed(0) : '-',
-                  r.monthlyAdditions.toStringAsFixed(0),
-                  r.monthlyPenalties.toStringAsFixed(0),
-                  r.monthlyDeductions.toStringAsFixed(0),
-                  r.incrementalSalary.toStringAsFixed(0),
-                  r.decrementalSalary.toStringAsFixed(0),
-                  r.netEarnings.toStringAsFixed(0),
-                  r.currency,
-                ],
-              )
-              .toList();
-
-          if (reports.isNotEmpty) {
-            final totalBasicSalary = reports.fold(
-              0.0,
-              (sum, r) => sum + r.basicSalary,
-            );
-            final totalSalaryCalcByDay = reports.fold(
-              0.0,
-              (sum, r) => sum + r.salaryCalcByDay,
-            );
-            final totalDaysWorked = reports.fold(
-              0,
-              (sum, r) => sum + r.daysWorked,
-            );
-            final totalWorkingHours = reports.fold(
-              0.0,
-              (sum, r) => sum + r.workingHours,
-            );
-            final totalOvertimeHours = reports.fold(
-              0.0,
-              (sum, r) => sum + r.overtimeHours,
-            );
-            final totalOvertimeValue = reports.fold(
-              0.0,
-              (sum, r) => sum + r.overtimeValue,
-            );
-            final totalDeficitHours = reports.fold(
-              0.0,
-              (sum, r) => sum + r.attendanceDeficitHours,
-            );
-            final totalDeficitValue = reports.fold(
-              0.0,
-              (sum, r) => sum + r.attendanceDeficit,
-            );
-            final totalMonthlyAdditions = reports.fold(
-              0.0,
-              (sum, r) => sum + r.monthlyAdditions,
-            );
-            final totalMonthlyDeductions = reports.fold(
-              0.0,
-              (sum, r) => sum + r.monthlyDeductions,
-            );
-            final totalFoodAllowance = reports.fold(
-              0.0,
-              (sum, r) => sum + r.foodAllowance,
-            );
-            final totalTransportationAllowance = reports.fold(
-              0.0,
-              (sum, r) => sum + r.transportationAllowance,
-            );
-            final totalOtherAllowance = reports.fold(
-              0.0,
-              (sum, r) => sum + r.otherAllowance,
-            );
-            final totalInsuranceSalary = reports
-                .where((r) => r.hasInsurance)
-                .fold(0.0, (sum, r) => sum + r.insuranceSalary);
-            final totalInsurance5 = reports.fold(
-              0.0,
-              (sum, r) => sum + r.insuranceEmployee,
-            );
-            final totalInsurance12 = reports.fold(
-              0.0,
-              (sum, r) => sum + r.insuranceCompany,
-            );
-            final totalPenalties = reports.fold(
-              0.0,
-              (sum, r) => sum + r.monthlyPenalties,
-            );
-            final totalGrossSalary = reports.fold(
-              0.0,
-              (sum, r) => sum + r.incrementalSalary,
-            );
-            final totalDeductions = reports.fold(
-              0.0,
-              (sum, r) => sum + r.decrementalSalary,
-            );
-            final totalNetEarnings = reports.fold(
-              0.0,
-              (sum, r) => sum + r.netEarnings,
-            );
-
-            tableData.add([
-              'Total',
-              totalBasicSalary.toStringAsFixed(0),
-              totalSalaryCalcByDay.toStringAsFixed(0),
-              totalDaysWorked.toString(),
-              totalWorkingHours.toStringAsFixed(1),
-              totalOvertimeHours.toStringAsFixed(1),
-              totalOvertimeValue.toStringAsFixed(0),
-              totalDeficitHours.toStringAsFixed(1),
-              totalDeficitValue.toStringAsFixed(0),
-              totalFoodAllowance.toStringAsFixed(0),
-              totalTransportationAllowance.toStringAsFixed(0),
-              totalOtherAllowance.toStringAsFixed(0),
-              totalInsuranceSalary.toStringAsFixed(0),
-              totalInsurance5.toStringAsFixed(0),
-              totalInsurance12.toStringAsFixed(0),
-              totalMonthlyAdditions.toStringAsFixed(0),
-              totalPenalties.toStringAsFixed(0),
-              totalMonthlyDeductions.toStringAsFixed(0),
-              totalGrossSalary.toStringAsFixed(0),
-              totalDeductions.toStringAsFixed(0),
-              totalNetEarnings.toStringAsFixed(0),
-              '',
-            ]);
-          }
-
           return [
-            // Company Header
-            if (profile != null)
-              pw.Container(
-                margin: const pw.EdgeInsets.only(bottom: 20),
-                child: pw.Row(
-                  crossAxisAlignment: pw.CrossAxisAlignment.center,
-                  children: [
-                    if (logoWidget != null) ...[
-                      logoWidget,
-                      pw.SizedBox(width: 15),
-                    ],
-                    pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Text(
-                          profile.name,
-                          style: pw.TextStyle(
-                            fontSize: 18,
-                            fontWeight: pw.FontWeight.bold,
+            _buildExecutivePdfHeader(
+              profile: profile,
+              logoWidget: logoWidget,
+              reportTitle: t(
+                'hr_payroll',
+                isKurdish ? 'مووچەی کارمەندان' : (isRtl ? 'رواتب الموظفين' : 'Payroll Report'),
+              ),
+              subtitleWidget: smartText(
+                '${t('month_label', isKurdish ? 'مانگ' : (isRtl ? 'الشهر' : 'Month'))}: $monthDisplay',
+                textAlign: isRtl ? pw.TextAlign.left : pw.TextAlign.right,
+                style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.blueGrey900),
+              ),
+              extraInfoWidget: contactParts.isEmpty
+                  ? null
+                  : pw.Text(
+                      contactParts.join('  |  '),
+                      textDirection: pw.TextDirection.ltr,
+                      style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
+                    ),
+              genLabel: genLabel,
+              genDateStr: genDateStr,
+              isRtl: isRtl,
+              isKurdish: isKurdish,
+            ),
+            pw.SizedBox(height: 6),
+            kpiStrip,
+            pw.SizedBox(height: 6),
+
+            // Executive Payroll Table (horizontal row lines only)
+            pw.Table(
+              columnWidths: columnWidths,
+              defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+              border: const pw.TableBorder(
+                top: pw.BorderSide(color: PdfColors.grey400, width: 0.7),
+                bottom: pw.BorderSide(color: PdfColors.grey400, width: 0.7),
+                horizontalInside: pw.BorderSide(color: PdfColors.grey300, width: 0.4),
+              ),
+              children: [
+                // Repeating Header Row
+                pw.TableRow(
+                  repeat: true,
+                  decoration: const pw.BoxDecoration(color: headerBg),
+                  children: orderedDefs
+                      .map(
+                        (d) => pw.Padding(
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 1.8, vertical: 4),
+                          child: smartText(
+                            d.header,
+                            textAlign: pw.TextAlign.center,
+                            wrapAtChars: d.flex >= 1.5 ? 20 : 11,
+                            style: pw.TextStyle(
+                              fontSize: (d.header.length > 13 && d.flex < 1.1) ? 5.8 : 6.4,
+                              fontWeight: pw.FontWeight.bold,
+                              color: PdfColors.white,
+                            ),
                           ),
                         ),
-                        if (profile.address.isNotEmpty)
-                          pw.Text(
-                            profile.address,
-                            style: const pw.TextStyle(
-                              fontSize: 10,
-                              color: PdfColors.grey700,
-                            ),
-                          ),
-                        if (profile.email != null && profile.email!.isNotEmpty)
-                          pw.Text(
-                            'Email: ${profile.email}',
-                            style: const pw.TextStyle(
-                              fontSize: 10,
-                              color: PdfColors.grey700,
-                            ),
-                          ),
-                        if (profile.phone != null && profile.phone!.isNotEmpty)
-                          pw.Text(
-                            'Phone: ${profile.phone}',
-                            style: const pw.TextStyle(
-                              fontSize: 10,
-                              color: PdfColors.grey700,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
+                      )
+                      .toList(),
                 ),
-              ),
 
-            pw.Header(
-              level: 0,
-              child: pw.Text(
-                'Payroll Report - ${DateFormat('MMMM yyyy').format(month)}',
-              ),
-            ),
-            pw.TableHelper.fromTextArray(
-              headers: headers,
-              data: tableData,
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-                fontSize: 8,
-              ),
-              cellStyle: const pw.TextStyle(fontSize: 8),
-              cellAlignment: pw.Alignment.center,
+                // Employee Rows
+                for (int ri = 0; ri < reports.length; ri++)
+                  () {
+                    final r = reports[ri];
+                    pw.Widget cellPad(pw.Widget child) => pw.Padding(
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 1.8, vertical: 3.4),
+                          child: child,
+                        );
+                    pw.Widget numCell(
+                      String txt, {
+                      PdfColor color = PdfColors.blueGrey900,
+                      bool bold = false,
+                      double fontSize = 6.3,
+                    }) =>
+                        cellPad(
+                          pw.Text(
+                            txt,
+                            textAlign: pw.TextAlign.center,
+                            textDirection: pw.TextDirection.ltr,
+                            style: pw.TextStyle(
+                              fontSize: fontSize,
+                              fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+                              color: txt == '-' ? PdfColors.grey500 : color,
+                            ),
+                          ),
+                        );
+
+                    final cells = <pw.Widget>[
+                      numCell('${ri + 1}', color: PdfColors.grey700, fontSize: 6.1),
+                      // Employee
+                      cellPad(
+                        pw.Column(
+                          crossAxisAlignment: isRtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
+                          mainAxisSize: pw.MainAxisSize.min,
+                          children: [
+                            smartText(
+                              r.employee.name,
+                              wrapAtChars: 22,
+                              style: pw.TextStyle(fontSize: 6.7, fontWeight: pw.FontWeight.bold, color: headerBg),
+                            ),
+                            if (r.employee.position.isNotEmpty)
+                              smartText(
+                                r.employee.position,
+                                wrapAtChars: 22,
+                                style: const pw.TextStyle(fontSize: 5.7, color: PdfColors.grey600),
+                              ),
+                          ],
+                        ),
+                      ),
+                      numCell(fmtAmt(r.basicSalary), bold: true, color: headerBg),
+                      numCell(fmtAmt(r.salaryCalcByDay), color: PdfColors.blueGrey700),
+                      numCell('${r.daysWorked}', color: PdfColors.blueGrey800),
+                      numCell(_formatPdfHoursHHMM(r.workingHours, dashOnZero: false), color: PdfColors.blueGrey800),
+                      numCell(_formatPdfHoursHHMM(r.overtimeHours), color: PdfColors.teal800, bold: r.overtimeHours > 0),
+                      numCell(fmtAmt(r.overtimeValue, dashOnZero: true), color: PdfColors.teal800, bold: r.overtimeValue > 0),
+                      numCell(r.attendanceDeficitHours > 0 ? _formatPdfHoursHHMM(r.attendanceDeficitHours) : '-', color: PdfColors.red800, bold: r.attendanceDeficitHours > 0),
+                      numCell(fmtAmt(r.attendanceDeficit, dashOnZero: true), color: PdfColors.red800, bold: r.attendanceDeficit > 0),
+                      if (hasAnyUnpaid) ...[
+                        numCell(_formatPdfHoursHHMM(r.unpaidLeaveHours), color: PdfColors.red800),
+                        numCell(fmtAmt(r.unpaidLeaveDeduction, dashOnZero: true), color: PdfColors.red800),
+                      ],
+                      numCell(fmtAmt(r.foodAllowance, dashOnZero: true), color: PdfColors.blue800),
+                      numCell(fmtAmt(r.transportationAllowance, dashOnZero: true), color: PdfColors.blue800),
+                      numCell(fmtAmt(r.otherAllowance, dashOnZero: true), color: PdfColors.blue800),
+                      if (hasAnyInsurance) ...[
+                        numCell(r.hasInsurance ? fmtAmt(r.insuranceSalary) : '-', color: PdfColors.indigo800),
+                        numCell(r.hasInsurance ? fmtAmt(r.insuranceEmployee, dashOnZero: true) : '-', color: PdfColors.red800),
+                        numCell(r.hasInsurance ? fmtAmt(r.insuranceCompany, dashOnZero: true) : '-', color: PdfColors.teal800),
+                      ],
+                      numCell(fmtAmt(r.monthlyAdditions, dashOnZero: true), color: PdfColors.green800, bold: r.monthlyAdditions > 0),
+                      numCell(fmtAmt(r.monthlyPenalties, dashOnZero: true), color: PdfColors.purple800, bold: r.monthlyPenalties > 0),
+                      numCell(fmtAmt(r.monthlyDeductions, dashOnZero: true), color: PdfColors.red800),
+                      numCell(fmtAmt(r.incrementalSalary), color: PdfColors.teal900, bold: true),
+                      numCell(fmtAmt(r.decrementalSalary, dashOnZero: true), color: PdfColors.red800, bold: r.decrementalSalary > 0),
+                      numCell(fmtAmt(r.netEarnings), color: PdfColors.green900, bold: true, fontSize: 6.7),
+                      numCell(r.currency, color: PdfColors.grey700, fontSize: 6.0),
+                    ];
+
+                    return pw.TableRow(
+                      decoration: pw.BoxDecoration(
+                        color: ri.isEven ? PdfColors.white : zebraBg,
+                      ),
+                      children: orderCols(cells),
+                    );
+                  }(),
+
+                // Totals Row
+                if (reports.isNotEmpty)
+                  () {
+                    pw.Widget totCell(String txt, {PdfColor color = headerBg, bool ltr = true}) => pw.Padding(
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 1.8, vertical: 4.5),
+                          child: smartText(
+                            txt,
+                            textAlign: pw.TextAlign.center,
+                            textDirection: ltr ? pw.TextDirection.ltr : null,
+                            style: pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold, color: color),
+                          ),
+                        );
+                    final totalCells = <pw.Widget>[
+                      totCell('${reports.length}'),
+                      totCell(t('totals_summary_row', t('total', 'TOTAL')), ltr: false),
+                      totCell(fmtAmt(totalBasicSalary)),
+                      totCell(fmtAmt(totalSalaryCalcByDay)),
+                      totCell('$totalDaysWorked'),
+                      totCell(_formatPdfHoursHHMM(totalWorkingHours, dashOnZero: false)),
+                      totCell(_formatPdfHoursHHMM(totalOvertimeHours), color: PdfColors.teal800),
+                      totCell(fmtAmt(totalOvertimeValue, dashOnZero: true), color: PdfColors.teal800),
+                      totCell(_formatPdfHoursHHMM(totalDeficitHours), color: PdfColors.red800),
+                      totCell(fmtAmt(totalDeficitValue, dashOnZero: true), color: PdfColors.red800),
+                      if (hasAnyUnpaid) ...[
+                        totCell(_formatPdfHoursHHMM(totalUnpaidHours), color: PdfColors.red800),
+                        totCell(fmtAmt(totalUnpaidValue, dashOnZero: true), color: PdfColors.red800),
+                      ],
+                      totCell(fmtAmt(totalFoodAllowance, dashOnZero: true), color: PdfColors.blue800),
+                      totCell(fmtAmt(totalTransportationAllowance, dashOnZero: true), color: PdfColors.blue800),
+                      totCell(fmtAmt(totalOtherAllowance, dashOnZero: true), color: PdfColors.blue800),
+                      if (hasAnyInsurance) ...[
+                        totCell(fmtAmt(totalInsuranceSalary, dashOnZero: true), color: PdfColors.indigo800),
+                        totCell(fmtAmt(totalInsurance5, dashOnZero: true), color: PdfColors.red800),
+                        totCell(fmtAmt(totalInsurance12, dashOnZero: true), color: PdfColors.teal800),
+                      ],
+                      totCell(fmtAmt(totalMonthlyAdditions, dashOnZero: true), color: PdfColors.green800),
+                      totCell(fmtAmt(totalPenalties, dashOnZero: true), color: PdfColors.purple800),
+                      totCell(fmtAmt(totalMonthlyDeductions, dashOnZero: true), color: PdfColors.red800),
+                      totCell(fmtAmt(totalGrossSalary), color: PdfColors.teal900),
+                      totCell(fmtAmt(totalDeductions, dashOnZero: true), color: PdfColors.red800),
+                      totCell(fmtAmt(totalNetEarnings), color: PdfColors.green900),
+                      totCell(reports.first.currency, color: PdfColors.grey700),
+                    ];
+                    return pw.TableRow(
+                      decoration: const pw.BoxDecoration(color: footerRowBg),
+                      children: orderCols(totalCells),
+                    );
+                  }(),
+              ],
             ),
           ];
         },
@@ -538,21 +636,12 @@ class ExportService {
     final bytes = await pdf.save();
     final fileName = 'Payroll_${DateFormat('MM_yyyy').format(month)}.pdf';
 
-    if (kIsWeb) {
-      await FileSaver.instance.saveFile(
-        name: fileName,
-        bytes: bytes,
-        fileExtension: 'pdf',
-        mimeType: MimeType.pdf,
-      );
-    } else {
-      await FileSaver.instance.saveFile(
-        name: fileName,
-        bytes: bytes,
-        fileExtension: 'pdf',
-        mimeType: MimeType.pdf,
-      );
-    }
+    await FileSaver.instance.saveFile(
+      name: fileName,
+      bytes: bytes,
+      fileExtension: 'pdf',
+      mimeType: MimeType.pdf,
+    );
   }
 
   /// Formats History `clockTime` strings so RTL exports display `outTime - inTime`
@@ -2558,32 +2647,6 @@ class ExportService {
       }
     }
 
-    bool hasArabicOrKurdish(String text) {
-      for (final rune in text.runes) {
-        if ((rune >= 0x0600 && rune <= 0x06FF) ||
-            (rune >= 0x0750 && rune <= 0x077F) ||
-            (rune >= 0x08A0 && rune <= 0x08FF) ||
-            (rune >= 0xFB50 && rune <= 0xFDFF) ||
-            (rune >= 0xFE70 && rune <= 0xFEFF)) {
-          return true;
-        }
-      }
-      return false;
-    }
-
-    String toVisualRtl(String input) {
-      if (input.isEmpty) return input;
-      final b = bidi.BidiString.fromLogical(input);
-      final buffer = StringBuffer();
-      for (final p in b.paragraphs) {
-        final endsWithNewLine = p.separator == 10;
-        final endIndex = p.bidiText.length - (endsWithNewLine ? 1 : 0);
-        buffer.write(String.fromCharCodes(p.bidiText, 0, endIndex));
-        if (endsWithNewLine) buffer.writeln();
-      }
-      return buffer.toString();
-    }
-
     pw.Widget smartText(
       String text, {
       pw.TextStyle? style,
@@ -2591,44 +2654,17 @@ class ExportService {
       pw.TextDirection? textDirection,
       int? maxLines,
       pw.TextOverflow? overflow,
-    }) {
-      if (text.isEmpty) return pw.SizedBox();
-
-      final bool isExplicitLtr = textDirection == pw.TextDirection.ltr;
-      if (isExplicitLtr) {
-        return pw.Text(
+    }) =>
+        _pdfSmartText(
           text,
+          isRtl: isRtl,
+          preferUniQaidar: lang == 'ku',
           style: style,
-          textAlign: textAlign ?? pw.TextAlign.left,
-          textDirection: pw.TextDirection.ltr,
+          textAlign: textAlign,
+          textDirection: textDirection,
           maxLines: maxLines,
           overflow: overflow,
         );
-      }
-
-      if (hasArabicOrKurdish(text)) {
-        final visualText = toVisualRtl(text);
-        return pw.Text(
-          visualText,
-          style: style,
-          textAlign:
-              textAlign ?? (isRtl ? pw.TextAlign.right : pw.TextAlign.left),
-          textDirection: pw.TextDirection.ltr,
-          maxLines: maxLines,
-          overflow: overflow,
-        );
-      }
-
-      return pw.Text(
-        text,
-        style: style,
-        textAlign:
-            textAlign ?? (isRtl ? pw.TextAlign.right : pw.TextAlign.left),
-        textDirection: pw.TextDirection.ltr,
-        maxLines: maxLines,
-        overflow: overflow,
-      );
-    }
 
     pw.Widget buildTableRow(
       String label,
