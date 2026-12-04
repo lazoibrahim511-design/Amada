@@ -778,8 +778,9 @@ class ExportService {
 
   static const Set<int> _connectsToLeftVisual = <int>{
     0x0640, 0x06B5, 0x06CE, 0x06BE,
+    0xE005, 0xE006, 0xE008, 0xE009,
     0xFB58, 0xFB59, 0xFB6C, 0xFB6D, 0xFB7C, 0xFB7D, 0xFB90, 0xFB91,
-    0xFB94, 0xFB95, 0xFBAC, 0xFBAD, 0xFBE6, 0xFBE7, 0xFBFE, 0xFBFF,
+    0xFB94, 0xFB95, 0xFBAB, 0xFBAC, 0xFBAD, 0xFBE6, 0xFBE7, 0xFBFE, 0xFBFF,
     0xFE8B, 0xFE8C, 0xFE91, 0xFE92, 0xFE97, 0xFE98, 0xFE9B, 0xFE9C,
     0xFE9F, 0xFEA0, 0xFEA3, 0xFEA4, 0xFEA7, 0xFEA8, 0xFEB3, 0xFEB4,
     0xFEB7, 0xFEB8, 0xFEBB, 0xFEBC, 0xFEBF, 0xFEC0, 0xFEC3, 0xFEC4,
@@ -787,6 +788,45 @@ class ExportService {
     0xFED7, 0xFED8, 0xFEDB, 0xFEDC, 0xFEDF, 0xFEE0, 0xFEE3, 0xFEE4,
     0xFEE7, 0xFEE8, 0xFEEB, 0xFEEC, 0xFEF3, 0xFEF4,
   };
+
+  static bool _connectsToRightVisual(int rune) {
+    if (rune == 0x0640) return true;
+    if (rune >= 0x0622 && rune <= 0x064A) return true;
+    if (rune >= 0x0671 && rune <= 0x06D5) return true;
+    if (rune >= 0xFB50 && rune <= 0xFBB1) return true;
+    if (rune >= 0xFBD3 && rune <= 0xFD3D) return true;
+    if (rune >= 0xFE81 && rune <= 0xFEFC) return true;
+    if (rune >= 0xE000 && rune <= 0xE009) return true;
+    return false;
+  }
+
+  /// Wraps logical RTL text into lines BEFORE bidi conversion so multiline
+  /// cells never reverse line order when rendered left-to-right in PDF.
+  static String _wrapLogicalLines(String text, int maxCharsPerLine) {
+    if (maxCharsPerLine <= 0 || text.length <= maxCharsPerLine) return text;
+    final paragraphs = text.split('\n');
+    final out = <String>[];
+    for (final p in paragraphs) {
+      if (p.length <= maxCharsPerLine) {
+        out.add(p);
+        continue;
+      }
+      final words = p.trim().split(RegExp(r'\s+'));
+      var current = '';
+      for (final word in words) {
+        if (current.isEmpty) {
+          current = word;
+        } else if (current.length + 1 + word.length <= maxCharsPerLine) {
+          current = '$current $word';
+        } else {
+          out.add(current);
+          current = word;
+        }
+      }
+      if (current.isNotEmpty) out.add(current);
+    }
+    return out.join('\n');
+  }
 
   /// Isolated Arabic/Kurdish Presentation Forms missing from UniQaidar's cmap
   /// mapped back to their base Unicode isolated glyphs (all present in UniQaidar).
@@ -858,14 +898,50 @@ class ExportService {
       final endIndex = p.bidiText.length - (endsWithNewLine ? 1 : 0);
       final runes = List<int>.from(p.bidiText.sublist(0, endIndex));
 
-      for (int i = 0; i < runes.length; i++) {
-        // Shape Sorani Kurdish ە (0x06D5) into final connected ـە (0xFEEA) when preceded by a left-joining glyph.
-        if (runes[i] == 0x06D5 &&
-            i + 1 < runes.length &&
-            _connectsToLeftVisual.contains(runes[i + 1])) {
-          runes[i] = 0xFEEA;
+      // Iterate visual LTR runes right-to-left (logical order) so newly shaped
+      // left-joining forms (e.g. هـ -> 0x06BE / 0xFBAB, ێـ -> 0xE005 / 0xE006)
+      // inform the logically next character at index i - 1.
+      for (int i = runes.length - 1; i >= 0; i--) {
+        final r = runes[i];
+        final prevJoinsLeft =
+            i + 1 < runes.length && _connectsToLeftVisual.contains(runes[i + 1]);
+        final nextJoinsRight =
+            i - 1 >= 0 && _connectsToRightVisual(runes[i - 1]);
+
+        if (r == 0x06CE) {
+          if (preferUniQaidar) {
+            if (prevJoinsLeft && nextJoinsRight) {
+              runes[i] = 0xE006; // medi ـێـ
+            } else if (prevJoinsLeft) {
+              runes[i] = 0xE004; // fina ـێ
+            } else if (nextJoinsRight) {
+              runes[i] = 0xE005; // init ێـ
+            }
+          }
+        } else if (r == 0x06B5) {
+          if (preferUniQaidar) {
+            if (prevJoinsLeft && nextJoinsRight) {
+              runes[i] = 0xE009; // medi ـڵـ
+            } else if (prevJoinsLeft) {
+              runes[i] = 0xE007; // fina ـڵ
+            } else if (nextJoinsRight) {
+              runes[i] = 0xE008; // init ڵـ
+            }
+          }
+        } else if (r == 0x0695) {
+          if (preferUniQaidar && prevJoinsLeft) {
+            runes[i] = 0xE001; // fina ـڕ
+          }
+        } else if (r == 0x06D5) {
+          if (prevJoinsLeft) {
+            runes[i] = preferUniQaidar ? 0xE000 : 0xFEEA; // fina ـە
+          }
+        } else if (preferUniQaidar && r == 0xFEEB) {
+          runes[i] = 0x06BE; // UniQaidar init هـ
+        } else if (preferUniQaidar && r == 0xFEEC) {
+          runes[i] = 0xFBAB; // UniQaidar medi ـهـ
         } else if (preferUniQaidar) {
-          final mapped = _uniQaidarIsolatedMap[runes[i]];
+          final mapped = _uniQaidarIsolatedMap[r];
           if (mapped != null) {
             runes[i] = mapped;
           }
@@ -887,6 +963,7 @@ class ExportService {
     pw.TextDirection? textDirection,
     int? maxLines,
     pw.TextOverflow? overflow,
+    int? wrapAtChars,
   }) {
     if (text.isEmpty) return pw.SizedBox();
     if (textDirection == pw.TextDirection.ltr) {
@@ -900,8 +977,11 @@ class ExportService {
       );
     }
     if (_hasArabicOrKurdish(text)) {
+      final logicalText = (wrapAtChars != null && wrapAtChars > 0)
+          ? _wrapLogicalLines(text, wrapAtChars)
+          : text;
       final visualText = shapePdfVisualText(
-        text,
+        logicalText,
         preferUniQaidar: preferUniQaidar,
       );
       return pw.Text(
@@ -998,6 +1078,7 @@ class ExportService {
       pw.TextDirection? textDirection,
       int? maxLines,
       pw.TextOverflow? overflow,
+      int? wrapAtChars,
     }) =>
         _pdfSmartText(
           text,
@@ -1008,6 +1089,7 @@ class ExportService {
           textDirection: textDirection,
           maxLines: maxLines,
           overflow: overflow,
+          wrapAtChars: wrapAtChars,
         );
 
     final weekdayKey = DateFormat('EEEE').format(date).toLowerCase();
@@ -1105,15 +1187,15 @@ class ExportService {
     // Logical column definitions (LTR index 0..11; automatically reversed when isRtl)
     final colDefs = <({String header, double flex})>[
       (header: '#', flex: 0.45),
-      (header: t('employee_col', 'Employee'), flex: 2.0),
+      (header: t('employee_col', 'Employee'), flex: 1.93),
       (header: t('branch_structure_col', 'Branch'), flex: 1.2),
-      (header: t('shift_timing_col', 'Shift'), flex: 1.45),
+      (header: t('shift_timing_col', 'Shift'), flex: 1.38),
       (header: t('group_col', 'Group'), flex: 1.1),
-      (header: t('clock_time', 'Clock Time'), flex: 1.4),
+      (header: t('clock_time', 'Clock Time'), flex: 1.37),
       (header: t('attendance_col', 'Attendance'), flex: 0.85),
       (header: t('duty_col', 'Duty'), flex: 0.85),
       (header: t('delay_col', 'Delay'), flex: 0.78),
-      (header: t('early_exit_col', 'Early Exit'), flex: 0.85),
+      (header: t('early_exit_col', 'Early Exit'), flex: 1.02),
       (header: t('overtime_col', 'Overtime'), flex: 0.85),
       (header: t('status', 'Status'), flex: 1.05),
     ];
@@ -1197,11 +1279,27 @@ class ExportService {
           style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.blueGrey800),
         ),
         pw.SizedBox(height: 1),
-        smartText(
-          '$genLabel: $genDateStr',
-          textAlign: isRtl ? pw.TextAlign.left : pw.TextAlign.right,
-          style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
-        ),
+        isRtl
+            ? pw.Row(
+                mainAxisSize: pw.MainAxisSize.min,
+                children: [
+                  pw.Text(
+                    genDateStr,
+                    textDirection: pw.TextDirection.ltr,
+                    style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
+                  ),
+                  pw.SizedBox(width: 4),
+                  smartText(
+                    '$genLabel:',
+                    style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
+                  ),
+                ],
+              )
+            : smartText(
+                '$genLabel: $genDateStr',
+                textAlign: pw.TextAlign.right,
+                style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
+              ),
       ],
     );
 
@@ -1281,8 +1379,9 @@ class ExportService {
                           child: smartText(
                             d.header,
                             textAlign: pw.TextAlign.center,
+                            wrapAtChars: d.flex >= 1.2 ? 20 : 14,
                             style: pw.TextStyle(
-                              fontSize: 8,
+                              fontSize: (d.header.length > 15 && d.flex < 1.15) ? 7.3 : 8,
                               fontWeight: pw.FontWeight.bold,
                               color: PdfColors.white,
                             ),
@@ -1355,22 +1454,49 @@ class ExportService {
                         smartText(
                           r['structureName']?.toString() ?? '-',
                           textAlign: pw.TextAlign.center,
+                          wrapAtChars: 16,
                           style: const pw.TextStyle(fontSize: 7.5),
                         ),
                       ),
                       // Shift
                       cellPad(
-                        smartText(
-                          r['shiftName']?.toString() ?? '-',
-                          textAlign: pw.TextAlign.center,
-                          style: const pw.TextStyle(fontSize: 7.2),
-                        ),
+                        () {
+                          final rawShift = r['shiftName']?.toString() ?? '-';
+                          final match = RegExp(r'^(.+?)\s*(\([^()]+\))$').firstMatch(rawShift.trim());
+                          if (match != null) {
+                            return pw.Column(
+                              mainAxisSize: pw.MainAxisSize.min,
+                              children: [
+                                smartText(
+                                  match.group(1)!.trim(),
+                                  textAlign: pw.TextAlign.center,
+                                  wrapAtChars: 18,
+                                  style: const pw.TextStyle(fontSize: 7.2),
+                                ),
+                                pw.SizedBox(height: 1),
+                                pw.Text(
+                                  match.group(2)!.trim(),
+                                  textAlign: pw.TextAlign.center,
+                                  textDirection: pw.TextDirection.ltr,
+                                  style: const pw.TextStyle(fontSize: 6.6, color: PdfColors.grey700),
+                                ),
+                              ],
+                            );
+                          }
+                          return smartText(
+                            rawShift,
+                            textAlign: pw.TextAlign.center,
+                            wrapAtChars: 18,
+                            style: const pw.TextStyle(fontSize: 7.2),
+                          );
+                        }(),
                       ),
                       // Group
                       cellPad(
                         smartText(
                           r['groupName']?.toString() ?? '-',
                           textAlign: pw.TextAlign.center,
+                          wrapAtChars: 15,
                           style: const pw.TextStyle(fontSize: 7.5),
                         ),
                       ),

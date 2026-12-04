@@ -107,9 +107,48 @@ void main() {
         'ڕاپۆرتی ڕۆژانە',
         preferUniQaidar: true,
       );
-      // Connected Kurdish ە after ن (0xFEE7) must use final form 0xFEEA
-      expect(shapedKurdish.runes.contains(0xFEEA), isTrue);
+      // Connected Kurdish ە after ن (0xFEE7) uses UniQaidar's final form 0xE000
+      expect(shapedKurdish.runes.contains(0xE000), isTrue);
       expect(shapedKurdish.runes.contains(0x06D5), isFalse);
+
+      // Non-UniQaidar fallback still maps connected ە to 0xFEEA
+      final shapedFallback = ExportService.shapePdfVisualText(
+        'ڕۆژانە',
+        preferUniQaidar: false,
+      );
+      expect(shapedFallback.runes.contains(0xFEEA), isTrue);
+
+      // Kurdish ێ (0x06CE): medial in پێشەنگ, initial in رێک, final in بێ
+      final medialYe = ExportService.shapePdfVisualText('پێشەنگ', preferUniQaidar: true);
+      expect(medialYe.runes.contains(0xE006), isTrue);
+      expect(medialYe.runes.contains(0xE000), isTrue);
+
+      final initYe = ExportService.shapePdfVisualText('رێک', preferUniQaidar: true);
+      expect(initYe.runes.contains(0xE005), isTrue);
+
+      final finalYe = ExportService.shapePdfVisualText('بێ', preferUniQaidar: true);
+      expect(finalYe.runes.contains(0xE004), isTrue);
+
+      // Kurdish ڵ (0x06B5), ڕ (0x0695), and initial هـ (0x06BE)
+      final lam = ExportService.shapePdfVisualText('مۆڵەت', preferUniQaidar: true);
+      expect(lam.runes.contains(0xE008), isTrue);
+      expect(lam.runes.contains(0xE000), isTrue);
+
+      final rraConnected = ExportService.shapePdfVisualText('بڕیار', preferUniQaidar: true);
+      expect(rraConnected.runes.contains(0xE001), isTrue);
+
+      final rraAfterO = ExportService.shapePdfVisualText('کۆڕ', preferUniQaidar: true);
+      expect(rraAfterO.runes.contains(0x0695), isTrue);
+      expect(rraAfterO.runes.contains(0xE001), isFalse);
+
+      final heh = ExportService.shapePdfVisualText('هەڤاڵ', preferUniQaidar: true);
+      expect(heh.runes.contains(0x06BE), isTrue);
+      expect(heh.runes.contains(0xE000), isTrue);
+      expect(heh.runes.contains(0x06B5), isTrue); // isolated ڵ after ا
+
+      final medialAndFinalLam = ExportService.shapePdfVisualText('سڵاو چڵ', preferUniQaidar: true);
+      expect(medialAndFinalLam.runes.contains(0xE009), isTrue); // medial ـڵـ in سڵاو
+      expect(medialAndFinalLam.runes.contains(0xE007), isTrue); // final ـڵ in چڵ
     });
   });
 }
