@@ -13,7 +13,6 @@ import 'profile_screen.dart';
 import 'user_management_screen.dart';
 import 'dart:ui';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/attendance_provider.dart';
 import 'chat_list_screen.dart';
 import '../widgets/web_notifications_dialog.dart';
@@ -39,36 +38,59 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
   // The pages corresponding to tabs: Home, Clock, History, Payroll, Requests.
   // Wait! In the screenshots, the bottom tabs are: Home, Clock, History, Payroll, Requests.
   // Let's implement all of them!
-  late List<Widget> _pages;
+  late final List<Widget Function()> _pageBuilders;
+  late final List<Widget?> _builtPages;
+  final Set<int> _loadedTabIndices = {};
 
   @override
   void initState() {
     super.initState();
     _selectedIndex = widget.initialTab;
+    _loadedTabIndices.add(_selectedIndex);
     _pageController = PageController(
       initialPage: widget.initialTab.clamp(0, 4),
     );
-    _pages = [
-      const HomeScreen(),
-      const ClockScreen(),
-      const HistoryScreen(),
-      const PayrollScreen(),
-      const RequestsScreen(),
+    _pageBuilders = [
+      () => const HomeScreen(),
+      () => const ClockScreen(),
+      () => const HistoryScreen(),
+      () => const PayrollScreen(),
+      () => const RequestsScreen(),
       // HR Tabs Embedded
-      const HrManagementScreen(isEmbedded: true, initialTab: HrTab.structures),
-      const HrManagementScreen(isEmbedded: true, initialTab: HrTab.shifts),
-      const HrManagementScreen(isEmbedded: true, initialTab: HrTab.groups),
-      const UserManagementScreen(isEmbedded: true),
-      const HrManagementScreen(isEmbedded: true, initialTab: HrTab.holidays),
-
-      const HrManagementScreen(isEmbedded: true, initialTab: HrTab.locations),
-      const HrManagementScreen(isEmbedded: true, initialTab: HrTab.payroll),
-      const HrManagementScreen(isEmbedded: true, initialTab: HrTab.dailyReport),
-      const RequestsScreen(initialSubordinateTab: true), // index 13: Approvals
-      const HrManagementScreen(isEmbedded: true, initialTab: HrTab.device), // index 14: Device (ZKTeco)
-      const HrManagementScreen(isEmbedded: true, initialTab: HrTab.periodicReport), // index 15: Periodic Report
-      const AiAssistantScreen(isEmbedded: true), // index 16: AI Assistant
+      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.structures),
+      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.shifts),
+      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.groups),
+      () => const UserManagementScreen(isEmbedded: true),
+      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.holidays),
+      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.locations),
+      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.payroll),
+      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.dailyReport),
+      () => const RequestsScreen(initialSubordinateTab: true), // index 13: Approvals
+      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.device), // index 14: Device (ZKTeco)
+      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.periodicReport), // index 15: Periodic Report
+      () => const AiAssistantScreen(isEmbedded: true), // index 16: AI Assistant
     ];
+    _builtPages = List<Widget?>.filled(_pageBuilders.length, null);
+  }
+
+  /// Lazily instantiates a tab widget on first visit while keeping its state once loaded.
+  Widget _getOrCreatePage(int index) {
+    if (index < 0 || index >= _pageBuilders.length) {
+      return const SizedBox.shrink();
+    }
+    _loadedTabIndices.add(index);
+    return _builtPages[index] ??= _pageBuilders[index]();
+  }
+
+  /// Returns placeholder widgets for unvisited tabs so startup only mounts the active screen.
+  List<Widget> _buildLazyIndexedChildren() {
+    _loadedTabIndices.add(_selectedIndex);
+    return List<Widget>.generate(_pageBuilders.length, (i) {
+      if (!_loadedTabIndices.contains(i)) {
+        return const SizedBox.shrink();
+      }
+      return _builtPages[i] ??= _pageBuilders[i]();
+    });
   }
 
   @override
@@ -80,13 +102,8 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
   void onTabSelected(int index) async {
     setState(() {
       _selectedIndex = index;
+      _loadedTabIndices.add(index);
     });
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt('main_nav_tab', index);
-    } catch (e) {
-      debugPrint('Failed to save tab: $e');
-    }
 
     if (!isWebOrDesktopPlatform && _pageController.hasClients && index < 5) {
       if ((_pageController.page?.round() ?? _selectedIndex) != index) {
@@ -149,7 +166,10 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                         children: [
                           _buildWebHeader(provider, isDark),
                           Expanded(
-                            child: IndexedStack(index: _selectedIndex, children: _pages),
+                            child: IndexedStack(
+                              index: _selectedIndex,
+                              children: _buildLazyIndexedChildren(),
+                            ),
                           ),
                         ],
                       ),
@@ -165,26 +185,24 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                           if (!_isPageAnimating && _selectedIndex != pageIndex) {
                             setState(() {
                               _selectedIndex = pageIndex;
+                              _loadedTabIndices.add(pageIndex);
                             });
-                            SharedPreferences.getInstance().then((prefs) {
-                              prefs.setInt('main_nav_tab', pageIndex);
-                            }).catchError((_) {});
                           }
                         },
-                        children: [
-                          _KeepAlivePage(child: _pages[0]),
-                          _KeepAlivePage(child: _pages[1]),
-                          _KeepAlivePage(child: _pages[2]),
-                          _KeepAlivePage(child: _pages[3]),
-                          _KeepAlivePage(child: _pages[4]),
-                        ],
+                        children: List<Widget>.generate(
+                          5,
+                          (i) => _KeepAlivePage(child: _getOrCreatePage(i)),
+                        ),
                       ),
                     )
                   else
                     // Fallback / Web mobile / Embedded HR tabs
                     SafeArea(
                       bottom: false,
-                      child: IndexedStack(index: _selectedIndex, children: _pages),
+                      child: IndexedStack(
+                        index: _selectedIndex,
+                        children: _buildLazyIndexedChildren(),
+                      ),
                     ),
 
                   // Custom Glassmorphic Bottom Navigation Bar

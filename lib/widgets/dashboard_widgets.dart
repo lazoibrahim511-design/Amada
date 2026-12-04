@@ -1264,17 +1264,16 @@ class PendingApprovalsCard extends StatelessWidget {
     final List<Map<String, dynamic>> pendingItems = [];
     final currentEmpId = provider.employeeId;
 
-    final validEmpIds = provider.employees.map((e) => e.id).toSet();
+    final empMap = {for (final e in provider.employees) e.id: e};
 
     if (isHR) {
       for (var req in provider.allCompanyRequests) {
         if ((req.status == 'Pending' || req.status == 'Pending HR') &&
-            req.employeeId != currentEmpId &&
-            validEmpIds.contains(req.employeeId)) {
-          final emp = provider.employees.firstWhere(
-            (e) => e.id == req.employeeId,
-          );
-          pendingItems.add({'employee': emp, 'request': req});
+            req.employeeId != currentEmpId) {
+          final emp = empMap[req.employeeId];
+          if (emp != null) {
+            pendingItems.add({'employee': emp, 'request': req});
+          }
         }
       }
     } else if (isSuper) {
@@ -1284,12 +1283,11 @@ class PendingApprovalsCard extends StatelessWidget {
           .toSet();
       for (var req in provider.allCompanyRequests) {
         if ((req.status == 'Pending' || req.status == 'Pending Supervisor') &&
-            subordinateIds.contains(req.employeeId) &&
-            validEmpIds.contains(req.employeeId)) {
-          final emp = provider.employees.firstWhere(
-            (e) => e.id == req.employeeId,
-          );
-          pendingItems.add({'employee': emp, 'request': req});
+            subordinateIds.contains(req.employeeId)) {
+          final emp = empMap[req.employeeId];
+          if (emp != null) {
+            pendingItems.add({'employee': emp, 'request': req});
+          }
         }
       }
     }
