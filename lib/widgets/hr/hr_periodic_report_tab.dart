@@ -11,6 +11,17 @@ import '../../providers/attendance_provider.dart';
 import '../../services/export_service.dart';
 import '../compact_date_picker_dialog.dart';
 
+String _fmtMinsHHMM(int totalMinutes) {
+  final absMins = totalMinutes.abs();
+  final h = absMins ~/ 60;
+  final m = absMins % 60;
+  return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+}
+
+String _fmtHoursHHMM(double hours) {
+  return _fmtMinsHHMM((hours * 60).round().abs());
+}
+
 enum _ColumnGroupPreset { all, hoursAndOt, issuesAndPenalties, leaves }
 
 class HrPeriodicReportTab extends StatefulWidget {
@@ -1668,7 +1679,7 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
                   const SizedBox(width: 8),
                   summaryPill(
                     label: provider.translate('deficit_shortage_col'),
-                    value: '${totalDeficitHours.toStringAsFixed(1)}${provider.translate('unit_hrs_short')}',
+                    value: _fmtHoursHHMM(totalDeficitHours),
                     color: const Color(0xFFEF4444),
                     icon: Icons.hourglass_bottom_rounded,
                     isActive: _sortKey == 'deficit',
@@ -1681,7 +1692,7 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
                   const SizedBox(width: 8),
                   summaryPill(
                     label: provider.translate('overtime'),
-                    value: '${totalOvertimeHours.toStringAsFixed(1)}${provider.translate('unit_hrs_short')}',
+                    value: _fmtHoursHHMM(totalOvertimeHours),
                     color: const Color(0xFF10B981),
                     icon: Icons.bolt_rounded,
                     isActive: _sortKey == 'overtime',
@@ -1899,9 +1910,13 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
                               width: 100,
                               child: Text(
                                 day.actualMinutes > 0
-                                    ? '${(day.actualMinutes / 60.0).toStringAsFixed(1)}${provider.translate('unit_hrs_short')} ${provider.translate('worked_suffix')}'
+                                    ? '${_fmtMinsHHMM(day.actualMinutes)} ${provider.translate('worked_suffix')}'
                                     : '-',
-                                style: const TextStyle(fontSize: 11),
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
                               ),
                             ),
                             Expanded(
@@ -1947,8 +1962,13 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
                                         borderRadius: BorderRadius.circular(4),
                                       ),
                                       child: Text(
-                                        '+${(day.extraTimeMinutes / 60.0).toStringAsFixed(1)}${provider.translate('unit_hrs_short')} ${provider.translate('extra_time')}',
-                                        style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Color(0xFF0284C7)),
+                                        '+${_fmtMinsHHMM(day.extraTimeMinutes)} ${provider.translate('extra_time')}',
+                                        style: const TextStyle(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF0284C7),
+                                          fontFeatures: [FontFeature.tabularFigures()],
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -1961,8 +1981,13 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
                                         borderRadius: BorderRadius.circular(4),
                                       ),
                                       child: Text(
-                                        '+${(day.overtimeMinutes / 60.0).toStringAsFixed(1)}${provider.translate('unit_hrs_short')} ${provider.translate('ot_suffix')}',
-                                        style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Color(0xFF10B981)),
+                                        '+${_fmtMinsHHMM(day.overtimeMinutes)} ${provider.translate('ot_suffix')}',
+                                        style: const TextStyle(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF10B981),
+                                          fontFeatures: [FontFeature.tabularFigures()],
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -2178,9 +2203,7 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
 
   List<_ColDef> _buildColumnDefs() {
     final p = widget.provider;
-    final hrsUnit = p.translate('unit_hrs_short');
     final daysUnit = p.translate('unit_days_short');
-    final minsUnit = p.translate('unit_mins_short');
     final isDark = widget.isDark;
     final mutedDashColor = isDark ? Colors.white24 : const Color(0xFFCBD5E1);
     final primaryText = isDark ? Colors.white : const Color(0xFF0F172A);
@@ -2195,6 +2218,7 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
       return Text(
         text,
         maxLines: 1,
+        textDirection: TextDirection.ltr,
         overflow: TextOverflow.ellipsis,
         style: _tabularNumBase.copyWith(
           fontSize: size,
@@ -2215,6 +2239,7 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
         child: Text(
           text,
           maxLines: 1,
+          textDirection: TextDirection.ltr,
           style: _tabularNumBase.copyWith(
             fontSize: 13.5,
             fontWeight: FontWeight.bold,
@@ -2231,7 +2256,8 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            '$mins$minsUnit',
+            _fmtMinsHHMM(mins),
+            textDirection: TextDirection.ltr,
             style: _tabularNumBase.copyWith(
               fontSize: 14,
               fontWeight: FontWeight.bold,
@@ -2247,6 +2273,7 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
             ),
             child: Text(
               '${count}x',
+              textDirection: TextDirection.ltr,
               style: _tabularNumBase.copyWith(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
@@ -2264,8 +2291,8 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
       width: 112,
       accent: const Color(0xFF64748B),
       isNumeric: true,
-      cellBuilder: (r, _) => numCell('${r.requiredHours.toStringAsFixed(1)}$hrsUnit', color: secondaryText, weight: FontWeight.w600),
-      totalBuilder: (_) => numCell('${widget.totalReqHours.toStringAsFixed(1)}$hrsUnit', color: primaryText, size: 13.5),
+      cellBuilder: (r, _) => numCell(_fmtHoursHHMM(r.requiredHours), color: secondaryText, weight: FontWeight.w600),
+      totalBuilder: (_) => numCell(_fmtHoursHHMM(widget.totalReqHours), color: primaryText, size: 13.5),
     );
 
     final colActual = _ColDef(
@@ -2274,8 +2301,8 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
       width: 118,
       accent: const Color(0xFF0F766E),
       isNumeric: true,
-      cellBuilder: (r, _) => numCell('${r.actualWorkedHours.toStringAsFixed(1)}$hrsUnit', size: 14.5),
-      totalBuilder: (_) => numCell('${widget.totalWorkedHours.toStringAsFixed(1)}$hrsUnit', color: primaryText, size: 14),
+      cellBuilder: (r, _) => numCell(_fmtHoursHHMM(r.actualWorkedHours), size: 14.5),
+      totalBuilder: (_) => numCell(_fmtHoursHHMM(widget.totalWorkedHours), color: primaryText, size: 14),
     );
 
     final colDeficit = _ColDef(
@@ -2285,10 +2312,10 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
       accent: const Color(0xFFEF4444),
       isNumeric: true,
       cellBuilder: (r, _) => r.deficitHours > 0
-          ? badgeNum('-${r.deficitHours.toStringAsFixed(1)}$hrsUnit', const Color(0xFFEF4444), strongBg: true)
+          ? badgeNum('-${_fmtHoursHHMM(r.deficitHours)}', const Color(0xFFEF4444), strongBg: true)
           : dash(),
       totalBuilder: (_) => widget.totalDeficitHours > 0
-          ? numCell('-${widget.totalDeficitHours.toStringAsFixed(1)}$hrsUnit', color: const Color(0xFFEF4444), size: 13.5)
+          ? numCell('-${_fmtHoursHHMM(widget.totalDeficitHours)}', color: const Color(0xFFEF4444), size: 13.5)
           : dash(),
     );
 
@@ -2299,10 +2326,10 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
       accent: const Color(0xFF0284C7),
       isNumeric: true,
       cellBuilder: (r, _) => r.extraTimeHours > 0
-          ? badgeNum('+${r.extraTimeHours.toStringAsFixed(1)}$hrsUnit', const Color(0xFF0284C7))
+          ? badgeNum('+${_fmtHoursHHMM(r.extraTimeHours)}', const Color(0xFF0284C7))
           : dash(),
       totalBuilder: (_) => widget.totalExtraHours > 0
-          ? numCell('+${widget.totalExtraHours.toStringAsFixed(1)}$hrsUnit', color: const Color(0xFF0284C7), size: 13.5)
+          ? numCell('+${_fmtHoursHHMM(widget.totalExtraHours)}', color: const Color(0xFF0284C7), size: 13.5)
           : dash(),
     );
 
@@ -2313,10 +2340,10 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
       accent: const Color(0xFF10B981),
       isNumeric: true,
       cellBuilder: (r, _) => r.totalOvertimeHours > 0
-          ? badgeNum('+${r.totalOvertimeHours.toStringAsFixed(1)}$hrsUnit', const Color(0xFF10B981), strongBg: true)
+          ? badgeNum('+${_fmtHoursHHMM(r.totalOvertimeHours)}', const Color(0xFF10B981), strongBg: true)
           : dash(),
       totalBuilder: (_) => widget.totalOvertimeHours > 0
-          ? numCell('+${widget.totalOvertimeHours.toStringAsFixed(1)}$hrsUnit', color: const Color(0xFF10B981), size: 13.5)
+          ? numCell('+${_fmtHoursHHMM(widget.totalOvertimeHours)}', color: const Color(0xFF10B981), size: 13.5)
           : dash(),
     );
 
@@ -2393,10 +2420,10 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
       accent: const Color(0xFF0EA5E9),
       isNumeric: true,
       cellBuilder: (r, _) => r.hourlyLeaveHours > 0
-          ? numCell('${r.hourlyLeaveHours.toStringAsFixed(1)}$hrsUnit', color: const Color(0xFF0284C7))
+          ? numCell(_fmtHoursHHMM(r.hourlyLeaveHours), color: const Color(0xFF0284C7))
           : dash(),
       totalBuilder: (_) => widget.totalHourlyLeaves > 0
-          ? numCell('${widget.totalHourlyLeaves.toStringAsFixed(1)}$hrsUnit', color: const Color(0xFF0284C7), size: 13.5)
+          ? numCell(_fmtHoursHHMM(widget.totalHourlyLeaves), color: const Color(0xFF0284C7), size: 13.5)
           : dash(),
     );
 
@@ -2426,9 +2453,10 @@ class _PeriodicDataTableState extends State<_PeriodicDataTable> {
               borderRadius: BorderRadius.circular(5),
             ),
             child: Text(
-              '${r.remainingAnnualHours.toStringAsFixed(0)}$hrsUnit',
+              _fmtHoursHHMM(r.remainingAnnualHours),
+              textDirection: TextDirection.ltr,
               style: _tabularNumBase.copyWith(
-                fontSize: 11,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w600,
                 color: const Color(0xFF2563EB),
               ),

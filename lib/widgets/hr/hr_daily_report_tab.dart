@@ -122,8 +122,7 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     if (minutes <= 0) return '-';
     final h = minutes ~/ 60;
     final m = minutes % 60;
-    if (h > 0) return '${h}h ${m}m';
-    return '${m}m';
+    return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
   }
 
   String _localizeStatus(String status, AttendanceProvider provider) {
@@ -1836,7 +1835,7 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                     key: 'late',
                     label: provider.translate('late_kpi'),
                     value: totalLateMinutes > 0
-                        ? '$lateCount (${totalLateMinutes}m)'
+                        ? '$lateCount (${_formatMinutes(totalLateMinutes)})'
                         : '$lateCount',
                     color: const Color(0xFFF59E0B),
                     icon: Icons.alarm_rounded,
@@ -2048,7 +2047,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
                     ),
                     _buildMetricCol(
                       provider.translate('delay_col'),
-                      (row['delay'] as int) > 0 ? '${row['delay']}m' : '-',
+                      (row['delay'] as int) > 0
+                          ? _formatMinutes(row['delay'] as int)
+                          : '-',
                       (row['delay'] as int) > 0
                           ? const Color(0xFFFF5C5C)
                           : textColor,
@@ -2396,7 +2397,6 @@ class _DailyDataTableState extends State<_DailyDataTable> {
   List<_DailyColDef> _buildColumnDefs() {
     final p = widget.provider;
     final isDark = widget.isDark;
-    final minsUnit = p.translate('unit_mins_short');
     final mutedDashColor = isDark ? Colors.white24 : const Color(0xFFCBD5E1);
     final primaryText = isDark ? Colors.white : const Color(0xFF0F172A);
     final secondaryText = isDark ? Colors.white70 : const Color(0xFF475569);
@@ -2419,6 +2419,7 @@ class _DailyDataTableState extends State<_DailyDataTable> {
       return Text(
         text,
         maxLines: 1,
+        textDirection: TextDirection.ltr,
         overflow: TextOverflow.ellipsis,
         style: _tabularNumBase.copyWith(
           fontSize: size,
@@ -2441,6 +2442,7 @@ class _DailyDataTableState extends State<_DailyDataTable> {
         child: Text(
           text,
           maxLines: 1,
+          textDirection: TextDirection.ltr,
           style: _tabularNumBase.copyWith(
             fontSize: 13.5,
             fontWeight: FontWeight.bold,
@@ -2611,7 +2613,7 @@ class _DailyDataTableState extends State<_DailyDataTable> {
         final mins = row['delay'] as int;
         return mins > 0
             ? badgeNum(
-                '$mins$minsUnit',
+                widget.formatMinutes(mins),
                 const Color(0xFFEF4444),
                 strongBg: true,
               )
@@ -2619,7 +2621,7 @@ class _DailyDataTableState extends State<_DailyDataTable> {
       },
       totalBuilder: (_) => widget.sumDelay > 0
           ? numCell(
-              '${widget.sumDelay}$minsUnit',
+              widget.formatMinutes(widget.sumDelay),
               color: const Color(0xFFEF4444),
               size: 13.5,
             )
@@ -2635,12 +2637,12 @@ class _DailyDataTableState extends State<_DailyDataTable> {
       cellBuilder: (row, _) {
         final mins = row['earlyExit'] as int;
         return mins > 0
-            ? badgeNum('$mins$minsUnit', const Color(0xFFEA580C))
+            ? badgeNum(widget.formatMinutes(mins), const Color(0xFFEA580C))
             : dash();
       },
       totalBuilder: (_) => widget.sumEarly > 0
           ? numCell(
-              '${widget.sumEarly}$minsUnit',
+              widget.formatMinutes(widget.sumEarly),
               color: const Color(0xFFEA580C),
               size: 13.5,
             )
