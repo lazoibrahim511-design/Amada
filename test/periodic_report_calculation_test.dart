@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:attendance_app/models/hr_models.dart';
+import 'package:attendance_app/services/export_service.dart';
 
 void main() {
   group('Periodic Report Row & Audit Calculations', () {
@@ -90,6 +91,25 @@ void main() {
 
       final extraAfter = checkOut.difference(shiftEnd).inMinutes;
       expect(extraAfter, 60);
+    });
+
+    test('Kurdish PDF text shaping connects ە and normalizes UniQaidar isolated glyphs', () {
+      final shapedName = ExportService.shapePdfVisualText(
+        'عیماد محمد سعید',
+        preferUniQaidar: true,
+      );
+      // Visual LTR order places the last word ('سعید') first and shapes initial ع (0xFECB)
+      expect(shapedName.contains('\uFECB'), isTrue);
+      // Isolated د uses base 0x062F supported by UniQaidar rather than missing 0xFEA9
+      expect(shapedName.runes.contains(0xFEA9), isFalse);
+
+      final shapedKurdish = ExportService.shapePdfVisualText(
+        'ڕاپۆرتی ڕۆژانە',
+        preferUniQaidar: true,
+      );
+      // Connected Kurdish ە after ن (0xFEE7) must use final form 0xFEEA
+      expect(shapedKurdish.runes.contains(0xFEEA), isTrue);
+      expect(shapedKurdish.runes.contains(0x06D5), isFalse);
     });
   });
 }
