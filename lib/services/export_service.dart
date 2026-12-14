@@ -644,7 +644,7 @@ class ExportService {
     );
   }
 
-  /// Formats History `clockTime` strings so RTL exports display `outTime - inTime`
+  /// Formats History/Daily `clockTime` strings so RTL exports display `outTime - inTime`
   /// visually matching the app UI (`18:39 - 06:13`), while LTR stays `inTime - outTime`.
   static List<String> formatHistoryClockLines(
     String rawClock, {
@@ -652,6 +652,7 @@ class ExportService {
     String noPunchLabel = 'No Punch',
     String offDutyLabel = 'Off Duty',
     String scheduledLabel = 'Scheduled',
+    String hourlyLeaveLabel = 'Hourly Leave',
     String activeLabel = 'Active',
     String missingLabel = 'Missing',
   }) {
@@ -664,6 +665,8 @@ class ExportService {
         return [offDutyLabel];
       case 'Scheduled':
         return [scheduledLabel];
+      case 'Hourly Leave':
+        return [hourlyLeaveLabel];
     }
     return trimmed
         .split('\n')
@@ -682,6 +685,85 @@ class ExportService {
           return localized;
         })
         .toList();
+  }
+
+  static pw.Widget _buildPdfClockCellWidget(
+    String rawClock, {
+    required Map<String, String> dict,
+    required bool isRtl,
+    required bool isKurdish,
+    required bool hasRecord,
+    double fontSize = 7.1,
+    PdfColor punchColor = const PdfColor.fromInt(0xFF0F172A),
+  }) {
+    String t(String key, String fallback) => dict[key] ?? fallback;
+    final lines = formatHistoryClockLines(
+      rawClock,
+      isRtl: isRtl,
+      noPunchLabel: t('no_punch_label', 'No Punch'),
+      offDutyLabel: t('off_duty_label', 'Off Duty'),
+      scheduledLabel: t('scheduled_label', 'Scheduled'),
+      hourlyLeaveLabel: t('hourly_leave', 'Hourly Leave'),
+      activeLabel: t('active', 'Active'),
+      missingLabel: t('missing', 'Missing'),
+    );
+    final isNumeric = lines.any((l) => RegExp(r'\d').hasMatch(l));
+    final isPunch = hasRecord && isNumeric;
+    final baseStyle = pw.TextStyle(
+      fontSize: fontSize,
+      fontWeight: isPunch ? pw.FontWeight.bold : pw.FontWeight.normal,
+      color: isPunch ? punchColor : PdfColors.grey600,
+    );
+
+    pw.Widget st(String s) => _pdfSmartText(
+          s,
+          isRtl: isRtl,
+          preferUniQaidar: isKurdish,
+          textAlign: pw.TextAlign.center,
+          style: baseStyle,
+        );
+
+    pw.Widget buildLine(String line) {
+      if (!_hasArabicOrKurdish(line)) {
+        return pw.Text(
+          line,
+          textAlign: pw.TextAlign.center,
+          textDirection: pw.TextDirection.ltr,
+          style: baseStyle,
+        );
+      }
+      if (line.contains(' - ')) {
+        final parts = line.split(' - ');
+        if (parts.length == 2) {
+          pw.Widget seg(String s) => _hasArabicOrKurdish(s)
+              ? st(s)
+              : pw.Text(s, textDirection: pw.TextDirection.ltr, style: baseStyle);
+          return pw.Row(
+            mainAxisSize: pw.MainAxisSize.min,
+            mainAxisAlignment: pw.MainAxisAlignment.center,
+            children: [
+              seg(parts[0].trim()),
+              pw.Text(' - ', textDirection: pw.TextDirection.ltr, style: baseStyle),
+              seg(parts[1].trim()),
+            ],
+          );
+        }
+      }
+      return st(line);
+    }
+
+    if (lines.length == 1) {
+      return pw.Center(child: buildLine(lines.first));
+    }
+    return pw.Column(
+      mainAxisSize: pw.MainAxisSize.min,
+      children: [
+        for (int li = 0; li < lines.length; li++) ...[
+          if (li > 0) pw.SizedBox(height: 1),
+          buildLine(lines[li]),
+        ],
+      ],
+    );
   }
 
   static Future<void> exportHistoryToPdf({
@@ -733,55 +815,6 @@ class ExportService {
           overflow: overflow,
           wrapAtChars: wrapAtChars,
         );
-
-    List<String> localizeClockLines(String rawClock) => formatHistoryClockLines(
-          rawClock,
-          isRtl: isRtl,
-          noPunchLabel: t('no_punch_label', 'No Punch'),
-          offDutyLabel: t('off_duty_label', 'Off Duty'),
-          scheduledLabel: t('scheduled_label', 'Scheduled'),
-          activeLabel: t('active', 'Active'),
-          missingLabel: t('missing', 'Missing'),
-        );
-
-    pw.Widget buildClockLineWidget(String line, {required bool isPunch}) {
-      final hasKurdishOrArabic = _hasArabicOrKurdish(line);
-      final baseStyle = pw.TextStyle(
-        fontSize: 7.1,
-        fontWeight: isPunch ? pw.FontWeight.bold : pw.FontWeight.normal,
-        color: isPunch ? const PdfColor.fromInt(0xFF0F172A) : PdfColors.grey600,
-      );
-      if (!hasKurdishOrArabic) {
-        return pw.Text(
-          line,
-          textAlign: pw.TextAlign.center,
-          textDirection: pw.TextDirection.ltr,
-          style: baseStyle,
-        );
-      }
-      if (line.contains(' - ')) {
-        final parts = line.split(' - ');
-        if (parts.length == 2) {
-          pw.Widget seg(String s) => _hasArabicOrKurdish(s)
-              ? smartText(s, textAlign: pw.TextAlign.center, style: baseStyle)
-              : pw.Text(s, textDirection: pw.TextDirection.ltr, style: baseStyle);
-          return pw.Row(
-            mainAxisSize: pw.MainAxisSize.min,
-            mainAxisAlignment: pw.MainAxisAlignment.center,
-            children: [
-              seg(parts[0].trim()),
-              pw.Text(' - ', textDirection: pw.TextDirection.ltr, style: baseStyle),
-              seg(parts[1].trim()),
-            ],
-          );
-        }
-      }
-      return smartText(
-        line,
-        textAlign: pw.TextAlign.center,
-        style: baseStyle,
-      );
-    }
 
     int sumAttendance = 0;
     int sumDuty = 0;
@@ -941,11 +974,6 @@ class ExportService {
                     final weekdayKey = DateFormat('EEEE').format(date).toLowerCase();
                     final weekdayStr = t(weekdayKey, DateFormat('EEE').format(date));
                     final shiftName = (r['shiftName'] as String?) ?? '';
-                    final hasRecord = r['hasRecord'] as bool? ?? false;
-                    final rawClock = r['clockTime']?.toString() ?? '-';
-                    final clockLines = localizeClockLines(rawClock);
-                    final isClockNumeric =
-                        clockLines.any((l) => RegExp(r'\d').hasMatch(l));
 
                     final attMins = r['attendance'] as int? ?? 0;
                     final dutyMins = r['duty'] as int? ?? 0;
@@ -1008,25 +1036,15 @@ class ExportService {
                       ),
                       // Clock Time
                       cellPad(
-                        clockLines.length == 1
-                            ? pw.Center(
-                                child: buildClockLineWidget(
-                                  clockLines.first,
-                                  isPunch: hasRecord && isClockNumeric,
-                                ),
-                              )
-                            : pw.Column(
-                                mainAxisSize: pw.MainAxisSize.min,
-                                children: [
-                                  for (int li = 0; li < clockLines.length; li++) ...[
-                                    if (li > 0) pw.SizedBox(height: 1),
-                                    buildClockLineWidget(
-                                      clockLines[li],
-                                      isPunch: hasRecord && isClockNumeric,
-                                    ),
-                                  ],
-                                ],
-                              ),
+                        _buildPdfClockCellWidget(
+                          r['clockTime']?.toString() ?? '-',
+                          dict: dict,
+                          isRtl: isRtl,
+                          isKurdish: isKurdish,
+                          hasRecord: r['hasRecord'] as bool? ?? false,
+                          fontSize: 7.1,
+                          punchColor: headerBg,
+                        ),
                       ),
                       // Attendance
                       cellPad(
@@ -1691,19 +1709,6 @@ class ExportService {
       }
     }
 
-    String localizeClock(String rawClock) {
-      switch (rawClock) {
-        case 'No Punch':
-          return t('no_punch_label', 'No Punch');
-        case 'Off Duty':
-          return t('off_duty_label', 'Off Duty');
-        case 'Scheduled':
-          return t('scheduled_label', 'Scheduled');
-        default:
-          return rawClock.replaceAll('\n', ' | ');
-      }
-    }
-
     pw.Widget smartText(
       String text, {
       pw.TextStyle? style,
@@ -2048,7 +2053,6 @@ class ExportService {
                     final earlyMins = r['earlyExit'] as int? ?? 0;
                     final otMins = r['overtime'] as int? ?? 0;
                     final hasRecord = r['hasRecord'] as bool? ?? false;
-                    final clockText = localizeClock(r['clockTime']?.toString() ?? '-');
 
                     pw.Widget cellPad(pw.Widget child) => pw.Padding(
                           padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
@@ -2135,15 +2139,14 @@ class ExportService {
                       ),
                       // Clock Time
                       cellPad(
-                        smartText(
-                          clockText,
-                          textAlign: pw.TextAlign.center,
-                          textDirection: hasRecord ? pw.TextDirection.ltr : null,
-                          style: pw.TextStyle(
-                            fontSize: 7.8,
-                            fontWeight: hasRecord ? pw.FontWeight.bold : pw.FontWeight.normal,
-                            color: hasRecord ? PdfColors.blue900 : PdfColors.grey600,
-                          ),
+                        _buildPdfClockCellWidget(
+                          r['clockTime']?.toString() ?? '-',
+                          dict: dict,
+                          isRtl: isRtl,
+                          isKurdish: isKurdish,
+                          hasRecord: hasRecord,
+                          fontSize: 7.8,
+                          punchColor: PdfColors.blue900,
                         ),
                       ),
                       // Attendance

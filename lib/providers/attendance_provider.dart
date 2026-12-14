@@ -2458,6 +2458,41 @@ class AttendanceProvider with ChangeNotifier {
     return null;
   }
 
+  /// Returns true when [reqDateStr] covers the calendar [date] (supports both
+  /// single dates like "May 14, 2026" and ranges like "June 15 - June 18, 2026").
+  bool doesRequestCoverDate(String reqDateStr, DateTime date) {
+    final cleanTarget = DateTime(date.year, date.month, date.day);
+    final raw = reqDateStr.trim();
+    if (raw.isEmpty) return false;
+
+    if (raw.contains(' - ')) {
+      final parts = raw.split(' - ');
+      final end = _parseFlexibleDateOnly(parts.last.trim());
+      var startPart = parts.first.trim();
+      if (!startPart.contains(',') &&
+          !startPart.contains(RegExp(r'\d{4}')) &&
+          end != null) {
+        startPart = '$startPart, ${end.year}';
+      }
+      final start = _parseFlexibleDateOnly(startPart);
+      if (start != null && end != null) {
+        return !cleanTarget.isBefore(start) && !cleanTarget.isAfter(end);
+      }
+    }
+
+    final single = _parseFlexibleDateOnly(raw);
+    if (single != null) {
+      return single.year == cleanTarget.year &&
+          single.month == cleanTarget.month &&
+          single.day == cleanTarget.day;
+    }
+
+    final dateStr = DateFormat('MMMM d, yyyy').format(cleanTarget);
+    if (raw == dateStr) return true;
+    final shortStr = RegExp.escape(DateFormat('MMMM d').format(cleanTarget));
+    return RegExp('\\b$shortStr\\b').hasMatch(raw);
+  }
+
   WorkShift getShiftForDate(CompanyEmployee emp, DateTime date) {
     final target = DateTime(date.year, date.month, date.day);
 
@@ -3079,6 +3114,7 @@ class AttendanceProvider with ChangeNotifier {
     CompanyEmployee emp,
     DateTime targetMonth, {
     List<AttendanceRecord>? customRecords,
+    List<Request>? customRequests,
     bool bypassSnapshot = false,
   }) {
     final yearMonth = DateFormat('yyyy-MM').format(targetMonth);
@@ -3122,7 +3158,8 @@ class AttendanceProvider with ChangeNotifier {
             : allCompanyRecords
                 .where((r) => matchesEmployeeRecord(r, emp))
                 .toList());
-    final employeeRequests = _allRequestsMap[emp.id] ??
+    final employeeRequests = customRequests ??
+        _allRequestsMap[emp.id] ??
         allCompanyRequests
             .where((r) => matchesEmployeeRequest(r, emp))
             .toList();
@@ -3203,14 +3240,11 @@ class AttendanceProvider with ChangeNotifier {
 
       final hasRecord = dayRecords.isNotEmpty;
 
-      // Approved requests on this day
-      final dateStr = DateFormat('MMMM d, yyyy').format(date);
+      // Approved requests on this day (supports both single dates and multi-day ranges)
       final dayApprovedRequests = employeeRequests
           .where(
             (req) =>
-                req.status == 'Approved' &&
-                (req.date == dateStr ||
-                    req.date.contains(DateFormat('MMMM d').format(date))),
+                req.status == 'Approved' && doesRequestCoverDate(req.date, date),
           )
           .toList();
 
@@ -3223,6 +3257,9 @@ class AttendanceProvider with ChangeNotifier {
                 r.type != 'Hourly Leave' &&
                 r.type != 'Hourly Unpaid Leave' &&
                 !r.type.toLowerCase().contains('hourly')),
+      );
+      final hasApprovedPaidLeave = dayApprovedRequests.any(
+        (r) => r.type == 'Annual Leave' || r.type == 'Sick Leave',
       );
       int approvedHourlyMinutes = 0;
       int approvedOtMinutes = 0;
@@ -3628,6 +3665,9 @@ class AttendanceProvider with ChangeNotifier {
         }
         totalDeficitMinutes += dayDeficit;
       } else if (hasRecord && hasUnexcusedMissedPunch) {
+        if (hasApprovedPaidLeave && isWorkingDay && !isHoliday) {
+          daysWorked++;
+        }
         // Missed punch: do not calculate attendance, deficit is full shift time
         if (isWorkingDay && !hasFullDayLeave && !isHoliday && !date.isAfter(DateTime.now())) {
           final shiftDur = shift.getShiftDurationMinutesForDate(date);
@@ -3638,10 +3678,11 @@ class AttendanceProvider with ChangeNotifier {
           totalDeficitMinutes += dayDeficit;
         }
       } else {
-        // No record on this day
-        // If employee was on approved daily unpaid leave, count in daysWorked so basic gross is full,
-        // and unpaidLeaveDeduction cleanly deducts the exact leave amount as a line item.
-        if (hasApprovedDailyUnpaidLeave) {
+        // No record on this day:
+        // - Unpaid daily leave counts in daysWorked so basic gross stays full while unpaidLeaveDeduction deducts it.
+        // - Paid Annual Leave and Sick Leave on working days count in daysWorked so the employee receives that day's pay.
+        if (hasApprovedDailyUnpaidLeave ||
+            (hasApprovedPaidLeave && isWorkingDay && !isHoliday)) {
           daysWorked++;
         }
       }

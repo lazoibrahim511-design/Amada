@@ -1,8 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:attendance_app/models/attendance_record.dart';
 import 'package:attendance_app/models/hr_models.dart';
+import 'package:attendance_app/models/request_model.dart';
+import 'package:attendance_app/providers/attendance_provider.dart';
 import 'package:attendance_app/services/export_service.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   group('Periodic Report Row & Audit Calculations', () {
     test('PeriodicDailyAudit holds extraTimeMinutes correctly', () {
       final audit = PeriodicDailyAudit(
@@ -168,6 +172,101 @@ void main() {
         ),
         equals(['چالاک - 06:13', '17:00 - 13:00']),
       );
+    });
+
+    test('Approved Sick Leave and Annual Leave pay daily salary in generatePayrollReport', () {
+      final provider = AttendanceProvider();
+      provider.loadCompanyLicense('bestenergy');
+
+      final shift = WorkShift(
+        id: 'shift_std',
+        name: 'Standard',
+        startTime: '08:00',
+        endTime: '16:00',
+        companyCode: 'bestenergy',
+        workingDays: const [
+          DateTime.saturday,
+          DateTime.sunday,
+          DateTime.monday,
+          DateTime.tuesday,
+          DateTime.wednesday,
+          DateTime.thursday,
+        ],
+      );
+      final group = EmployeeGroup(
+        id: 'grp_std',
+        name: 'Standard Group',
+        shiftId: 'shift_std',
+        companyCode: 'bestenergy',
+      );
+      final emp = CompanyEmployee(
+        id: 'emp_leave',
+        name: 'Test Employee',
+        email: 'test@test.com',
+        position: 'Staff',
+        companyCode: 'bestenergy',
+        groupId: 'grp_std',
+        salaryHistory: [
+          SalaryHistoryEntry(
+            basicSalary: 3000000, // 100,000 IQD per day (3,000,000 / 30)
+            workingHours: 240,
+            currency: 'IQD',
+            startDate: '2026-01-01',
+          ),
+        ],
+      );
+
+      provider.addShift(shift);
+      provider.addGroup(group);
+      provider.addEmployee(emp);
+
+      // Dec 1, 2026 (Tue) = worked physically
+      final dec1Work = AttendanceRecord(
+        checkIn: DateTime(2026, 12, 1, 8, 0),
+        checkOut: DateTime(2026, 12, 1, 16, 0),
+        employeeId: 'emp_leave',
+        companyCode: 'bestenergy',
+      );
+
+      // Dec 2 (Wed) = Sick Leave, Dec 10-12 (Thu working, Fri off, Sat working) = Annual Leave
+      final requests = [
+        Request(
+          id: 'req_sick',
+          type: 'Sick Leave',
+          date: 'December 2, 2026',
+          duration: '1 Day',
+          status: 'Approved',
+          employeeId: 'emp_leave',
+          companyCode: 'bestenergy',
+        ),
+        Request(
+          id: 'req_annual',
+          type: 'Annual Leave',
+          date: 'December 10 - December 12, 2026',
+          duration: '3 Days',
+          status: 'Approved',
+          employeeId: 'emp_leave',
+          companyCode: 'bestenergy',
+        ),
+      ];
+
+      expect(provider.doesRequestCoverDate('December 1, 2026', DateTime(2026, 12, 10)), isFalse);
+      expect(provider.doesRequestCoverDate('December 10 - December 12, 2026', DateTime(2026, 12, 11)), isTrue);
+
+      final report = provider.generatePayrollReport(
+        emp,
+        DateTime(2026, 12, 1),
+        customRecords: [dec1Work],
+        customRequests: requests,
+        bypassSnapshot: true,
+      );
+
+      // 1 worked day + 1 Sick Leave working day + 2 Annual Leave working days (Thu + Sat; Fri is weekend off) = 4 paid days
+      expect(report.daysWorked, 4);
+      expect(report.salaryCalcByDay, closeTo(400000.0, 0.01));
+      expect(report.attendanceDeficit, 0.0);
+      expect(report.unpaidLeaveDeduction, 0.0);
+      expect(report.netEarnings, closeTo(400000.0, 0.01));
     });
   });
 }

@@ -152,8 +152,12 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
         return provider.translate('off_duty_label');
       case 'Scheduled':
         return provider.translate('scheduled_label');
+      case 'Hourly Leave':
+        return provider.translate('hourly_leave');
       default:
-        return clockTime;
+        return clockTime
+            .replaceAll('Active', provider.translate('active'))
+            .replaceAll('Missing', provider.translate('missing'));
     }
   }
 
@@ -2473,7 +2477,6 @@ class _DailyDataTableState extends State<_DailyDataTable> {
                 text,
                 maxLines: 3,
                 textAlign: TextAlign.center,
-                textDirection: hasPunch ? TextDirection.ltr : null,
                 overflow: TextOverflow.ellipsis,
                 style: _tabularNumBase.copyWith(
                   fontSize: 13,
