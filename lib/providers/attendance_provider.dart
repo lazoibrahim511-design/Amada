@@ -5163,7 +5163,7 @@ class AttendanceProvider with ChangeNotifier {
       case 'Forgot to Clock Out':
         return 'لەبیرکردنی تۆماری چوونەدەرەوە';
       case 'Change Shift':
-        return 'گۆڕینی شێفت';
+        return 'گۆڕینی شەفت';
       case 'Missing Punch':
         return 'تۆمارکردنی لەبیرچوو';
       case 'Expense':
