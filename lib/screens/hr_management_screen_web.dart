@@ -20,6 +20,7 @@ import '../widgets/hr/hr_holidays_tab.dart';
 import '../widgets/hr/hr_employees_tab.dart';
 import '../widgets/hr/hr_daily_report_tab.dart';
 import '../widgets/hr/hr_periodic_report_tab.dart';
+import '../widgets/hr/hr_employee_info_report_tab.dart';
 import '../widgets/hr/hr_device_tab.dart';
 import '../widgets/hr/system_users_tab.dart';
 import 'requests_screen.dart';
@@ -75,6 +76,7 @@ class _HrManagementScreenWebState extends State<HrManagementScreenWeb> {
       (HrTab.payroll, Icons.monetization_on_outlined, provider.translate('payroll')),
       (HrTab.dailyReport, Icons.analytics_outlined, provider.translate('daily_report')),
       (HrTab.periodicReport, Icons.assessment_outlined, provider.translate('periodic_report')),
+      (HrTab.employeeInfoReport, Icons.badge_outlined, provider.translate('employee_info_report')),
       (HrTab.device, Icons.fingerprint_outlined, provider.translate('device')),
     ];
 
@@ -235,6 +237,7 @@ class _HrManagementScreenWebState extends State<HrManagementScreenWeb> {
     if (_activeTab == HrTab.payroll ||
         _activeTab == HrTab.dailyReport ||
         _activeTab == HrTab.periodicReport ||
+        _activeTab == HrTab.employeeInfoReport ||
         _activeTab == HrTab.device ||
         _activeTab == HrTab.systemUsers ||
         _activeTab == HrTab.approvals) {
@@ -263,6 +266,7 @@ class _HrManagementScreenWebState extends State<HrManagementScreenWeb> {
       case HrTab.payroll:
       case HrTab.dailyReport:
       case HrTab.periodicReport:
+      case HrTab.employeeInfoReport:
       case HrTab.device:
       case HrTab.systemUsers:
       case HrTab.approvals:
@@ -296,6 +300,7 @@ class _HrManagementScreenWebState extends State<HrManagementScreenWeb> {
     final hasAddButton = _activeTab != HrTab.payroll &&
         _activeTab != HrTab.dailyReport &&
         _activeTab != HrTab.periodicReport &&
+        _activeTab != HrTab.employeeInfoReport &&
         _activeTab != HrTab.device;
 
     return Padding(
@@ -497,6 +502,8 @@ class _HrManagementScreenWebState extends State<HrManagementScreenWeb> {
         return HrDailyReportTab(searchQuery: _searchQuery);
       case HrTab.periodicReport:
         return HrPeriodicReportTab(searchQuery: _searchQuery);
+      case HrTab.employeeInfoReport:
+        return HrEmployeeInfoReportTab(searchQuery: _searchQuery);
       case HrTab.device:
         return const HrDeviceTab();
       case HrTab.systemUsers:

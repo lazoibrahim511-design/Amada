@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:attendance_app/models/attendance_record.dart';
+import 'package:attendance_app/models/employee_info_report_columns.dart';
 import 'package:attendance_app/models/hr_models.dart';
 import 'package:attendance_app/models/request_model.dart';
 import 'package:attendance_app/providers/attendance_provider.dart';
@@ -267,6 +268,94 @@ void main() {
       expect(report.attendanceDeficit, 0.0);
       expect(report.unpaidLeaveDeduction, 0.0);
       expect(report.netEarnings, closeTo(400000.0, 0.01));
+    });
+
+    test('Employee Info Report schema & customizable PDF export with Kurdish shaping', () async {
+      final emp = CompanyEmployee(
+        id: 'emp_info_1',
+        name: 'ئەحمەد محەمەد',
+        email: 'ahmad@bestenergy.krd',
+        phoneNumber: '07701234567',
+        position: 'Senior Engineer',
+        gender: 'Male',
+        bloodGroup: 'O+',
+        hasInsurance: true,
+        nationalCardNo: 'NC-554433',
+        nationalCardAttachment: 'https://example.com/nc.pdf',
+        passportNo: 'P-998877',
+        passportAttachment: 'https://example.com/pp.jpg',
+        faceEmbedding: const [0.1, 0.2],
+      );
+
+      expect(EmployeeInfoReportSchema.countAttachedDocs(emp), 2);
+
+      String t(String k, [String fallback = '']) => fallback.isEmpty ? k : fallback;
+      final salaryCfg = SalaryHistoryEntry(
+        basicSalary: 1500000,
+        workingHours: 8.0,
+        currency: 'IQD',
+        startDate: '2026-01-01',
+        hasInsurance: true,
+      );
+
+      expect(
+        EmployeeInfoReportSchema.extractValue(
+          fieldKey: 'docs_attached',
+          emp: emp,
+          structureName: 'Engineering',
+          groupName: 'HQ',
+          shiftName: 'Morning',
+          salaryConfig: salaryCfg,
+          effectiveAnnualHours: 144,
+          t: t,
+        ),
+        '2 / 3',
+      );
+      expect(
+        EmployeeInfoReportSchema.extractValue(
+          fieldKey: 'insurance_salary',
+          emp: emp,
+          structureName: 'Engineering',
+          groupName: 'HQ',
+          shiftName: 'Morning',
+          salaryConfig: salaryCfg,
+          effectiveAnnualHours: 144,
+          t: t,
+        ),
+        '1,500,000 IQD',
+      );
+
+      final customFields = EmployeeInfoReportSchema.fields
+          .where((f) => const {'name', 'department', 'phone', 'docs_attached', 'basic_salary'}.contains(f.key))
+          .toList();
+      final rowMap = <String, String>{
+        for (final f in customFields)
+          f.key: EmployeeInfoReportSchema.extractValue(
+            fieldKey: f.key,
+            emp: emp,
+            structureName: 'بەشی ئەندازیاری',
+            groupName: 'HQ',
+            shiftName: 'شەفتی بەیانی',
+            salaryConfig: salaryCfg,
+            effectiveAnnualHours: 144,
+            t: t,
+          ),
+      };
+
+      final pdfBytes = await ExportService.buildEmployeeInfoPdfBytes(
+        rows: [rowMap],
+        selectedFields: customFields,
+        profile: CompanyProfile(name: 'Best Energy', address: 'Sulaymaniyah'),
+        languageCode: 'ku',
+        totalEmployees: 1,
+        activeCount: 1,
+        insuredCount: 1,
+        completeDocsCount: 0,
+        faceEnrolledCount: 1,
+      );
+
+      expect(pdfBytes.length, greaterThan(1000));
+      expect(String.fromCharCodes(pdfBytes.take(4)), '%PDF');
     });
   });
 }

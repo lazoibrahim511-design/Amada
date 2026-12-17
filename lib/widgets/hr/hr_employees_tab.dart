@@ -46,6 +46,14 @@ class HrEmployeesTab extends StatefulWidget {
     _HrEmployeesTabState._showLicenseLimitDialog(context, provider);
   }
 
+  static void showDocumentPreviewDialog(BuildContext context, String title, String documentSource) {
+    _HrEmployeesTabState.showDocumentPreviewDialog(context, title, documentSource);
+  }
+
+  static Widget buildDocAttachmentCard(BuildContext context, String title, String? attachment, bool isDark) {
+    return _HrEmployeesTabState.buildDocAttachmentCard(context, title, attachment, isDark);
+  }
+
   @override
   State<HrEmployeesTab> createState() => _HrEmployeesTabState();
 }
@@ -1411,7 +1419,7 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
     }
   }
 
-  static void _showDocumentPreviewDialog(BuildContext context, String title, String documentSource) {
+  static void showDocumentPreviewDialog(BuildContext context, String title, String documentSource) {
     final isPdf = _isPdfDocument(documentSource);
     final docBytes = _getDocumentBytes(documentSource);
     final imageProvider = !isPdf ? getAvatarProvider(documentSource) : null;
@@ -1774,7 +1782,7 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                   Row(
                     children: [
                       Expanded(
-                        child: _buildDocAttachmentCard(
+                        child: buildDocAttachmentCard(
                           context,
                           'National Card',
                           employee.nationalCardAttachment,
@@ -1783,7 +1791,7 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: _buildDocAttachmentCard(
+                        child: buildDocAttachmentCard(
                           context,
                           'Passport',
                           employee.passportAttachment,
@@ -1792,7 +1800,7 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: _buildDocAttachmentCard(
+                        child: buildDocAttachmentCard(
                           context,
                           'Residence Card',
                           employee.residenceCardAttachment,
@@ -1831,7 +1839,7 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
     );
   }
 
-  Widget _buildDocAttachmentCard(BuildContext context, String title, String? attachment, bool isDark) {
+  static Widget buildDocAttachmentCard(BuildContext context, String title, String? attachment, bool isDark) {
     final hasAttachment = attachment != null && attachment.trim().isNotEmpty;
     final isPdf = hasAttachment ? _isPdfDocument(attachment) : false;
     final cardBg = isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.03);
@@ -1839,7 +1847,7 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
 
     return InkWell(
       borderRadius: BorderRadius.circular(10),
-      onTap: hasAttachment ? () => _showDocumentPreviewDialog(context, title, attachment) : null,
+      onTap: hasAttachment ? () => showDocumentPreviewDialog(context, title, attachment) : null,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
         decoration: BoxDecoration(
@@ -2269,7 +2277,7 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
               IconButton(
                 icon: const Icon(Icons.visibility_outlined, size: 20, color: Color(0xFF2E65FF)),
                 tooltip: provider.translate('preview_download'),
-                onPressed: () => _showDocumentPreviewDialog(ctx, title, attachmentValue),
+                onPressed: () => showDocumentPreviewDialog(ctx, title, attachmentValue),
               ),
               IconButton(
                 icon: const Icon(Icons.delete_outline, size: 20, color: Colors.redAccent),

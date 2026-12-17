@@ -5,10 +5,12 @@ import 'package:intl/intl.dart';
 import 'package:file_saver/file_saver.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:bidi/bidi.dart' as bidi;
 import 'package:syncfusion_flutter_xlsio/xlsio.dart' as xlsio;
 import '../providers/attendance_provider.dart';
 import '../models/hr_models.dart';
+import '../models/employee_info_report_columns.dart';
 import '../models/translation_keys.dart';
 
 class ExportService {
@@ -4357,6 +4359,397 @@ class ExportService {
       bytes: Uint8List.fromList(bytes),
       fileExtension: 'pdf',
       mimeType: MimeType.pdf,
+    );
+  }
+
+  /// Builds the Employee Info Report PDF bytes containing ONLY [selectedFieldKeys]
+  /// in the user-configured section/field order (reused by both PDF save and Print).
+  static Future<Uint8List> buildEmployeeInfoPdfBytes({
+    required List<Map<String, String>> rows,
+    required List<EmployeeInfoFieldDef> selectedFields,
+    required CompanyProfile? profile,
+    String? languageCode,
+    String? filterSummary,
+    int totalEmployees = 0,
+    int activeCount = 0,
+    int insuredCount = 0,
+    int completeDocsCount = 0,
+    int faceEnrolledCount = 0,
+  }) async {
+    final lang = languageCode ?? 'en';
+    final bool isRtl = lang == 'ar' || lang == 'ku';
+    final bool isKurdish = lang == 'ku';
+    final dict =
+        TranslationKeys.translations[lang] ??
+        TranslationKeys.translations['en']!;
+    String t(String key, [String fallback = '']) => dict[key] ?? fallback;
+
+    final fontMap = await _loadPdfFonts(lang);
+    final pw.Font? baseFont = fontMap['base'];
+    final pw.Font? boldFont = fontMap['bold'];
+    final List<pw.Font> fallbacks = List<pw.Font>.from(fontMap['fallbacks'] ?? []);
+
+    final pdfTheme = pw.ThemeData.withFont(
+      base: baseFont ?? pw.Font.helvetica(),
+      bold: boldFont ?? baseFont ?? pw.Font.helveticaBold(),
+      fontFallback: fallbacks,
+    );
+    final pdf = pw.Document(theme: pdfTheme);
+
+    pw.Widget smartText(
+      String text, {
+      pw.TextStyle? style,
+      pw.TextAlign? textAlign,
+      pw.TextDirection? textDirection,
+      int? maxLines,
+      pw.TextOverflow? overflow,
+      int? wrapAtChars,
+    }) =>
+        _pdfSmartText(
+          text,
+          isRtl: isRtl,
+          preferUniQaidar: isKurdish,
+          style: style,
+          textAlign: textAlign,
+          textDirection: textDirection,
+          maxLines: maxLines,
+          overflow: overflow,
+          wrapAtChars: wrapAtChars,
+        );
+
+    final fieldsToRender = selectedFields.isEmpty
+        ? EmployeeInfoReportSchema.fields.where((f) => f.defaultSelected).toList()
+        : selectedFields;
+
+    // Auto-scale typography cleanly when many optional fields are checked
+    final colCount = fieldsToRender.length;
+    final double headerFontSize = colCount > 18 ? 5.9 : (colCount > 13 ? 6.6 : 7.4);
+    final double cellFontSize = colCount > 18 ? 5.7 : (colCount > 13 ? 6.4 : 7.2);
+    final double cellHPad = colCount > 16 ? 2.0 : 3.2;
+
+    final genDateStr = DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
+    final genLabel = t(
+      'generated_date',
+      isRtl ? (isKurdish ? 'بەرواری دەرچوون' : 'تاريخ الإنشاء') : 'Generated',
+    );
+    final logoWidget = _decodePdfLogo(profile, size: 40);
+
+    final kpiStrip = _buildPdfKpiStrip(
+      [
+        (label: t('workforce_kpi', 'Employees'), value: '$totalEmployees', accent: PdfColors.blueGrey800, bg: const PdfColor.fromInt(0xFFF8FAFC)),
+        (label: t('active_status', 'Active'), value: '$activeCount', accent: PdfColors.green800, bg: const PdfColor.fromInt(0xFFECFDF5)),
+        (label: t('insured_only', 'Insured'), value: '$insuredCount', accent: PdfColors.indigo800, bg: const PdfColor.fromInt(0xFFEEF2FF)),
+        (label: t('docs_complete_filter', 'Complete Docs'), value: '$completeDocsCount', accent: PdfColors.teal800, bg: const PdfColor.fromInt(0xFFF0FDFA)),
+        (label: t('face_enrolled_filter', 'Face ID'), value: '$faceEnrolledCount', accent: PdfColors.blue800, bg: const PdfColor.fromInt(0xFFEFF6FF)),
+      ],
+      isRtl: isRtl,
+      isKurdish: isKurdish,
+      compact: true,
+    );
+
+    final List<({String header, double flex, EmployeeInfoFieldDef? def})> colDefs = [
+      (header: '#', flex: 0.42, def: null),
+      for (final f in fieldsToRender)
+        (header: t(f.labelKey, f.labelFallback), flex: f.pdfFlex, def: f),
+    ];
+
+    List<T> orderCols<T>(List<T> list) => isRtl ? list.reversed.toList() : list;
+    final orderedDefs = orderCols(colDefs);
+    final columnWidths = <int, pw.TableColumnWidth>{
+      for (int i = 0; i < orderedDefs.length; i++)
+        i: pw.FlexColumnWidth(orderedDefs[i].flex),
+    };
+
+    const headerBg = PdfColor.fromInt(0xFF0F172A);
+    const zebraBg = PdfColor.fromInt(0xFFF8FAFC);
+
+    final subtitleText = (filterSummary != null && filterSummary.trim().isNotEmpty)
+        ? filterSummary.trim()
+        : t('emp_info_report_subtitle', 'Employee Info Report');
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4.landscape.copyWith(
+          marginLeft: 12,
+          marginRight: 12,
+          marginTop: 12,
+          marginBottom: 14,
+        ),
+        textDirection: pw.TextDirection.ltr,
+        theme: pdfTheme,
+        footer: (ctx) => _buildExecutivePdfFooter(
+          ctx,
+          dict: dict,
+          isRtl: isRtl,
+          isKurdish: isKurdish,
+        ),
+        build: (pw.Context context) {
+          return [
+            _buildExecutivePdfHeader(
+              profile: profile,
+              logoWidget: logoWidget,
+              reportTitle: t('employee_info_report', 'Employee Info Report'),
+              subtitleWidget: smartText(
+                subtitleText,
+                textAlign: isRtl ? pw.TextAlign.left : pw.TextAlign.right,
+                style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.blueGrey700),
+              ),
+              genLabel: genLabel,
+              genDateStr: genDateStr,
+              isRtl: isRtl,
+              isKurdish: isKurdish,
+            ),
+            pw.SizedBox(height: 6),
+            kpiStrip,
+            pw.SizedBox(height: 6),
+            pw.Table(
+              columnWidths: columnWidths,
+              defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+              border: const pw.TableBorder(
+                top: pw.BorderSide(color: PdfColors.grey400, width: 0.7),
+                bottom: pw.BorderSide(color: PdfColors.grey400, width: 0.7),
+                horizontalInside: pw.BorderSide(color: PdfColors.grey300, width: 0.4),
+              ),
+              children: [
+                pw.TableRow(
+                  repeat: true,
+                  decoration: const pw.BoxDecoration(color: headerBg),
+                  children: orderedDefs
+                      .map(
+                        (d) => pw.Padding(
+                          padding: pw.EdgeInsets.symmetric(horizontal: cellHPad, vertical: 4.5),
+                          child: smartText(
+                            d.header,
+                            textAlign: pw.TextAlign.center,
+                            wrapAtChars: d.flex >= 1.3 ? 18 : 12,
+                            style: pw.TextStyle(
+                              fontSize: headerFontSize,
+                              fontWeight: pw.FontWeight.bold,
+                              color: PdfColors.white,
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+                for (int ri = 0; ri < rows.length; ri++)
+                  pw.TableRow(
+                    decoration: pw.BoxDecoration(
+                      color: ri.isEven ? PdfColors.white : zebraBg,
+                    ),
+                    children: [
+                      for (final d in orderedDefs)
+                        pw.Padding(
+                          padding: pw.EdgeInsets.symmetric(horizontal: cellHPad, vertical: 3.5),
+                          child: () {
+                            if (d.def == null) {
+                              return pw.Text(
+                                '${ri + 1}',
+                                textAlign: pw.TextAlign.center,
+                                textDirection: pw.TextDirection.ltr,
+                                style: pw.TextStyle(fontSize: cellFontSize, color: PdfColors.grey700),
+                              );
+                            }
+                            final val = rows[ri][d.def!.key] ?? '-';
+                            final hasRtlChars = _hasArabicOrKurdish(val);
+                            final isPureLtr = !hasRtlChars &&
+                                (d.def!.isNumeric ||
+                                    d.def!.key == 'email' ||
+                                    d.def!.key == 'currency');
+                            return smartText(
+                              val,
+                              textAlign: d.def!.key == 'name'
+                                  ? (isRtl ? pw.TextAlign.right : pw.TextAlign.left)
+                                  : pw.TextAlign.center,
+                              textDirection: isPureLtr ? pw.TextDirection.ltr : null,
+                              wrapAtChars: d.def!.key == 'name' || d.def!.key == 'address'
+                                  ? 22
+                                  : (d.def!.key == 'email' ? null : 16),
+                              style: pw.TextStyle(
+                                fontSize: cellFontSize,
+                                fontWeight: d.def!.key == 'name'
+                                    ? pw.FontWeight.bold
+                                    : pw.FontWeight.normal,
+                                color: val == '-'
+                                    ? PdfColors.grey500
+                                    : (d.def!.key == 'name' ? headerBg : PdfColors.blueGrey900),
+                              ),
+                            );
+                          }(),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ];
+        },
+      ),
+    );
+
+    return Uint8List.fromList(await pdf.save());
+  }
+
+  static Future<void> exportEmployeeInfoToPdf({
+    required List<Map<String, String>> rows,
+    required List<EmployeeInfoFieldDef> selectedFields,
+    required CompanyProfile? profile,
+    String? languageCode,
+    String? filterSummary,
+    int totalEmployees = 0,
+    int activeCount = 0,
+    int insuredCount = 0,
+    int completeDocsCount = 0,
+    int faceEnrolledCount = 0,
+  }) async {
+    final bytes = await buildEmployeeInfoPdfBytes(
+      rows: rows,
+      selectedFields: selectedFields,
+      profile: profile,
+      languageCode: languageCode,
+      filterSummary: filterSummary,
+      totalEmployees: totalEmployees,
+      activeCount: activeCount,
+      insuredCount: insuredCount,
+      completeDocsCount: completeDocsCount,
+      faceEnrolledCount: faceEnrolledCount,
+    );
+    final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+    await FileSaver.instance.saveFile(
+      name: 'Employee_Info_Report_$stamp',
+      bytes: bytes,
+      fileExtension: 'pdf',
+      mimeType: MimeType.pdf,
+    );
+  }
+
+  static Future<void> printEmployeeInfoReport({
+    required List<Map<String, String>> rows,
+    required List<EmployeeInfoFieldDef> selectedFields,
+    required CompanyProfile? profile,
+    String? languageCode,
+    String? filterSummary,
+    int totalEmployees = 0,
+    int activeCount = 0,
+    int insuredCount = 0,
+    int completeDocsCount = 0,
+    int faceEnrolledCount = 0,
+  }) async {
+    final bytes = await buildEmployeeInfoPdfBytes(
+      rows: rows,
+      selectedFields: selectedFields,
+      profile: profile,
+      languageCode: languageCode,
+      filterSummary: filterSummary,
+      totalEmployees: totalEmployees,
+      activeCount: activeCount,
+      insuredCount: insuredCount,
+      completeDocsCount: completeDocsCount,
+      faceEnrolledCount: faceEnrolledCount,
+    );
+    final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+    await Printing.layoutPdf(
+      onLayout: (_) async => bytes,
+      name: 'Employee_Info_Report_$stamp.pdf',
+    );
+  }
+
+  static Future<void> exportEmployeeInfoToExcel({
+    required List<Map<String, String>> rows,
+    required List<EmployeeInfoFieldDef> selectedFields,
+    required CompanyProfile? profile,
+    String? languageCode,
+    String? filterSummary,
+  }) async {
+    final lang = languageCode ?? 'en';
+    final bool isRtl = lang == 'ar' || lang == 'ku';
+    final dict =
+        TranslationKeys.translations[lang] ??
+        TranslationKeys.translations['en']!;
+    String t(String key, [String fallback = '']) => dict[key] ?? fallback;
+
+    final fieldsToRender = selectedFields.isEmpty
+        ? EmployeeInfoReportSchema.fields.where((f) => f.defaultSelected).toList()
+        : selectedFields;
+
+    final workbook = xlsio.Workbook();
+    final sheet = workbook.worksheets[0];
+    final sheetTitle = t('employee_info_report', 'Employee Info');
+    sheet.name = sheetTitle.length > 30 ? sheetTitle.substring(0, 30) : sheetTitle;
+    sheet.isRightToLeft = isRtl;
+
+    int rowOffset = 1;
+    final totalCols = fieldsToRender.length + 1;
+
+    final titleRange = sheet.getRangeByIndex(rowOffset, 1, rowOffset, totalCols);
+    titleRange.merge();
+    titleRange.setText(
+      '${profile?.name.isNotEmpty == true ? "${profile!.name} — " : ""}$sheetTitle',
+    );
+    titleRange.cellStyle.bold = true;
+    titleRange.cellStyle.fontSize = 14;
+    titleRange.cellStyle.fontColor = '#0F172A';
+    rowOffset++;
+
+    final metaRange = sheet.getRangeByIndex(rowOffset, 1, rowOffset, totalCols);
+    metaRange.merge();
+    final genStr = DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
+    metaRange.setText(
+      filterSummary != null && filterSummary.trim().isNotEmpty
+          ? '$filterSummary   |   $genStr'
+          : genStr,
+    );
+    metaRange.cellStyle.fontSize = 10;
+    metaRange.cellStyle.fontColor = '#475569';
+    rowOffset += 2;
+
+    // Header Row
+    final headers = <String>['#', ...fieldsToRender.map((f) => t(f.labelKey, f.labelFallback))];
+    for (int c = 0; c < headers.length; c++) {
+      final cell = sheet.getRangeByIndex(rowOffset, c + 1);
+      cell.setText(headers[c]);
+      cell.cellStyle.bold = true;
+      cell.cellStyle.backColor = '#0F172A';
+      cell.cellStyle.fontColor = '#FFFFFF';
+      cell.cellStyle.hAlign = xlsio.HAlignType.center;
+      cell.cellStyle.vAlign = xlsio.VAlignType.center;
+      cell.columnWidth = c == 0 ? 6 : fieldsToRender[c - 1].excelWidth;
+    }
+    sheet.setRowHeightInPixels(rowOffset, 28);
+    rowOffset++;
+
+    for (int i = 0; i < rows.length; i++) {
+      final r = rows[i];
+      final rowColor = i.isEven ? '#FFFFFF' : '#F8FAFC';
+
+      final numCell = sheet.getRangeByIndex(rowOffset, 1);
+      numCell.setNumber((i + 1).toDouble());
+      numCell.cellStyle.hAlign = xlsio.HAlignType.center;
+      numCell.cellStyle.backColor = rowColor;
+
+      for (int c = 0; c < fieldsToRender.length; c++) {
+        final field = fieldsToRender[c];
+        final val = r[field.key] ?? '-';
+        final cell = sheet.getRangeByIndex(rowOffset, c + 2);
+        cell.setText(val);
+        cell.cellStyle.backColor = rowColor;
+        cell.cellStyle.vAlign = xlsio.VAlignType.center;
+        cell.cellStyle.hAlign = field.key == 'name'
+            ? (isRtl ? xlsio.HAlignType.right : xlsio.HAlignType.left)
+            : xlsio.HAlignType.center;
+      }
+      sheet.setRowHeightInPixels(rowOffset, 22);
+      rowOffset++;
+    }
+
+    final List<int> bytes = workbook.saveAsStream();
+    workbook.dispose();
+
+    final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+    await FileSaver.instance.saveFile(
+      name: 'Employee_Info_Report_$stamp',
+      bytes: Uint8List.fromList(bytes),
+      fileExtension: 'xlsx',
+      mimeType: MimeType.microsoftExcel,
     );
   }
 }

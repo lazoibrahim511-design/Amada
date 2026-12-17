@@ -69,6 +69,7 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
       () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.device), // index 14: Device (ZKTeco)
       () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.periodicReport), // index 15: Periodic Report
       () => const AiAssistantScreen(isEmbedded: true), // index 16: AI Assistant
+      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.employeeInfoReport), // index 17: Employee Info Report
     ];
     _builtPages = List<Widget?>.filled(_pageBuilders.length, null);
   }
@@ -357,6 +358,7 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                                 _buildPopupMenuItem(11, provider.translate('hr_payroll'), Icons.attach_money),
                                 _buildPopupMenuItem(12, provider.translate('daily_report'), Icons.bar_chart),
                                 _buildPopupMenuItem(15, provider.translate('periodic_report'), Icons.assessment_outlined),
+                                _buildPopupMenuItem(17, provider.translate('employee_info_report'), Icons.badge_outlined),
                                 _buildPopupMenuItem(14, provider.translate('device'), Icons.fingerprint),
                                 _buildPopupMenuItem(16, provider.translate('ai_assistant'), Icons.auto_awesome),
                               ],

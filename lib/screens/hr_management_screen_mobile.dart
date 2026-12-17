@@ -21,6 +21,7 @@ import '../widgets/hr/hr_holidays_tab.dart';
 import '../widgets/hr/hr_employees_tab.dart';
 import '../widgets/hr/hr_daily_report_tab.dart';
 import '../widgets/hr/hr_periodic_report_tab.dart';
+import '../widgets/hr/hr_employee_info_report_tab.dart';
 import '../widgets/hr/hr_device_tab.dart';
 import '../widgets/hr/system_users_tab.dart';
 import 'requests_screen.dart';
@@ -87,6 +88,8 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
         return provider.translate('daily_report');
       case HrTab.periodicReport:
         return provider.translate('periodic_report');
+      case HrTab.employeeInfoReport:
+        return provider.translate('employee_info_report');
       case HrTab.device:
         return provider.translate('device');
     }
@@ -221,6 +224,8 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
                         const SizedBox(width: 8),
                         _buildPillTab(tab: HrTab.periodicReport, icon: Icons.assessment_rounded, label: provider.translate('periodic_report'), isDark: isDark),
                         const SizedBox(width: 8),
+                        _buildPillTab(tab: HrTab.employeeInfoReport, icon: Icons.badge_rounded, label: provider.translate('employee_info_report'), isDark: isDark),
+                        const SizedBox(width: 8),
                         _buildPillTab(tab: HrTab.device, icon: Icons.fingerprint_rounded, label: provider.translate('device'), isDark: isDark),
                       ],
                     ),
@@ -278,6 +283,7 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
       (HrTab.payroll, Icons.attach_money_rounded, provider.translate('payroll'), const Color(0xFF10B981)),
       (HrTab.dailyReport, Icons.bar_chart_rounded, provider.translate('daily_report'), const Color(0xFF3B82F6)),
       (HrTab.periodicReport, Icons.assessment_rounded, provider.translate('periodic_report'), const Color(0xFFF97316)),
+      (HrTab.employeeInfoReport, Icons.badge_rounded, provider.translate('employee_info_report'), const Color(0xFF0EA5E9)),
       (HrTab.device, Icons.fingerprint_rounded, provider.translate('device'), const Color(0xFF06B6D4)),
     ];
 
@@ -506,6 +512,7 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
     if (_activeTab == HrTab.payroll ||
         _activeTab == HrTab.dailyReport ||
         _activeTab == HrTab.periodicReport ||
+        _activeTab == HrTab.employeeInfoReport ||
         _activeTab == HrTab.device ||
         _activeTab == HrTab.systemUsers ||
         _activeTab == HrTab.approvals) {
@@ -534,6 +541,7 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
       case HrTab.payroll:
       case HrTab.dailyReport:
       case HrTab.periodicReport:
+      case HrTab.employeeInfoReport:
       case HrTab.device:
       case HrTab.systemUsers:
       case HrTab.approvals:
@@ -760,6 +768,8 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
         return HrDailyReportTab(searchQuery: _searchQuery);
       case HrTab.periodicReport:
         return HrPeriodicReportTab(searchQuery: _searchQuery);
+      case HrTab.employeeInfoReport:
+        return HrEmployeeInfoReportTab(searchQuery: _searchQuery);
       case HrTab.device:
         return const HrDeviceTab();
       case HrTab.systemUsers:
