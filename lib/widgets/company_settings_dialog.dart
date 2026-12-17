@@ -105,7 +105,7 @@ class _CompanySettingsFormState extends State<CompanySettingsForm> {
       geminiApiKey: provider.companyProfile?.geminiApiKey,
     );
 
-    await provider.firebaseService.saveCompanyProfile(newProfile);
+    await provider.saveCompanySettingsProfile(newProfile);
     
     if (mounted) {
       setState(() => _isLoading = false);

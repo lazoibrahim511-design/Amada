@@ -1893,11 +1893,24 @@ class FirebaseService {
     }
   }
 
-  // --- Company Profile ---
-  Future<CompanyProfile?> getCompanyProfile() async {
+  // --- Company Profile (scoped per company code; legacy 'amada' keeps 'company_profile') ---
+  String _companyProfileDocId(String? companyCode) {
+    final clean = (companyCode ?? '').trim().toLowerCase();
+    if (clean.isEmpty || clean == 'amada') {
+      return 'company_profile';
+    }
+    return 'company_profile_$clean';
+  }
+
+  Future<CompanyProfile?> getCompanyProfile({String? companyCode}) async {
     if (!isAvailable) return null;
+    final clean = (companyCode ?? '').trim().toLowerCase();
+    if (clean == 'all') return null;
     try {
-      final doc = await _firestore.collection('settings').doc('company_profile').get();
+      final doc = await _firestore
+          .collection('settings')
+          .doc(_companyProfileDocId(companyCode))
+          .get();
       if (doc.exists && doc.data() != null) {
         return CompanyProfile.fromMap(doc.data()!);
       }
@@ -1907,9 +1920,15 @@ class FirebaseService {
     return null;
   }
 
-  Stream<CompanyProfile?> streamCompanyProfile() {
+  Stream<CompanyProfile?> streamCompanyProfile({String? companyCode}) {
     if (!isAvailable) return Stream.value(null);
-    return _firestore.collection('settings').doc('company_profile').snapshots().map((doc) {
+    final clean = (companyCode ?? '').trim().toLowerCase();
+    if (clean == 'all') return Stream.value(null);
+    return _firestore
+        .collection('settings')
+        .doc(_companyProfileDocId(companyCode))
+        .snapshots()
+        .map((doc) {
       if (doc.exists && doc.data() != null) {
         return CompanyProfile.fromMap(doc.data()!);
       }
@@ -1917,10 +1936,18 @@ class FirebaseService {
     });
   }
 
-    Future<void> saveCompanyProfile(CompanyProfile profile) async {
+  Future<void> saveCompanyProfile(
+    CompanyProfile profile, {
+    String? companyCode,
+  }) async {
     if (!isAvailable) return;
+    final clean = (companyCode ?? '').trim().toLowerCase();
+    if (clean == 'all') return;
     try {
-      await _firestore.collection('settings').doc('company_profile').set(profile.toMap());
+      await _firestore
+          .collection('settings')
+          .doc(_companyProfileDocId(companyCode))
+          .set(profile.toMap());
     } catch (e) {
       debugPrint('Error saving company profile: $e');
     }

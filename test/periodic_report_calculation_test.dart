@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:attendance_app/models/attendance_record.dart';
+import 'package:attendance_app/models/company_license.dart';
 import 'package:attendance_app/models/employee_info_report_columns.dart';
 import 'package:attendance_app/models/hr_models.dart';
 import 'package:attendance_app/models/request_model.dart';
@@ -352,6 +353,54 @@ void main() {
         insuredCount: 1,
         completeDocsCount: 0,
         faceEnrolledCount: 1,
+      );
+
+      expect(pdfBytes.length, greaterThan(1000));
+      expect(String.fromCharCodes(pdfBytes.take(4)), '%PDF');
+    });
+
+    test('Multi-tenant CompanyProfile resolution uses license branding and decodes data-URI logo', () async {
+      // 1x1 transparent PNG in base64 with data-URI prefix
+      const tinyPngB64 =
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+      final bestLic = CompanyLicense(
+        companyId: 'bestenergy',
+        companyCode: 'bestenergy',
+        companyName: 'Best Energy',
+        address: 'Sulaymaniyah - Arbat',
+        ownerEmail: 'hr@bestenergy.krd',
+        ownerPhone: '07701234567',
+        logoBase64: tinyPngB64,
+        subscriptionStartDate: DateTime(2026, 1, 1),
+        subscriptionExpiresAt: DateTime(2027, 1, 1),
+      );
+
+      // Even if scoped settings doc doesn't exist yet (null), tenant must use its license branding
+      final resolved = AttendanceProvider.resolveEffectiveCompanyProfile(
+        companyCode: 'bestenergy',
+        license: bestLic,
+        settingsProfile: null,
+      );
+
+      expect(resolved, isNotNull);
+      expect(resolved!.name, 'Best Energy');
+      expect(resolved.address, 'Sulaymaniyah - Arbat');
+      expect(resolved.logoBase64, tinyPngB64);
+
+      // Ensure data-URI logo renders inside PDF export without error
+      final fields = EmployeeInfoReportSchema.fields
+          .where((f) => const {'name', 'department'}.contains(f.key))
+          .toList();
+      final pdfBytes = await ExportService.buildEmployeeInfoPdfBytes(
+        rows: const [
+          {'name': 'کارمەند ١', 'department': 'تەکنیکی'},
+        ],
+        selectedFields: fields,
+        profile: resolved,
+        languageCode: 'ku',
+        totalEmployees: 1,
+        activeCount: 1,
       );
 
       expect(pdfBytes.length, greaterThan(1000));

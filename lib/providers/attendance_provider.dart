@@ -616,6 +616,7 @@ class AttendanceProvider with ChangeNotifier {
   final List<PayrollAdjustment> _payrollAdjustments = [];
   final List<PayrollMonthClosure> _payrollClosures = [];
   CompanyProfile? _companyProfile;
+  CompanyProfile? _settingsProfile;
 
   // --- SaaS Multi-Tenancy & Licensing ---
   String _currentCompanyCode = 'amada';
@@ -1179,11 +1180,106 @@ class AttendanceProvider with ChangeNotifier {
   String get currentLanguage => _currentLanguage;
   bool get isLoading => _isLoading;
   FirebaseService get firebaseService => _firebaseService;
-  CompanyProfile? get companyProfile => _companyProfile;
+  CompanyProfile? get companyProfile => _companyProfile ?? _resolveCurrentCompanyProfile();
+
+  /// Resolves the effective [CompanyProfile] for [companyCode] without allowing
+  /// legacy/global `settings/company_profile` data to override tenant companies.
+  static CompanyProfile? resolveEffectiveCompanyProfile({
+    required String companyCode,
+    CompanyLicense? license,
+    List<CompanyLicense> allCompanies = const [],
+    CompanyProfile? settingsProfile,
+  }) {
+    final cleanCode = companyCode.trim().toLowerCase();
+    if (cleanCode == 'all') {
+      return CompanyProfile(
+        name: 'All Companies',
+        address: 'Master Multi-Tenant Network',
+        email: 'admin@company.com',
+        phone: '',
+        geminiApiKey: settingsProfile?.geminiApiKey,
+      );
+    }
+
+    CompanyLicense? matchedLic;
+    if (license != null && license.companyCode.trim().toLowerCase() == cleanCode) {
+      matchedLic = license;
+    } else if (cleanCode.isNotEmpty) {
+      matchedLic = allCompanies
+          .where((c) => c.companyCode.trim().toLowerCase() == cleanCode)
+          .firstOrNull;
+    }
+
+    if (matchedLic == null) {
+      return settingsProfile;
+    }
+
+    String firstNonEmpty(String? a, String? b, [String fallback = '']) {
+      if (a != null && a.trim().isNotEmpty) return a.trim();
+      if (b != null && b.trim().isNotEmpty) return b.trim();
+      return fallback;
+    }
+
+    // Legacy 'amada' preserves existing settings/company_profile fields first;
+    // tenant companies prioritize their own CompanyLicense unless overridden by
+    // their own scoped settings/company_profile_<companyCode> document.
+    final bool isDefaultAmada = cleanCode.isEmpty || cleanCode == 'amada';
+    if (isDefaultAmada && settingsProfile != null) {
+      return CompanyProfile(
+        name: firstNonEmpty(settingsProfile.name, matchedLic.companyName, 'Company'),
+        address: firstNonEmpty(settingsProfile.address, matchedLic.address),
+        email: settingsProfile.email?.trim().isNotEmpty == true
+            ? settingsProfile.email!.trim()
+            : matchedLic.ownerEmail,
+        phone: settingsProfile.phone?.trim().isNotEmpty == true
+            ? settingsProfile.phone!.trim()
+            : matchedLic.ownerPhone,
+        logoBase64: (settingsProfile.logoBase64 != null && settingsProfile.logoBase64!.trim().isNotEmpty)
+            ? settingsProfile.logoBase64
+            : matchedLic.logoBase64,
+        geminiApiKey: settingsProfile.geminiApiKey,
+      );
+    }
+
+    final settingsName = (settingsProfile?.name != null &&
+            settingsProfile!.name.trim().isNotEmpty &&
+            settingsProfile.name.trim() != 'Company')
+        ? settingsProfile.name.trim()
+        : null;
+
+    return CompanyProfile(
+      name: firstNonEmpty(settingsName, matchedLic.companyName, 'Company'),
+      address: firstNonEmpty(settingsProfile?.address, matchedLic.address),
+      email: (settingsProfile?.email?.trim().isNotEmpty == true)
+          ? settingsProfile!.email!.trim()
+          : matchedLic.ownerEmail,
+      phone: (settingsProfile?.phone?.trim().isNotEmpty == true)
+          ? settingsProfile!.phone!.trim()
+          : matchedLic.ownerPhone,
+      logoBase64: (settingsProfile?.logoBase64 != null && settingsProfile!.logoBase64!.trim().isNotEmpty)
+          ? settingsProfile.logoBase64
+          : matchedLic.logoBase64,
+      geminiApiKey: settingsProfile?.geminiApiKey,
+    );
+  }
+
+  CompanyProfile? _resolveCurrentCompanyProfile() {
+    return resolveEffectiveCompanyProfile(
+      companyCode: _currentCompanyCode,
+      license: _currentLicense,
+      allCompanies: _allCompanies,
+      settingsProfile: _settingsProfile,
+    );
+  }
+
+  void _recomputeCompanyProfile() {
+    _companyProfile = _resolveCurrentCompanyProfile();
+  }
 
   void clearCurrentLicense() {
     _licenseSubscription?.cancel();
     _currentLicense = null;
+    _settingsProfile = null;
     _companyProfile = null;
     notifyListeners();
   }
@@ -1202,12 +1298,7 @@ class AttendanceProvider with ChangeNotifier {
         name: 'All Companies (Master View)',
         maxUsers: 99999,
       );
-      _companyProfile = CompanyProfile(
-        name: 'All Companies',
-        address: 'Master Multi-Tenant Network',
-        email: 'admin@company.com',
-        phone: '',
-      );
+      _recomputeCompanyProfile();
       notifyListeners();
       return;
     }
@@ -1227,7 +1318,7 @@ class AttendanceProvider with ChangeNotifier {
           _listenToCompanyLicense(_currentCompanyCode);
         } else {
           _currentLicense = null;
-          _companyProfile = null;
+          _recomputeCompanyProfile();
         }
       }
     } else {
@@ -1247,23 +1338,14 @@ class AttendanceProvider with ChangeNotifier {
         _syncProfileFromLicense(lic);
       } else {
         _currentLicense = null;
-        _companyProfile = null;
+        _recomputeCompanyProfile();
       }
       notifyListeners();
     });
   }
 
   void _syncProfileFromLicense(CompanyLicense lic) {
-    if ((lic.logoBase64 != null && lic.logoBase64!.isNotEmpty) || lic.companyName.isNotEmpty) {
-      _companyProfile = CompanyProfile(
-        name: lic.companyName.isNotEmpty ? lic.companyName : (_companyProfile?.name ?? 'Company'),
-        address: lic.address ?? _companyProfile?.address ?? '',
-        email: lic.ownerEmail ?? _companyProfile?.email,
-        phone: lic.ownerPhone ?? _companyProfile?.phone,
-        logoBase64: lic.logoBase64 ?? _companyProfile?.logoBase64,
-        geminiApiKey: _companyProfile?.geminiApiKey,
-      );
-    }
+    _recomputeCompanyProfile();
   }
 
   Future<void> setCompanyCode(String code) async {
@@ -1271,6 +1353,11 @@ class AttendanceProvider with ChangeNotifier {
     if (clean.isEmpty) return;
     final bool changed = _currentCompanyCode != clean;
     _currentCompanyCode = clean;
+    if (changed) {
+      _currentLicense = null;
+      _settingsProfile = null;
+      _companyProfile = null;
+    }
     await loadCompanyLicense(clean);
     if (_currentLicense != null || clean == 'amada' || clean == 'all') {
       try {
@@ -1324,14 +1411,61 @@ class AttendanceProvider with ChangeNotifier {
 
   Future<void> saveCompanyLicense(CompanyLicense license) async {
     await _firebaseService.saveCompanyLicense(license);
-    if (license.companyCode.toLowerCase() == _currentCompanyCode.toLowerCase()) {
+    final licCode = license.companyCode.trim().toLowerCase();
+    final profileForLicense = CompanyProfile(
+      name: license.companyName.isNotEmpty ? license.companyName : 'Company',
+      address: license.address ?? '',
+      email: license.ownerEmail,
+      phone: license.ownerPhone,
+      logoBase64: license.logoBase64,
+      geminiApiKey: licCode == _currentCompanyCode.toLowerCase()
+          ? (_settingsProfile?.geminiApiKey ?? _companyProfile?.geminiApiKey)
+          : null,
+    );
+    if (_firebaseService.isAvailable) {
+      await _firebaseService.saveCompanyProfile(
+        profileForLicense,
+        companyCode: licCode,
+      );
+    }
+    if (licCode == _currentCompanyCode.toLowerCase()) {
       _currentLicense = license;
-      _syncProfileFromLicense(license);
-      if (_firebaseService.isAvailable && _companyProfile != null) {
-        await _firebaseService.saveCompanyProfile(_companyProfile!);
-      }
+      _settingsProfile = profileForLicense;
+      _recomputeCompanyProfile();
       notifyListeners();
     }
+  }
+
+  Future<void> saveCompanySettingsProfile(CompanyProfile profile) async {
+    _settingsProfile = profile;
+    _companyProfile = profile;
+    if (_firebaseService.isAvailable) {
+      await _firebaseService.saveCompanyProfile(
+        profile,
+        companyCode: _currentCompanyCode,
+      );
+      final cleanCode = _currentCompanyCode.trim().toLowerCase();
+      if (cleanCode.isNotEmpty && cleanCode != 'all') {
+        final baseLic = _currentLicense ??
+            _allCompanies
+                .where((c) => c.companyCode.trim().toLowerCase() == cleanCode)
+                .firstOrNull;
+        if (baseLic != null) {
+          final updatedLic = baseLic.copyWith(
+            companyName: profile.name.isNotEmpty ? profile.name : baseLic.companyName,
+            address: profile.address,
+            ownerEmail: profile.email,
+            ownerPhone: profile.phone,
+            logoBase64: profile.logoBase64,
+            overrideLogo: true,
+          );
+          _currentLicense = updatedLic;
+          await _firebaseService.saveCompanyLicense(updatedLic);
+        }
+      }
+    }
+    _recomputeCompanyProfile();
+    notifyListeners();
   }
 
   /// Permanently purges a company and ALL associated data (employees, records, shifts, etc.)
@@ -1687,8 +1821,11 @@ class AttendanceProvider with ChangeNotifier {
       final filterCode = _currentCompanyCode == 'all' ? null : _currentCompanyCode;
 
       _subscriptions.add(
-        _firebaseService.streamCompanyProfile().listen((data) {
-          _companyProfile = data;
+        _firebaseService
+            .streamCompanyProfile(companyCode: _currentCompanyCode)
+            .listen((data) {
+          _settingsProfile = data;
+          _recomputeCompanyProfile();
           _scheduleBatchNotify();
         }),
       );
@@ -1697,6 +1834,17 @@ class AttendanceProvider with ChangeNotifier {
         _firebaseService.streamCompanyLicenses().listen((data) {
           _allCompanies.clear();
           _allCompanies.addAll(data);
+          if (_currentCompanyCode != 'all') {
+            final match = data
+                .where((c) =>
+                    c.companyCode.trim().toLowerCase() ==
+                    _currentCompanyCode.trim().toLowerCase())
+                .firstOrNull;
+            if (match != null) {
+              _currentLicense = match;
+            }
+          }
+          _recomputeCompanyProfile();
           _scheduleBatchNotify();
         }),
       );

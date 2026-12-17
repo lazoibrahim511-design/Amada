@@ -247,7 +247,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                           geminiApiKey: newKey,
                         );
                       }
-                      await provider.firebaseService.saveCompanyProfile(updatedProfile);
+                      await provider.firebaseService.saveCompanyProfile(
+                        updatedProfile,
+                        companyCode: provider.currentCompanyCode,
+                      );
                     } catch (_) {}
                     if (!mounted) return;
                     setState(() => _apiKey = newKey);

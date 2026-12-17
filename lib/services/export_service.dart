@@ -27,10 +27,10 @@ class ExportService {
 
     // Add Company Profile info if available
     if (profile != null) {
-      if (profile.logoBase64 != null && profile.logoBase64!.isNotEmpty) {
+      final logoBytes = _decodeLogoBytes(profile.logoBase64);
+      if (logoBytes != null) {
         try {
-          final Uint8List imageBytes = base64Decode(profile.logoBase64!);
-          final picture = sheet.pictures.addStream(rowOffset, 1, imageBytes);
+          final picture = sheet.pictures.addStream(rowOffset, 1, logoBytes);
           picture.height = 60;
           picture.width = 60;
           // Just shift row offset down a bit more
@@ -1441,11 +1441,28 @@ class ExportService {
     return _formatPdfMinsHHMM(mins, dashOnZero: dashOnZero);
   }
 
-  static pw.Widget? _decodePdfLogo(CompanyProfile? profile, {double size = 40}) {
-    final raw = profile?.logoBase64;
-    if (raw == null || raw.isEmpty) return null;
+  static Uint8List? _decodeLogoBytes(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
     try {
-      return pw.Image(pw.MemoryImage(base64Decode(raw)), width: size, height: size);
+      var cleaned = raw.trim();
+      final commaIdx = cleaned.indexOf('base64,');
+      if (commaIdx != -1) {
+        cleaned = cleaned.substring(commaIdx + 7);
+      }
+      cleaned = cleaned.replaceAll(RegExp(r'\s+'), '');
+      if (cleaned.isEmpty) return null;
+      return base64Decode(cleaned);
+    } catch (e) {
+      debugPrint('Could not decode logo bytes: $e');
+      return null;
+    }
+  }
+
+  static pw.Widget? _decodePdfLogo(CompanyProfile? profile, {double size = 40}) {
+    final bytes = _decodeLogoBytes(profile?.logoBase64);
+    if (bytes == null) return null;
+    try {
+      return pw.Image(pw.MemoryImage(bytes), width: size, height: size);
     } catch (e) {
       debugPrint('Could not decode pdf logo: $e');
       return null;
@@ -1775,15 +1792,7 @@ class ExportService {
       sumOvertime += r['overtime'] as int? ?? 0;
     }
 
-    pw.Widget? logoWidget;
-    if (profile?.logoBase64 != null && profile!.logoBase64!.isNotEmpty) {
-      try {
-        final image = pw.MemoryImage(base64Decode(profile.logoBase64!));
-        logoWidget = pw.Image(image, width: 42, height: 42);
-      } catch (e) {
-        debugPrint('Could not decode pdf logo: $e');
-      }
-    }
+    final logoWidget = _decodePdfLogo(profile, size: 42);
 
     pw.Widget buildKpiBox(String label, String value, PdfColor accent, PdfColor bg) {
       return pw.Expanded(
@@ -2303,10 +2312,28 @@ class ExportService {
 
     int row = 1;
     if (profile != null) {
-      sheet.getRangeByIndex(row, 1).setText(profile.name);
-      sheet.getRangeByIndex(row, 1).cellStyle.bold = true;
-      sheet.getRangeByIndex(row, 1).cellStyle.fontSize = 13;
-      row++;
+      final logoBytes = _decodeLogoBytes(profile.logoBase64);
+      if (logoBytes != null) {
+        try {
+          final picture = sheet.pictures.addStream(row, 1, logoBytes);
+          picture.height = 54;
+          picture.width = 54;
+          row += 3;
+        } catch (e) {
+          debugPrint('Could not add image to excel: $e');
+        }
+      }
+      if (profile.name.isNotEmpty) {
+        sheet.getRangeByIndex(row, 1).setText(profile.name);
+        sheet.getRangeByIndex(row, 1).cellStyle.bold = true;
+        sheet.getRangeByIndex(row, 1).cellStyle.fontSize = 13;
+        row++;
+      }
+      if (profile.address.isNotEmpty) {
+        sheet.getRangeByIndex(row, 1).setText(profile.address);
+        sheet.getRangeByIndex(row, 1).cellStyle.fontSize = 10;
+        row++;
+      }
     }
 
     sheet
@@ -2642,15 +2669,7 @@ class ExportService {
       }
     }
 
-    pw.Widget? logoWidget;
-    if (profile?.logoBase64 != null && profile!.logoBase64!.isNotEmpty) {
-      try {
-        final image = pw.MemoryImage(base64Decode(profile.logoBase64!));
-        logoWidget = pw.Image(image, width: 44, height: 44);
-      } catch (e) {
-        debugPrint('Could not decode pdf logo: $e');
-      }
-    }
+    final logoWidget = _decodePdfLogo(profile, size: 44);
 
     pw.Widget smartText(
       String text, {
@@ -3684,11 +3703,29 @@ class ExportService {
     }
 
     int row = 1;
-    if (profile != null && profile.name.isNotEmpty) {
-      sheet.getRangeByIndex(row, 1).setText(profile.name);
-      sheet.getRangeByIndex(row, 1).cellStyle.bold = true;
-      sheet.getRangeByIndex(row, 1).cellStyle.fontSize = 14;
-      row++;
+    if (profile != null) {
+      final logoBytes = _decodeLogoBytes(profile.logoBase64);
+      if (logoBytes != null) {
+        try {
+          final picture = sheet.pictures.addStream(row, 1, logoBytes);
+          picture.height = 54;
+          picture.width = 54;
+          row += 3;
+        } catch (e) {
+          debugPrint('Could not add image to excel: $e');
+        }
+      }
+      if (profile.name.isNotEmpty) {
+        sheet.getRangeByIndex(row, 1).setText(profile.name);
+        sheet.getRangeByIndex(row, 1).cellStyle.bold = true;
+        sheet.getRangeByIndex(row, 1).cellStyle.fontSize = 14;
+        row++;
+      }
+      if (profile.address.isNotEmpty) {
+        sheet.getRangeByIndex(row, 1).setText(profile.address);
+        sheet.getRangeByIndex(row, 1).cellStyle.fontSize = 10;
+        row++;
+      }
     }
 
     final startStr = DateFormat('yyyy-MM-dd').format(startDate);
@@ -4680,6 +4717,18 @@ class ExportService {
     int rowOffset = 1;
     final totalCols = fieldsToRender.length + 1;
 
+    final logoBytes = _decodeLogoBytes(profile?.logoBase64);
+    if (logoBytes != null) {
+      try {
+        final picture = sheet.pictures.addStream(rowOffset, 1, logoBytes);
+        picture.height = 54;
+        picture.width = 54;
+        rowOffset += 3;
+      } catch (e) {
+        debugPrint('Could not add image to excel: $e');
+      }
+    }
+
     final titleRange = sheet.getRangeByIndex(rowOffset, 1, rowOffset, totalCols);
     titleRange.merge();
     titleRange.setText(
@@ -4689,6 +4738,15 @@ class ExportService {
     titleRange.cellStyle.fontSize = 14;
     titleRange.cellStyle.fontColor = '#0F172A';
     rowOffset++;
+
+    if (profile != null && profile.address.isNotEmpty) {
+      final addrRange = sheet.getRangeByIndex(rowOffset, 1, rowOffset, totalCols);
+      addrRange.merge();
+      addrRange.setText(profile.address);
+      addrRange.cellStyle.fontSize = 10;
+      addrRange.cellStyle.fontColor = '#475569';
+      rowOffset++;
+    }
 
     final metaRange = sheet.getRangeByIndex(rowOffset, 1, rowOffset, totalCols);
     metaRange.merge();
