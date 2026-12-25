@@ -810,82 +810,83 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
-    return ClipRRect(
-      borderRadius: const BorderRadius.only(
-        topLeft: Radius.circular(28),
-        topRight: Radius.circular(28),
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 14,
+        right: 14,
+        bottom: bottomPadding > 0 ? bottomPadding + 8 : 14,
       ),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
-        child: Container(
-          padding: EdgeInsets.only(
-            left: 10,
-            right: 10,
-            top: 10,
-            bottom: bottomPadding > 0 ? bottomPadding + 6 : 14,
-          ),
-          decoration: BoxDecoration(
-            color: isDark
-                ? const Color(0xFF0F172A).withValues(alpha: 0.92)
-                : Colors.white.withValues(alpha: 0.94),
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(28),
-              topRight: Radius.circular(28),
-            ),
-            border: Border(
-              top: BorderSide(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : const Color(0xFFE2E8F0).withValues(alpha: 0.9),
-                width: 1,
+      child: Center(
+        heightFactor: 1.0,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(50),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF1E293B).withValues(alpha: 0.96)
+                      : Colors.white.withValues(alpha: 0.98),
+                  borderRadius: BorderRadius.circular(50),
+                  border: Border.all(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.1)
+                        : const Color(0xFFE2E8F0),
+                    width: 1,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF0A2342).withValues(alpha: isDark ? 0.4 : 0.14),
+                      blurRadius: 28,
+                      spreadRadius: -4,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _buildNavItem(
+                      0,
+                      Icons.home_outlined,
+                      Icons.home_rounded,
+                      provider.translate('home'),
+                    ),
+                    if (!kIsWeb)
+                      _buildNavItem(
+                        1,
+                        Icons.schedule_outlined,
+                        Icons.schedule_rounded,
+                        provider.translate('clock'),
+                      ),
+                    if (provider.hasModule(AppModules.history))
+                      _buildNavItem(
+                        2,
+                        Icons.history_outlined,
+                        Icons.history_rounded,
+                        provider.translate('history'),
+                      ),
+                    if (provider.hasModule(AppModules.payroll))
+                      _buildNavItem(
+                        3,
+                        Icons.receipt_long_outlined,
+                        Icons.receipt_long_rounded,
+                        provider.translate('payroll'),
+                      ),
+                    if (provider.hasModule(AppModules.requests))
+                      _buildNavItem(
+                        4,
+                        Icons.event_note_outlined,
+                        Icons.event_note_rounded,
+                        provider.translate('requests'),
+                      ),
+                  ],
+                ),
               ),
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.06),
-                blurRadius: 20,
-                offset: const Offset(0, -4),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _buildNavItem(
-                0,
-                Icons.home_outlined,
-                Icons.home_rounded,
-                provider.translate('home'),
-              ),
-              if (!kIsWeb)
-                _buildNavItem(
-                  1,
-                  Icons.access_time_outlined,
-                  Icons.access_time_filled,
-                  provider.translate('clock'),
-                ),
-              if (provider.hasModule(AppModules.history))
-                _buildNavItem(
-                  2,
-                  Icons.history_outlined,
-                  Icons.history_rounded,
-                  provider.translate('history'),
-                ),
-              if (provider.hasModule(AppModules.payroll))
-                _buildNavItem(
-                  3,
-                  Icons.attach_money_outlined,
-                  Icons.attach_money,
-                  provider.translate('payroll'),
-                ),
-              if (provider.hasModule(AppModules.requests))
-                _buildNavItem(
-                  4,
-                  Icons.description_outlined,
-                  Icons.description,
-                  provider.translate('requests'),
-                ),
-            ],
           ),
         ),
       ),
@@ -908,89 +909,73 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
         onTabSelected(index);
       },
       behavior: HitTestBehavior.opaque,
-      child: AnimatedSwitcher(
+      child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, anim) => FadeTransition(
-          opacity: anim,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.90, end: 1.0).animate(anim),
-            child: child,
-          ),
-        ),
-        child: isSelected
-            ? Container(
-                key: ValueKey('nav_sel_$index'),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF00F0D8), Color(0xFF00BD96)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.35),
-                    width: 1,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF00BD96).withValues(alpha: isDark ? 0.40 : 0.30),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
+        curve: Curves.easeOutCubic,
+        padding: isSelected
+            ? const EdgeInsets.symmetric(horizontal: 14, vertical: 8)
+            : const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: isSelected
+            ? BoxDecoration(
+                gradient: LinearGradient(
+                  colors: isDark
+                      ? const [Color(0xFF00F0D8), Color(0xFF00CBB4)]
+                      : const [Color(0xFF00E5CE), Color(0xFF00BFA5)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      icon,
-                      color: const Color(0xFF0A2342),
-                      size: 19,
+                borderRadius: BorderRadius.circular(50),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF00BFA5).withValues(alpha: isDark ? 0.42 : 0.35),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              )
+            : null,
+        child: isSelected
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, color: const Color(0xFF0A2342), size: 19),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      color: Color(0xFF0A2342),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
                     ),
-                    const SizedBox(width: 6),
-                    Text(
+                  ),
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                    size: 19,
+                  ),
+                  const SizedBox(height: 2),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
                       label,
-                      style: const TextStyle(
-                        color: Color(0xFF0A2342),
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
                         letterSpacing: -0.2,
                       ),
                     ),
-                  ],
-                ),
-              )
-            : Padding(
-                key: ValueKey('nav_unsel_$index'),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      icon,
-                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                      size: 22,
-                    ),
-                    const SizedBox(height: 3),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        style: TextStyle(
-                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
       ),
     );

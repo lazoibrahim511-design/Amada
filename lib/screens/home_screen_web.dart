@@ -6,11 +6,12 @@ import '../providers/attendance_provider.dart';
 import '../models/company_license.dart';
 import '../models/hr_models.dart';
 import '../widgets/dashboard_widgets.dart';
-import '../widgets/order_management_widgets.dart';
 import '../widgets/new_request_dialog.dart';
 import '../widgets/payslip_dialog.dart';
+import '../widgets/avatar_image_helper.dart';
 import '../screens/requests_screen.dart';
 import '../screens/history_screen.dart';
+import '../screens/main_navigation_screen.dart';
 import '../services/web_notification_helper.dart';
 
 class HomeScreenWeb extends StatefulWidget {
@@ -321,95 +322,169 @@ class _HomeScreenWebState extends State<HomeScreenWeb> {
     final shift = provider.shifts.where((s) => s.id == group?.shiftId).firstOrNull;
     final shiftTitle = shift != null
         ? '${shift.name} (${shift.startTime} - ${shift.endTime})'
-        : 'Standard Shift (09:00 - 17:00)';
+        : '09:00 - 17:00';
 
     String checkInStr = '--:--';
     String checkOutStr = '--:--';
-    String durationStr = '0h 0m';
+    String durationStr = '00:00';
 
     if (isClockedIn && provider.activeRecord != null) {
-      checkInStr = DateFormat('hh:mm a').format(provider.activeRecord!.checkIn);
+      checkInStr = DateFormat('HH:mm').format(provider.activeRecord!.checkIn);
       final elapsed = now.difference(provider.activeRecord!.checkIn);
-      final h = elapsed.inHours;
-      final m = elapsed.inMinutes.remainder(60);
-      durationStr = '${h}h ${m}m';
+      final h = elapsed.inHours.toString().padLeft(2, '0');
+      final m = elapsed.inMinutes.remainder(60).toString().padLeft(2, '0');
+      durationStr = '$h:$m';
     } else if (todayRecord != null) {
-      checkInStr = DateFormat('hh:mm a').format(todayRecord.checkIn);
+      checkInStr = DateFormat('HH:mm').format(todayRecord.checkIn);
       if (todayRecord.checkOut != null) {
-        checkOutStr = DateFormat('hh:mm a').format(todayRecord.checkOut!);
-        durationStr = todayRecord.durationString;
+        checkOutStr = DateFormat('HH:mm').format(todayRecord.checkOut!);
+        final h = todayRecord.duration.inHours.toString().padLeft(2, '0');
+        final m = todayRecord.duration.inMinutes.remainder(60).toString().padLeft(2, '0');
+        durationStr = '$h:$m';
       }
     }
+
+    final borderColor = isClockedIn
+        ? const Color(0xFF00BFA5).withValues(alpha: 0.45)
+        : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0));
+    final statusColor = isClockedIn ? const Color(0xFF10B981) : (isDark ? Colors.white60 : const Color(0xFF64748B));
+    final statusText = isClockedIn
+        ? provider.translate('clocked_in')
+        : (todayRecord?.checkOut != null
+            ? provider.translate('completed')
+            : provider.translate('clocked_out'));
 
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isClockedIn
-              ? const Color(0xFF10B981).withValues(alpha: 0.45)
-              : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-          width: isClockedIn ? 1.5 : 1,
-        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: borderColor, width: isClockedIn ? 1.4 : 1),
         boxShadow: [
           BoxShadow(
-            color: isClockedIn
-                ? const Color(0xFF10B981).withValues(alpha: 0.08)
-                : Colors.black.withValues(alpha: 0.03),
-            blurRadius: 16,
+            color: const Color(0xFF0A2342).withValues(alpha: isDark ? 0.25 : 0.04),
+            blurRadius: 18,
             offset: const Offset(0, 4),
           ),
         ],
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isCompact = constraints.maxWidth < 720;
+          final isCompact = constraints.maxWidth < 740;
 
-          final statusSection = Row(
-            mainAxisSize: MainAxisSize.min,
+          final leftInfo = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 12,
-                height: 12,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isClockedIn ? const Color(0xFF10B981) : const Color(0xFF94A3B8),
-                  boxShadow: isClockedIn
-                      ? [
-                          BoxShadow(
-                            color: const Color(0xFF10B981).withValues(alpha: 0.6),
-                            blurRadius: 8,
-                            spreadRadius: 2,
-                          ),
-                        ]
-                      : null,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(
-                    provider.translate('current_status'),
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: isDark ? 0.18 : 0.12),
+                      borderRadius: BorderRadius.circular(50),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          statusText,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? Colors.white : const Color(0xFF0A2342),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  Text(
-                    isClockedIn
-                        ? provider.translate('clocked_in')
-                        : (todayRecord?.checkOut != null
-                            ? 'Completed Today'
-                            : provider.translate('clocked_out')),
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: isClockedIn
-                          ? const Color(0xFF10B981)
-                          : (isDark ? Colors.white : const Color(0xFF0F172A)),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(50),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.schedule_rounded, size: 14, color: Color(0xFF00BFA5)),
+                        const SizedBox(width: 5),
+                        Text(
+                          '${provider.translate('home_shift_label')}: $shiftTitle',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? Colors.white70 : const Color(0xFF0A2342),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(50),
+                      border: Border.all(
+                        color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.login_rounded, size: 15, color: Color(0xFF10B981)),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${provider.translate('home_check_in')}: $checkInStr',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? Colors.white : const Color(0xFF0A2342),
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(50),
+                      border: Border.all(
+                        color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.logout_rounded, size: 15, color: isDark ? Colors.white54 : const Color(0xFF64748B)),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${provider.translate('home_check_out')}: $checkOutStr',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? Colors.white70 : const Color(0xFF475569),
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -417,141 +492,59 @@ class _HomeScreenWebState extends State<HomeScreenWeb> {
             ],
           );
 
-          final timePills = Wrap(
-            spacing: 16,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          final elapsedDisplay = Column(
+            crossAxisAlignment: isCompact ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              _buildTimeBadge(
-                label: 'Check In',
-                time: checkInStr,
-                icon: Icons.login_rounded,
-                color: const Color(0xFF10B981),
-                isDark: isDark,
+              Text(
+                provider.translate('home_elapsed_shift'),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                ),
               ),
-              _buildTimeBadge(
-                label: 'Check Out',
-                time: checkOutStr,
-                icon: Icons.logout_rounded,
-                color: const Color(0xFFF59E0B),
-                isDark: isDark,
-              ),
-              _buildTimeBadge(
-                label: 'Duration',
-                time: durationStr,
-                icon: Icons.timer_outlined,
-                color: const Color(0xFF10B981),
-                isDark: isDark,
+              const SizedBox(height: 2),
+              Text(
+                durationStr,
+                style: TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                  color: isDark ? Colors.white : const Color(0xFF0A2342),
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ],
-          );
-
-          final shiftBadge = Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.schedule_rounded,
-                  size: 15,
-                  color: Color(0xFF10B981),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  shiftTitle,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? Colors.white70 : const Color(0xFF475569),
-                  ),
-                ),
-              ],
-            ),
           );
 
           if (isCompact) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    statusSection,
-                    shiftBadge,
-                  ],
-                ),
+                leftInfo,
                 const SizedBox(height: 16),
-                timePills,
+                Divider(height: 1, color: isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
+                const SizedBox(height: 14),
+                elapsedDisplay,
               ],
             );
           }
 
           return Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  statusSection,
-                  const SizedBox(width: 28),
-                  timePills,
-                ],
+              Expanded(child: leftInfo),
+              Container(
+                width: 1,
+                height: 54,
+                margin: const EdgeInsets.symmetric(horizontal: 28),
+                color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
               ),
-              shiftBadge,
+              elapsedDisplay,
             ],
           );
         },
       ),
-    );
-  }
-
-  Widget _buildTimeBadge({
-    required String label,
-    required String time,
-    required IconData icon,
-    required Color color,
-    required bool isDark,
-  }) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(icon, size: 14, color: color),
-        ),
-        const SizedBox(width: 8),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
-              ),
-            ),
-            Text(
-              time,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: isDark ? Colors.white : const Color(0xFF1E293B),
-              ),
-            ),
-          ],
-        ),
-      ],
     );
   }
 
@@ -563,32 +556,134 @@ class _HomeScreenWebState extends State<HomeScreenWeb> {
     final screenWidth = MediaQuery.of(context).size.width;
     final currentUser = provider.currentEmployee;
 
-    final daysWorkedCard = OrderMetricCard(
+    final daysWorkedCard = _buildStitchKpiCard(
       title: provider.translate('days_worked'),
-      value: '${provider.daysWorked} days',
-      icon: Icons.calendar_today_rounded,
+      value: '${provider.daysWorked}',
+      icon: Icons.event_available_rounded,
+      accent: const Color(0xFF8B5CF6),
+      caption: provider.translate('home_this_month'),
+      captionTinted: false,
+      isDark: isDark,
     );
 
-    final weeklyHoursCard = OrderMetricCard(
+    final weeklyHoursCard = _buildStitchKpiCard(
       title: provider.translate('weekly_hours'),
-      value: '${provider.weeklyHours.toStringAsFixed(1)} hrs',
-      icon: Icons.access_time_filled_rounded,
+      value: '${provider.weeklyHours.toStringAsFixed(1)}h',
+      icon: Icons.schedule_rounded,
+      accent: const Color(0xFF38BDF8),
+      caption: '/ 40.0h',
+      captionTinted: false,
+      isDark: isDark,
     );
 
-    final overtimeCard = OrderMetricCard(
+    final overtimeCard = _buildStitchKpiCard(
       title: provider.translate('overtime'),
-      value: '${provider.overtimeHours.toStringAsFixed(1)} hrs',
-      icon: Icons.trending_up_rounded,
+      value: '${provider.overtimeHours.toStringAsFixed(1)}h',
+      icon: Icons.more_time_rounded,
+      accent: const Color(0xFFF59E0B),
+      caption: provider.translate('home_approved'),
+      captionTinted: provider.overtimeHours > 0,
+      isDark: isDark,
     );
 
     final leaveBalance = currentUser != null
         ? provider.getEffectiveAnnualLeaveBalance(currentUser)
         : 0.0;
     final leaveDays = (leaveBalance / 8.0).toStringAsFixed(1);
-    final leaveCard = OrderMetricCard(
-      title: provider.translate('remain_balance'),
-      value: '$leaveBalance hrs ($leaveDays d)',
-      icon: Icons.beach_access_rounded,
+    final leaveRatio = (leaveBalance / 160.0).clamp(0.0, 1.0);
+    final leaveCard = Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0),
+        ),
+        boxShadow: [
+          if (!isDark)
+            BoxShadow(
+              color: const Color(0xFF0A2342).withValues(alpha: 0.04),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
+            ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  provider.translate('remain_balance'),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF00BFA5).withValues(alpha: isDark ? 0.2 : 0.12),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: const Icon(Icons.beach_access_rounded, size: 20, color: Color(0xFF00BFA5)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '${leaveBalance.toStringAsFixed(1)}h',
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                  color: isDark ? Colors.white : const Color(0xFF0A2342),
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              Text(
+                '$leaveDays d',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(50),
+            child: Container(
+              height: 6,
+              color: isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFF1F5F9),
+              alignment: AlignmentDirectional.centerStart,
+              child: FractionallySizedBox(
+                widthFactor: leaveRatio,
+                child: Container(
+                  decoration: const BoxDecoration(
+                    borderRadius: BorderRadius.all(Radius.circular(50)),
+                    gradient: LinearGradient(colors: [Color(0xFF00E5CE), Color(0xFF00BFA5)]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
 
     if (screenWidth >= 1150) {
@@ -1283,19 +1378,102 @@ class _HomeScreenWebState extends State<HomeScreenWeb> {
   // EXECUTIVE & HR COMPANY DASHBOARD (FOR HR / ADMIN / SUPERVISOR)
   // ===========================================================================
 
+  // ===========================================================================
+  // COMPANY HR / ADMIN DASHBOARD (Stitch Canvas Layout, No Check-In Button)
+  // ===========================================================================
+
+  void _navigateToTab(BuildContext context, int index) {
+    final nav = context.findAncestorStateOfType<MainNavigationScreenState>();
+    if (nav != null) {
+      nav.onTabSelected(index);
+    }
+  }
+
+  bool _isRecordLate(AttendanceProvider provider, dynamic record) {
+    final emp = provider.employees
+        .where((e) => e.id == record.employeeId)
+        .firstOrNull;
+    if (emp == null) return false;
+    final grp = provider.groups.where((g) => g.id == emp.groupId).firstOrNull;
+    final shift = provider.shifts.where((s) => s.id == grp?.shiftId).firstOrNull;
+    if (shift == null) return false;
+    final parts = shift.startTime.split(':');
+    if (parts.length < 2) return false;
+    final sh = int.tryParse(parts[0]) ?? 9;
+    final sm = int.tryParse(parts[1]) ?? 0;
+    final checkIn = record.checkIn as DateTime;
+    final scheduledStart = DateTime(checkIn.year, checkIn.month, checkIn.day, sh, sm);
+    final grace = shift.forgivenessOfDelay;
+    return checkIn.isAfter(scheduledStart.add(Duration(minutes: grace)));
+  }
+
   Widget _buildCompanyDashboard(
     BuildContext context,
     AttendanceProvider provider,
     bool isDark,
   ) {
+    final now = DateTime.now();
+    final todayRecords = provider.allCompanyRecords.where((r) =>
+        (r.checkIn.year == now.year &&
+            r.checkIn.month == now.month &&
+            r.checkIn.day == now.day) ||
+        (r.checkOut == null && now.difference(r.checkIn).inHours.abs() < 24)).toList();
+
+    final presentIds = todayRecords
+        .where((r) => r.employeeId != null)
+        .map((r) => r.employeeId!)
+        .toSet();
+
+    final lateIds = todayRecords
+        .where((r) => r.employeeId != null && _isRecordLate(provider, r))
+        .map((r) => r.employeeId!)
+        .toSet();
+
+    final onLeaveIds = provider.allCompanyRequests
+        .where((req) => req.status == 'Approved' && req.employeeId != null)
+        .where((req) {
+          final todayStr = DateFormat('MMMM d').format(now);
+          return req.date.contains(todayStr);
+        })
+        .map((req) => req.employeeId!)
+        .toSet()
+        .difference(presentIds);
+
+    final pendingReqsCount = provider.allCompanyRequests
+        .where((req) => req.status == 'Pending')
+        .length;
+
+    final startOfToday = DateTime(now.year, now.month, now.day);
+    final missingCheckoutsCount = provider.allCompanyRecords
+        .where((r) => r.checkOut == null && r.checkIn.isBefore(startOfToday))
+        .length;
+
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildCompanyHeader(context, provider, isDark),
-        const SizedBox(height: 28),
-        _buildCompanyMetricCards(context, provider, isDark),
-        const SizedBox(height: 28),
-        _buildCompanyDashboardWidgets(context, provider),
+        const SizedBox(height: 20),
+        _buildCompanyMetricCards(
+          context,
+          provider,
+          isDark,
+          presentCount: presentIds.length,
+          lateCount: lateIds.length,
+          onLeaveCount: onLeaveIds.length,
+        ),
+        const SizedBox(height: 16),
+        _buildCompanyQuickActionsStrip(context, provider, isDark, pendingReqsCount),
+        const SizedBox(height: 20),
+        _buildCompanyDashboardWidgets(
+          context,
+          provider,
+          isDark,
+          todayRecords: todayRecords,
+          presentIds: presentIds,
+          pendingReqsCount: pendingReqsCount,
+          lateCount: lateIds.length,
+          missingCheckoutsCount: missingCheckoutsCount,
+        ),
         const SizedBox(height: 80),
       ],
     );
@@ -1323,17 +1501,17 @@ class _HomeScreenWebState extends State<HomeScreenWeb> {
             Text(
               provider.translate('attendance_management'),
               style: TextStyle(
-                fontSize: 28,
+                fontSize: 26,
                 fontWeight: FontWeight.w800,
-                letterSpacing: -0.6,
-                color: isDark ? Colors.white : const Color(0xFF1E2022),
+                letterSpacing: -0.5,
+                color: isDark ? Colors.white : const Color(0xFF0A2342),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 2),
             Text(
               '${provider.translate('welcome_back')}, $userName!',
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 13.5,
                 fontWeight: FontWeight.w500,
                 color: isDark ? Colors.white60 : const Color(0xFF64748B),
               ),
@@ -1341,39 +1519,34 @@ class _HomeScreenWebState extends State<HomeScreenWeb> {
           ],
         ),
 
-        // Desktop workspace date & tracking status badge
+        // Full capsule date pill with live green dot (Stitch Canvas)
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1E293B) : Colors.white,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(50),
             border: Border.all(
               color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
             ),
             boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
+              if (!isDark)
+                BoxShadow(
+                  color: const Color(0xFF0A2342).withValues(alpha: 0.04),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
             ],
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 8,
-                height: 8,
+                width: 9,
+                height: 9,
                 decoration: const BoxDecoration(
                   color: Color(0xFF10B981),
                   shape: BoxShape.circle,
                 ),
-              ),
-              const SizedBox(width: 8),
-              Icon(
-                Icons.calendar_today_rounded,
-                size: 14,
-                color: isDark ? Colors.white70 : const Color(0xFF64748B),
               ),
               const SizedBox(width: 8),
               Text(
@@ -1381,7 +1554,8 @@ class _HomeScreenWebState extends State<HomeScreenWeb> {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: isDark ? Colors.white : const Color(0xFF1E293B),
+                  color: isDark ? Colors.white : const Color(0xFF0A2342),
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
@@ -1394,167 +1568,821 @@ class _HomeScreenWebState extends State<HomeScreenWeb> {
   Widget _buildCompanyMetricCards(
     BuildContext context,
     AttendanceProvider provider,
-    bool isDark,
-  ) {
+    bool isDark, {
+    required int presentCount,
+    required int lateCount,
+    required int onLeaveCount,
+  }) {
     final totalEmployees = provider.employees.length;
-    final now = DateTime.now();
+    final presentPct = totalEmployees > 0 ? ((presentCount * 100) / totalEmployees).round() : 0;
+    final latePct = presentCount > 0 ? ((lateCount * 100) / presentCount).round() : 0;
 
-    final presentIds = provider.allCompanyRecords
-        .where(
-          (r) =>
-              ((r.checkIn.year == now.year &&
-                r.checkIn.month == now.month &&
-                r.checkIn.day == now.day) ||
-               (r.checkOut == null && now.difference(r.checkIn).inHours.abs() < 24)) &&
-              r.employeeId != null,
-        )
-        .map((r) => r.employeeId!)
-        .toSet();
+    final cards = [
+      _buildStitchKpiCard(
+        title: provider.translate('total_staff'),
+        value: '$totalEmployees',
+        icon: Icons.groups_outlined,
+        accent: const Color(0xFF38BDF8),
+        caption: provider.translate('home_today'),
+        captionTinted: false,
+        isDark: isDark,
+      ),
+      _buildStitchKpiCard(
+        title: provider.translate('present_today'),
+        value: '$presentCount',
+        icon: Icons.check_circle_outline_rounded,
+        accent: const Color(0xFF10B981),
+        caption: provider
+            .translate('home_of_total')
+            .replaceAll('{present}', '$presentCount')
+            .replaceAll('{total}', '$totalEmployees')
+            .replaceAll('{pct}', '$presentPct'),
+        captionTinted: true,
+        isDark: isDark,
+      ),
+      _buildStitchKpiCard(
+        title: provider.translate('home_late_arrivals'),
+        value: '$lateCount',
+        icon: Icons.schedule_rounded,
+        accent: const Color(0xFFF59E0B),
+        caption: provider.translate('home_pct_of_active').replaceAll('{pct}', '$latePct'),
+        captionTinted: lateCount > 0,
+        isDark: isDark,
+      ),
+      _buildStitchKpiCard(
+        title: provider.translate('on_leave'),
+        value: '$onLeaveCount',
+        icon: Icons.beach_access_outlined,
+        accent: const Color(0xFF8B5CF6),
+        caption: provider.translate('home_today'),
+        captionTinted: false,
+        isDark: isDark,
+      ),
+    ];
 
-    final onLeaveIds = provider.allCompanyRequests
-        .where((req) => req.status == 'Approved' && req.employeeId != null)
-        .where((req) {
-          final todayStr = DateFormat('MMMM d').format(now);
-          return req.date.contains(todayStr);
-        })
-        .map((req) => req.employeeId!)
-        .toSet();
-
-    final actuallyOnLeaveIds = onLeaveIds.difference(presentIds);
-    final presentToday = presentIds.length;
-    final onLeave = actuallyOnLeaveIds.length;
-    final absent = (totalEmployees - presentToday - onLeave).clamp(
-      0,
-      totalEmployees,
+    return LayoutBuilder(
+      builder: (_, box) {
+        if (box.maxWidth >= 1020) {
+          return Row(
+            children: [
+              for (int i = 0; i < cards.length; i++) ...[
+                Expanded(child: cards[i]),
+                if (i < cards.length - 1) const SizedBox(width: 16),
+              ],
+            ],
+          );
+        } else if (box.maxWidth >= 640) {
+          return Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(child: cards[0]),
+                  const SizedBox(width: 14),
+                  Expanded(child: cards[1]),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(child: cards[2]),
+                  const SizedBox(width: 14),
+                  Expanded(child: cards[3]),
+                ],
+              ),
+            ],
+          );
+        }
+        return Column(
+          children: [
+            for (int i = 0; i < cards.length; i++) ...[
+              cards[i],
+              if (i < cards.length - 1) const SizedBox(height: 12),
+            ],
+          ],
+        );
+      },
     );
+  }
 
-    final screenWidth = MediaQuery.of(context).size.width;
-
-    final staffCard = OrderMetricCard(
-      title: provider.translate('total_staff'),
-      value: '$totalEmployees',
-      icon: Icons.groups_outlined,
-      accentColor: const Color(0xFF2E65FF),
-    );
-
-    final presentCard = OrderMetricCard(
-      title: '${provider.translate('present_today')} ($absent ${provider.translate('absent')})',
-      value: '$presentToday',
-      icon: Icons.check_circle_outline_rounded,
-      accentColor: const Color(0xFF10B981),
-    );
-
-    final leaveCard = OrderMetricCard(
-      title: provider.translate('on_leave'),
-      value: '$onLeave',
-      icon: Icons.flight_takeoff_rounded,
-      accentColor: const Color(0xFFF59E0B),
-    );
-
-    final completionCard = OrderCompletionCard(
-      title: provider.translate('attendance_overview'),
-      completedCount: presentToday,
-      totalCount: totalEmployees > 0 ? totalEmployees : 1,
-    );
-
-    if (screenWidth >= 1150) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(flex: 1, child: staffCard),
-          const SizedBox(width: 18),
-          Expanded(flex: 1, child: presentCard),
-          const SizedBox(width: 18),
-          Expanded(flex: 1, child: leaveCard),
-          const SizedBox(width: 18),
-          Expanded(flex: 2, child: completionCard),
+  Widget _buildStitchKpiCard({
+    required String title,
+    required String value,
+    required IconData icon,
+    required Color accent,
+    required String caption,
+    required bool captionTinted,
+    required bool isDark,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0),
+        ),
+        boxShadow: [
+          if (!isDark)
+            BoxShadow(
+              color: const Color(0xFF0A2342).withValues(alpha: 0.04),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
+            ),
         ],
-      );
-    } else if (screenWidth >= 760) {
-      return Column(
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             children: [
-              Expanded(child: staffCard),
-              const SizedBox(width: 16),
-              Expanded(child: presentCard),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: isDark ? 0.2 : 0.12),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(icon, size: 20, color: accent),
+              ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(child: leaveCard),
-              const SizedBox(width: 16),
-              Expanded(child: completionCard),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.6,
+                  color: isDark ? Colors.white : const Color(0xFF0A2342),
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              Flexible(
+                child: captionTinted
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: isDark ? 0.2 : 0.12),
+                          borderRadius: BorderRadius.circular(50),
+                        ),
+                        child: Text(
+                          caption,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? Colors.white : const Color(0xFF0A2342),
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      )
+                    : Text(
+                        caption,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+              ),
             ],
           ),
         ],
-      );
-    } else {
-      return Column(
-        children: [
-          staffCard,
-          const SizedBox(height: 14),
-          presentCard,
-          const SizedBox(height: 14),
-          leaveCard,
-          const SizedBox(height: 14),
-          completionCard,
-        ],
-      );
-    }
+      ),
+    );
+  }
+
+  Widget _buildCompanyQuickActionsStrip(
+    BuildContext context,
+    AttendanceProvider provider,
+    bool isDark,
+    int pendingReqsCount,
+  ) {
+    final actions = <(IconData, Color, String, int)>[
+      if (provider.hasModule(AppModules.dailyReport))
+        (Icons.summarize_outlined, const Color(0xFF00BFA5), provider.translate('daily_report'), 12),
+      if (provider.hasModule(AppModules.approvals))
+        (
+          Icons.pending_actions_rounded,
+          const Color(0xFFF59E0B),
+          '${provider.translate('home_pending_approvals')} ($pendingReqsCount)',
+          13,
+        ),
+      if (provider.hasModule(AppModules.employees))
+        (Icons.badge_outlined, const Color(0xFF38BDF8), provider.translate('employees'), 19),
+      if (provider.hasModule(AppModules.kpi))
+        (Icons.insights_outlined, const Color(0xFF8B5CF6), provider.translate('kpi_dashboard'), 18),
+      if (provider.hasModule(AppModules.periodicReport))
+        (Icons.date_range_outlined, const Color(0xFF06B6D4), provider.translate('periodic_report'), 15),
+    ];
+
+    if (actions.isEmpty) return const SizedBox.shrink();
+
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        for (final (icon, color, label, tabIdx) in actions)
+          InkWell(
+            borderRadius: BorderRadius.circular(50),
+            onTap: () => _navigateToTab(context, tabIdx),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                borderRadius: BorderRadius.circular(50),
+                border: Border.all(
+                  color: isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0),
+                ),
+                boxShadow: [
+                  if (!isDark)
+                    BoxShadow(
+                      color: const Color(0xFF0A2342).withValues(alpha: 0.03),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 17, color: color),
+                  const SizedBox(width: 7),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? Colors.white : const Color(0xFF0A2342),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _buildCompanyDashboardWidgets(
     BuildContext context,
     AttendanceProvider provider,
-  ) {
-    final isWide = MediaQuery.of(context).size.width >= 1150;
+    bool isDark, {
+    required List<dynamic> todayRecords,
+    required Set<String> presentIds,
+    required int pendingReqsCount,
+    required int lateCount,
+    required int missingCheckoutsCount,
+  }) {
+    final isWide = MediaQuery.of(context).size.width >= 1100;
+
+    final leftCol = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const AttendanceOverviewChart(),
+        const SizedBox(height: 20),
+        _buildRecentPunchesCard(context, provider, isDark, todayRecords),
+      ],
+    );
+
+    final rightCol = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildNeedsAttentionCard(
+          context,
+          provider,
+          isDark,
+          pendingReqsCount: pendingReqsCount,
+          lateCount: lateCount,
+          missingCheckoutsCount: missingCheckoutsCount,
+        ),
+        const SizedBox(height: 20),
+        _buildDepartmentPresenceCard(context, provider, isDark, presentIds),
+      ],
+    );
 
     if (isWide) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Left Column (Charts & Visual Analytics, flex: 11 ~62%)
-          Expanded(
-            flex: 11,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
-                AttendanceOverviewChart(),
-                SizedBox(height: 24),
-                DepartmentAttendanceChart(),
-              ],
-            ),
-          ),
-          const SizedBox(width: 24),
-          // Right Column (Operations & Approvals, flex: 7 ~38%)
-          Expanded(
-            flex: 7,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
-                PendingApprovalsCard(),
-                SizedBox(height: 24),
-                QuickActionsList(),
-              ],
-            ),
-          ),
-        ],
-      );
-    } else {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: const [
-          AttendanceOverviewChart(),
-          SizedBox(height: 24),
-          PendingApprovalsCard(),
-          SizedBox(height: 24),
-          QuickActionsList(),
-          SizedBox(height: 24),
-          DepartmentAttendanceChart(),
+          Expanded(flex: 7, child: leftCol),
+          const SizedBox(width: 22),
+          Expanded(flex: 5, child: rightCol),
         ],
       );
     }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        leftCol,
+        const SizedBox(height: 20),
+        rightCol,
+      ],
+    );
+  }
+
+  Widget _buildRecentPunchesCard(
+    BuildContext context,
+    AttendanceProvider provider,
+    bool isDark,
+    List<dynamic> todayRecords,
+  ) {
+    final sorted = List<dynamic>.from(todayRecords)
+      ..sort((a, b) => (b.checkIn as DateTime).compareTo(a.checkIn as DateTime));
+    final recent = sorted.take(5).toList();
+    final borderColor = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0);
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor),
+        boxShadow: [
+          if (!isDark)
+            BoxShadow(
+              color: const Color(0xFF0A2342).withValues(alpha: 0.04),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
+            ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                provider.translate('home_recent_punches'),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : const Color(0xFF0A2342),
+                ),
+              ),
+              if (provider.hasModule(AppModules.history))
+                TextButton(
+                  onPressed: () => _navigateToTab(context, 2),
+                  child: Text(
+                    provider.translate('home_view_all'),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF00BFA5),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (recent.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Center(
+                child: Text(
+                  provider.translate('home_no_punches_today'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                  ),
+                ),
+              ),
+            )
+          else
+            for (int i = 0; i < recent.length; i++) ...[
+              if (i > 0) Divider(height: 1, color: borderColor),
+              Builder(
+                builder: (_) {
+                  final rec = recent[i];
+                  final emp = provider.employees.where((e) => e.id == rec.employeeId).firstOrNull;
+                  final name = emp?.name ?? (rec.employeeName?.toString() ?? 'Employee');
+                  final dept = provider.structures
+                          .where((s) => s.id == emp?.structureId)
+                          .firstOrNull
+                          ?.name ??
+                      emp?.position ??
+                      '';
+                  final isLate = _isRecordLate(provider, rec);
+                  final statusLbl = rec.checkOut != null
+                      ? provider.translate('clocked_out')
+                      : provider.translate('clocked_in');
+                  final badgeColor = isLate ? const Color(0xFFF59E0B) : const Color(0xFF10B981);
+                  final timeStr = DateFormat('HH:mm').format(rec.checkIn as DateTime);
+
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 18,
+                          backgroundImage: emp != null ? getAvatarProvider(emp.avatarUrl) : null,
+                          backgroundColor: const Color(0xFF00BFA5).withValues(alpha: 0.14),
+                          child: (emp == null || getAvatarProvider(emp.avatarUrl) == null)
+                              ? Text(
+                                  name.isNotEmpty ? name[0].toUpperCase() : '?',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF00897B),
+                                    fontSize: 13,
+                                  ),
+                                )
+                              : null,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                name,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark ? Colors.white : const Color(0xFF0A2342),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                dept.isNotEmpty ? '$dept • $statusLbl' : statusLbl,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          timeStr,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? Colors.white : const Color(0xFF0A2342),
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: badgeColor.withValues(alpha: isDark ? 0.2 : 0.12),
+                            borderRadius: BorderRadius.circular(50),
+                          ),
+                          child: Text(
+                            isLate ? provider.translate('home_late') : provider.translate('home_on_time'),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: isDark ? Colors.white : const Color(0xFF0A2342),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNeedsAttentionCard(
+    BuildContext context,
+    AttendanceProvider provider,
+    bool isDark, {
+    required int pendingReqsCount,
+    required int lateCount,
+    required int missingCheckoutsCount,
+  }) {
+    final total = pendingReqsCount + lateCount + missingCheckoutsCount;
+    final borderColor = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0);
+
+    Widget buildAlertRow({
+      required IconData icon,
+      required Color color,
+      required String title,
+      required String subtitle,
+      required VoidCallback onTap,
+    }) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: borderColor),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: isDark ? 0.2 : 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 19, color: color),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? Colors.white : const Color(0xFF0A2342),
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: isDark ? Colors.white38 : const Color(0xFF94A3B8), size: 20),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor),
+        boxShadow: [
+          if (!isDark)
+            BoxShadow(
+              color: const Color(0xFF0A2342).withValues(alpha: 0.04),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
+            ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                provider.translate('home_needs_attention'),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : const Color(0xFF0A2342),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration: BoxDecoration(
+                  color: (total > 0 ? const Color(0xFFEF4444) : const Color(0xFF10B981))
+                      .withValues(alpha: isDark ? 0.2 : 0.12),
+                  borderRadius: BorderRadius.circular(50),
+                ),
+                child: Text(
+                  provider.translate('home_items_count').replaceAll('{count}', '$total'),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: total > 0 ? const Color(0xFFEF4444) : const Color(0xFF10B981),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (total == 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.verified_rounded, color: Color(0xFF10B981), size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    provider.translate('home_all_caught_up'),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? Colors.white70 : const Color(0xFF0A2342),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            if (pendingReqsCount > 0 && provider.hasModule(AppModules.approvals)) ...[
+              buildAlertRow(
+                icon: Icons.event_busy_rounded,
+                color: const Color(0xFFF59E0B),
+                title: provider.translate('home_pending_leave_reqs').replaceAll('{count}', '$pendingReqsCount'),
+                subtitle: provider.translate('home_awaiting_hr'),
+                onTap: () => _navigateToTab(context, 13),
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (lateCount > 0 && provider.hasModule(AppModules.dailyReport)) ...[
+              buildAlertRow(
+                icon: Icons.alarm_rounded,
+                color: const Color(0xFFEF4444),
+                title: provider.translate('home_late_today').replaceAll('{count}', '$lateCount'),
+                subtitle: provider.translate('home_grace_exceeded'),
+                onTap: () => _navigateToTab(context, 12),
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (missingCheckoutsCount > 0 && provider.hasModule(AppModules.dailyReport))
+              buildAlertRow(
+                icon: Icons.logout_rounded,
+                color: const Color(0xFF8B5CF6),
+                title: provider.translate('home_missing_checkouts').replaceAll('{count}', '$missingCheckoutsCount'),
+                subtitle: provider.translate('home_from_prev_shift'),
+                onTap: () => _navigateToTab(context, 12),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDepartmentPresenceCard(
+    BuildContext context,
+    AttendanceProvider provider,
+    bool isDark,
+    Set<String> presentIds,
+  ) {
+    final borderColor = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0);
+    final colors = [
+      const Color(0xFF00BFA5),
+      const Color(0xFF10B981),
+      const Color(0xFF38BDF8),
+      const Color(0xFF8B5CF6),
+      const Color(0xFFF59E0B),
+    ];
+
+    final deptEntries = <(String, int, int)>[];
+    for (final s in provider.structures) {
+      final deptEmps = provider.employees.where((e) => e.structureId == s.id).toList();
+      if (deptEmps.isEmpty) continue;
+      final present = deptEmps.where((e) => presentIds.contains(e.id)).length;
+      deptEntries.add((s.name, present, deptEmps.length));
+    }
+    deptEntries.sort((a, b) => b.$3.compareTo(a.$3));
+    final topDepts = deptEntries.take(5).toList();
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor),
+        boxShadow: [
+          if (!isDark)
+            BoxShadow(
+              color: const Color(0xFF0A2342).withValues(alpha: 0.04),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
+            ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                provider.translate('home_dept_presence'),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : const Color(0xFF0A2342),
+                ),
+              ),
+              Text(
+                provider.translate('home_today'),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (topDepts.isEmpty)
+            const DepartmentAttendanceChart()
+          else
+            for (int i = 0; i < topDepts.length; i++) ...[
+              if (i > 0) const SizedBox(height: 14),
+              Builder(
+                builder: (_) {
+                  final (name, present, total) = topDepts[i];
+                  final ratio = total > 0 ? (present / total).clamp(0.0, 1.0) : 0.0;
+                  final pct = (ratio * 100).round();
+                  final barColor = colors[i % colors.length];
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              name,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? Colors.white : const Color(0xFF0A2342),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '$present / $total ($pct%)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: pct == 100
+                                  ? const Color(0xFF10B981)
+                                  : (isDark ? Colors.white60 : const Color(0xFF64748B)),
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(50),
+                        child: Container(
+                          height: 8,
+                          color: isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFF1F5F9),
+                          alignment: AlignmentDirectional.centerStart,
+                          child: FractionallySizedBox(
+                            widthFactor: ratio,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(50),
+                                gradient: i == 0
+                                    ? const LinearGradient(colors: [Color(0xFF00E5CE), Color(0xFF00BFA5)])
+                                    : null,
+                                color: i == 0 ? null : barColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
+        ],
+      ),
+    );
   }
 }
