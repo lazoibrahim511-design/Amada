@@ -430,8 +430,7 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
                 : 'Absent';
             absentDays++;
             totalRequiredMinutes += shiftDurationMins;
-            final deficit = (shiftDurationMins - dayHourlyMinutes).clamp(0, shiftDurationMins).toInt();
-            totalDeficitMinutes += deficit;
+            // No punch at all: employee is not paid for this day, so do not add attendance deficit.
           }
         } else if (hasUnexcusedMissedPunch) {
           if (isHoliday) {
@@ -444,8 +443,7 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
             }
             dayStatus = 'Missed Punch';
             totalRequiredMinutes += shiftDurationMins;
-            final deficit = (shiftDurationMins - dayHourlyMinutes).clamp(0, shiftDurationMins).toInt();
-            totalDeficitMinutes += deficit;
+            // Unexcused missed punch is unpaid (excluded from daysWorked), so do not add attendance deficit.
           }
         } else {
           // Employee has valid records on this day

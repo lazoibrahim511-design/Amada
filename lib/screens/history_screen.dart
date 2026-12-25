@@ -289,21 +289,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
           requestsToCompile = _subordinateRequests;
         } else {
           requestsToCompile = provider.allCompanyRequests
-              .where((r) =>
-                  r.employeeId != null &&
-                  (r.employeeId!.trim().toLowerCase() == activeEmpId.trim().toLowerCase() ||
-                   r.employeeId!.trim().toLowerCase() == emp.name.trim().toLowerCase() ||
-                   r.employeeId!.trim().toLowerCase() == emp.email.trim().toLowerCase()))
+              .where((r) => provider.matchesEmployeeRequest(r, emp))
               .toList();
         }
       } else {
         // Subordinate employee: merge live company requests stream with direct-fetched subordinate requests
         final companyRequestsForEmp = provider.allCompanyRequests
-            .where((r) =>
-                r.employeeId != null &&
-                (r.employeeId!.trim().toLowerCase() == activeEmpId.trim().toLowerCase() ||
-                 r.employeeId!.trim().toLowerCase() == emp.name.trim().toLowerCase() ||
-                 r.employeeId!.trim().toLowerCase() == emp.email.trim().toLowerCase()))
+            .where((r) => provider.matchesEmployeeRequest(r, emp))
             .toList();
 
         if (companyRequestsForEmp.isNotEmpty && _subordinateRequests.isNotEmpty) {
@@ -991,14 +983,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
           delayMinutes = 0;
           earlyExitMinutes = 0;
           penaltyAmount = 0.0;
-          if (!isWeekendDay && !hasFullDayLeave && holiday == null && !isFutureDay) {
-            deficitMinutes = dayShiftDurMins;
-            if (approvedHourlyLeaveMinutes > 0) {
-              deficitMinutes = math.max(0, deficitMinutes - approvedHourlyLeaveMinutes);
-            }
-          } else {
-            deficitMinutes = 0;
-          }
+          // Unexcused missed punch is unpaid (excluded from daysWorked), so deficit is 0.
+          deficitMinutes = 0;
+        } else if (!hasRecord) {
+          // No punch at all on this day: employee is not paid for this day, so deficit is 0.
+          deficitMinutes = 0;
         } else if (isSpecialShiftDay) {
           delayMinutes = 0;
           earlyExitMinutes = 0;
@@ -1033,9 +1022,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   (dateRecords.first.checkIn == dateRecords.first.checkOut ||
                       dateRecords.first.checkOut == null);
               if (hasOnlyOnePunch) {
-                missingPunchDeficit = shiftDur;
+                missingPunchDeficit = 0;
               } else if (!hasRecord || shiftRecords.isEmpty) {
-                missingPunchDeficit = shiftDur;
+                missingPunchDeficit = 0;
               } else {
                 for (var r in dateRecords) {
                   if (r.checkIn == r.checkOut) {

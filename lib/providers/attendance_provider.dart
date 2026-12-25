@@ -2277,16 +2277,34 @@ class AttendanceProvider with ChangeNotifier {
         ) {
           _allCompanyRequests.clear();
           _allCompanyRequests.addAll(data);
+          // Rebuild _allRequestsMap cleanly to prevent stale/deleted requests
+          // while preserving the active employee's own direct stream entries.
+          final preservedCurrent = _employeeId.isNotEmpty
+              ? List<Request>.from(_allRequestsMap[_employeeId] ?? const [])
+              : const <Request>[];
+          _allRequestsMap.clear();
           for (var req in data) {
-            if (req.employeeId != null) {
-              _allRequestsMap[req.employeeId!] ??= [];
-              final existingIdx = _allRequestsMap[req.employeeId!]!.indexWhere(
-                (r) => r.id == req.id,
+            if (req.employeeId != null && req.employeeId!.trim().isNotEmpty) {
+              final list = _allRequestsMap.putIfAbsent(
+                req.employeeId!,
+                () => [],
               );
+              final existingIdx = list.indexWhere((r) => r.id == req.id);
               if (existingIdx != -1) {
-                _allRequestsMap[req.employeeId!]![existingIdx] = req;
+                list[existingIdx] = req;
               } else {
-                _allRequestsMap[req.employeeId!]!.add(req);
+                list.add(req);
+              }
+            }
+          }
+          if (_employeeId.isNotEmpty && preservedCurrent.isNotEmpty) {
+            final currentList = _allRequestsMap.putIfAbsent(
+              _employeeId,
+              () => [],
+            );
+            for (final req in preservedCurrent) {
+              if (!currentList.any((r) => r.id == req.id)) {
+                currentList.add(req);
               }
             }
           }
@@ -3471,6 +3489,39 @@ class AttendanceProvider with ChangeNotifier {
     }
   }
 
+  /// Safely gathers and deduplicates all requests belonging strictly to [emp].
+  /// Never allows an empty cached list in `_allRequestsMap` to mask live requests
+  /// from `allCompanyRequests`, and enforces strict company isolation.
+  List<Request> _resolveEmployeeRequests(
+    CompanyEmployee emp, {
+    List<Request>? customRequests,
+  }) {
+    if (customRequests != null) return customRequests;
+    final byId = <String, Request>{};
+    for (final r in allCompanyRequests) {
+      if (matchesEmployeeRequest(r, emp)) {
+        byId[r.id] = r;
+      }
+    }
+    final mapped = _allRequestsMap[emp.id];
+    if (mapped != null) {
+      for (final r in mapped) {
+        if (matchesEmployeeRequest(r, emp)) {
+          byId.putIfAbsent(r.id, () => r);
+        }
+      }
+    }
+    if (emp.id == _employeeId &&
+        _currentCompanyCode.toLowerCase() == emp.companyCode.toLowerCase()) {
+      for (final r in requests) {
+        if (matchesEmployeeRequest(r, emp)) {
+          byId.putIfAbsent(r.id, () => r);
+        }
+      }
+    }
+    return byId.values.toList();
+  }
+
   List<AttendanceRecord> getRecordsForDate(
     DateTime date, {
     required CompanyEmployee emp,
@@ -3561,12 +3612,7 @@ class AttendanceProvider with ChangeNotifier {
     }
 
     final baseRequests =
-        requestsPool ??
-        _allRequestsMap[emp.id] ??
-        ((emp.id == _employeeId &&
-                _currentCompanyCode == emp.companyCode.toLowerCase())
-            ? requests
-            : allCompanyRequests);
+        requestsPool ?? _resolveEmployeeRequests(emp);
 
     final shift = getShiftForDate(emp, date);
 
@@ -3704,12 +3750,10 @@ class AttendanceProvider with ChangeNotifier {
             : allCompanyRecords
                   .where((r) => matchesEmployeeRecord(r, emp))
                   .toList());
-    final employeeRequests =
-        customRequests ??
-        _allRequestsMap[emp.id] ??
-        allCompanyRequests
-            .where((r) => matchesEmployeeRequest(r, emp))
-            .toList();
+    final employeeRequests = _resolveEmployeeRequests(
+      emp,
+      customRequests: customRequests,
+    );
 
     final daysInMonth = DateUtils.getDaysInMonth(
       targetMonth.year,
@@ -3969,6 +4013,7 @@ class AttendanceProvider with ChangeNotifier {
         int dayDelay = 0;
         int dayEarlyExit = 0;
         int unexcusedRestMinutes = 0;
+        int remainingHourlyForDay = approvedHourlyMinutes;
 
         if (isSpecial) {
           dayDelay = 0;
@@ -4009,17 +4054,16 @@ class AttendanceProvider with ChangeNotifier {
               }
             }
 
-            if (approvedHourlyMinutes > 0) {
-              int remainingHourly = approvedHourlyMinutes;
+            if (remainingHourlyForDay > 0) {
               if (dayDelay > 0) {
-                final excused = math.min(dayDelay, remainingHourly);
+                final excused = math.min(dayDelay, remainingHourlyForDay);
                 dayDelay -= excused;
-                remainingHourly -= excused;
+                remainingHourlyForDay -= excused;
               }
-              if (dayEarlyExit > 0 && remainingHourly > 0) {
-                final excused = math.min(dayEarlyExit, remainingHourly);
+              if (dayEarlyExit > 0 && remainingHourlyForDay > 0) {
+                final excused = math.min(dayEarlyExit, remainingHourlyForDay);
                 dayEarlyExit -= excused;
-                remainingHourly -= excused;
+                remainingHourlyForDay -= excused;
               }
             }
           }
@@ -4199,22 +4243,11 @@ class AttendanceProvider with ChangeNotifier {
             // Employee only had punches after shift hours, full shift was missed
             dayDeficit = shiftDur;
           } else {
-            int remainingHourly = approvedHourlyMinutes;
-            int effDelay = dayDelay;
-            int effEarly = dayEarlyExit;
-            if (effDelay > 0 && remainingHourly > 0) {
-              final excused = math.min(effDelay, remainingHourly);
-              effDelay -= excused;
-              remainingHourly -= excused;
-            }
-            if (effEarly > 0 && remainingHourly > 0) {
-              final excused = math.min(effEarly, remainingHourly);
-              effEarly -= excused;
-              remainingHourly -= excused;
-            }
-            dayDeficit = effDelay + effEarly + unexcusedRestMinutes;
-            if (remainingHourly > 0 && dayDeficit > 0) {
-              dayDeficit = math.max(0, dayDeficit - remainingHourly);
+            // dayDelay and dayEarlyExit already have approved hourly leave deducted once above.
+            // Use only any leftover hourly leave minutes to excuse unexcusedRestMinutes.
+            dayDeficit = dayDelay + dayEarlyExit + unexcusedRestMinutes;
+            if (remainingHourlyForDay > 0 && dayDeficit > 0) {
+              dayDeficit = math.max(0, dayDeficit - remainingHourlyForDay);
             }
           }
           if (dayDeficit > shiftDur) {
@@ -4226,22 +4259,13 @@ class AttendanceProvider with ChangeNotifier {
         if (hasApprovedPaidLeave && isWorkingDay && !isHoliday) {
           daysWorked++;
         }
-        // Missed punch: do not calculate attendance, deficit is full shift time
-        if (isWorkingDay &&
-            !hasFullDayLeave &&
-            !isHoliday &&
-            !date.isAfter(DateTime.now())) {
-          final shiftDur = shift.getShiftDurationMinutesForDate(date);
-          int dayDeficit = shiftDur;
-          if (approvedHourlyMinutes > 0) {
-            dayDeficit = math.max(0, dayDeficit - approvedHourlyMinutes);
-          }
-          totalDeficitMinutes += dayDeficit;
-        }
+        // Unexcused missed punch: day is NOT added to daysWorked (unpaid),
+        // so do NOT also charge attendanceDeficit (prevents double deduction).
       } else {
         // No record on this day:
         // - Unpaid daily leave counts in daysWorked so basic gross stays full while unpaidLeaveDeduction deducts it.
         // - Paid Annual Leave and Sick Leave on working days count in daysWorked so the employee receives that day's pay.
+        // - Absent days with no punch are NOT paid in daysWorked and have 0 attendanceDeficit.
         if (hasApprovedDailyUnpaidLeave ||
             (hasApprovedPaidLeave && isWorkingDay && !isHoliday)) {
           daysWorked++;
