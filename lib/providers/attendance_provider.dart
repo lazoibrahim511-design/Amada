@@ -4618,9 +4618,9 @@ class AttendanceProvider with ChangeNotifier {
   }
 
   KpiEvaluation? getKpiEvaluationFor(String employeeId, DateTime month) {
-    final ym = DateFormat('yyyy-MM').format(month);
+    final periodKey = KpiConfig.periodKeyFor(month, kpiConfig.evaluationCycle);
     for (final ev in _kpiEvaluations) {
-      if (ev.employeeId == employeeId && ev.yearMonth == ym) {
+      if (ev.employeeId == employeeId && ev.yearMonth == periodKey) {
         return ev;
       }
     }
@@ -4685,13 +4685,10 @@ class AttendanceProvider with ChangeNotifier {
     final cfg = kpiConfig;
     final structMap = {for (final s in _structures) s.id: s.name};
     final groupMap = {for (final g in _groups) g.id: g};
-    final yearMonth = DateFormat('yyyy-MM').format(month);
+    final periodKey = KpiConfig.periodKeyFor(month, cfg.evaluationCycle);
+    final periodMonths = KpiConfig.monthsInPeriod(month, cfg.evaluationCycle);
     final firstDay = DateTime(month.year, month.month, 1);
-    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
     final now = DateTime.now();
-    final cutoffDay = (month.year == now.year && month.month == now.month)
-        ? now.day
-        : (DateTime(month.year, month.month, 1).isAfter(now) ? 0 : daysInMonth);
 
     final scorecards = <EmployeeKpiScorecard>[];
     for (final emp in employees) {
@@ -4725,133 +4722,148 @@ class AttendanceProvider with ChangeNotifier {
       double requiredHours = 0.0;
       double actualHours = 0.0;
       double penaltyDays = 0.0;
+      double totalDeficitHours = 0.0;
+      double totalOvertimeHours = 0.0;
 
       final startLimit = parseFlexibleDate(emp.startDate);
 
-      for (int day = 1; day <= cutoffDay; day++) {
-        final date = DateTime(month.year, month.month, day);
-        if (startLimit != null && date.isBefore(startLimit)) continue;
+      for (final mDate in periodMonths) {
+        final daysInMonth = DateTime(mDate.year, mDate.month + 1, 0).day;
+        final cutoffDay = (mDate.year == now.year && mDate.month == now.month)
+            ? now.day
+            : (DateTime(mDate.year, mDate.month, 1).isAfter(now) ? 0 : daysInMonth);
+        if (cutoffDay <= 0) continue;
 
-        final shift = getShiftForDate(emp, date);
-        final isHoliday = _holidays.any((h) {
-          if (h.groupIds.isNotEmpty &&
-              (emp.groupId == null || !h.groupIds.contains(emp.groupId))) {
-            return false;
+        final mPayroll = (mDate.year == month.year && mDate.month == month.month)
+            ? payroll
+            : generatePayrollReport(emp, mDate, bypassSnapshot: true);
+        totalDeficitHours += mPayroll.attendanceDeficitHours;
+        totalOvertimeHours += mPayroll.overtimeHours;
+        if (mPayroll.monthlyPenalties > 0 && mPayroll.basicSalary > 0) {
+          final dailyRate = mPayroll.basicSalary / 30.0;
+          if (dailyRate > 0) {
+            penaltyDays += mPayroll.monthlyPenalties / dailyRate;
           }
-          final hFrom = parseFlexibleDate(h.fromDate);
-          final hTo = parseFlexibleDate(h.toDate) ?? hFrom;
-          if (hFrom == null || hTo == null) return false;
-          return !date.isBefore(hFrom) && !date.isAfter(hTo);
-        });
-        final isWorkingDay = !isHoliday &&
-            shift.workingDays.contains(date.weekday);
+        }
 
-        // Check approved daily leave
-        final hasDailyLeave = empRequests.any((r) {
-          final st = r.status.toLowerCase();
-          if (st != 'approved') return false;
-          final tp = r.type.toLowerCase();
-          final isDaily = tp.contains('annual') ||
-              tp.contains('sick') ||
-              tp.contains('unpaid') ||
-              tp.contains('emergency') ||
-              tp.contains('leave');
-          if (!isDaily || tp.contains('hour')) return false;
-          return doesRequestCoverDate(r.date, date);
-        });
+        for (int day = 1; day <= cutoffDay; day++) {
+          final date = DateTime(mDate.year, mDate.month, day);
+          if (startLimit != null && date.isBefore(startLimit)) continue;
 
-        final dayRecords = empRecords.where((r) {
-          return r.checkIn.year == date.year &&
-              r.checkIn.month == date.month &&
-              r.checkIn.day == date.day;
-        }).toList();
+          final shift = getShiftForDate(emp, date);
+          final isHoliday = _holidays.any((h) {
+            if (h.groupIds.isNotEmpty &&
+                (emp.groupId == null || !h.groupIds.contains(emp.groupId))) {
+              return false;
+            }
+            final hFrom = parseFlexibleDate(h.fromDate);
+            final hTo = parseFlexibleDate(h.toDate) ?? hFrom;
+            if (hFrom == null || hTo == null) return false;
+            return !date.isBefore(hFrom) && !date.isAfter(hTo);
+          });
+          final isWorkingDay = !isHoliday &&
+              shift.workingDays.contains(date.weekday);
 
-        if (!isWorkingDay) {
+          // Check approved daily leave
+          final hasDailyLeave = empRequests.any((r) {
+            final st = r.status.toLowerCase();
+            if (st != 'approved') return false;
+            final tp = r.type.toLowerCase();
+            final isDaily = tp.contains('annual') ||
+                tp.contains('sick') ||
+                tp.contains('unpaid') ||
+                tp.contains('emergency') ||
+                tp.contains('leave');
+            if (!isDaily || tp.contains('hour')) return false;
+            return doesRequestCoverDate(r.date, date);
+          });
+
+          final dayRecords = empRecords.where((r) {
+            return r.checkIn.year == date.year &&
+                r.checkIn.month == date.month &&
+                r.checkIn.day == date.day;
+          }).toList();
+
+          if (!isWorkingDay) {
+            for (final rec in dayRecords) {
+              if (rec.checkOut != null) {
+                actualHours +=
+                    rec.checkOut!.difference(rec.checkIn).inMinutes / 60.0;
+              }
+            }
+            continue;
+          }
+
+          scheduledDays++;
+          DateTime? shiftStart;
+          DateTime? shiftEnd;
+          double shiftHrs = 8.0;
+          final sParts = shift.startTime.split(':');
+          final eParts = shift.endTime.split(':');
+          if (sParts.length >= 2 && eParts.length >= 2) {
+            final sH = int.tryParse(sParts[0]) ?? 9;
+            final sM = int.tryParse(sParts[1]) ?? 0;
+            final eH = int.tryParse(eParts[0]) ?? 17;
+            final eM = int.tryParse(eParts[1]) ?? 0;
+            shiftStart = DateTime(date.year, date.month, date.day, sH, sM);
+            shiftEnd = DateTime(date.year, date.month, date.day, eH, eM);
+            if (!shiftEnd.isAfter(shiftStart)) {
+              shiftEnd = shiftEnd.add(const Duration(days: 1));
+            }
+            final mins = shiftEnd.difference(shiftStart).inMinutes;
+            if (mins > 0) shiftHrs = mins / 60.0;
+          }
+          requiredHours += shiftHrs;
+
+          if (hasDailyLeave) {
+            leaveDays++;
+            actualHours += shiftHrs;
+            continue;
+          }
+
+          if (dayRecords.isEmpty) {
+            absentDays++;
+            continue;
+          }
+
+          presentDays++;
+          dayRecords.sort((a, b) => a.checkIn.compareTo(b.checkIn));
+          final firstIn = dayRecords.first.checkIn;
+          final lastOut = dayRecords
+              .where((r) => r.checkOut != null)
+              .map((r) => r.checkOut!)
+              .fold<DateTime?>(
+                null,
+                (prev, dt) => (prev == null || dt.isAfter(prev)) ? dt : prev,
+              );
+
           for (final rec in dayRecords) {
             if (rec.checkOut != null) {
               actualHours +=
                   rec.checkOut!.difference(rec.checkIn).inMinutes / 60.0;
             }
           }
-          continue;
-        }
 
-        scheduledDays++;
-        DateTime? shiftStart;
-        DateTime? shiftEnd;
-        double shiftHrs = 8.0;
-        final sParts = shift.startTime.split(':');
-        final eParts = shift.endTime.split(':');
-        if (sParts.length >= 2 && eParts.length >= 2) {
-          final sH = int.tryParse(sParts[0]) ?? 9;
-          final sM = int.tryParse(sParts[1]) ?? 0;
-          final eH = int.tryParse(eParts[0]) ?? 17;
-          final eM = int.tryParse(eParts[1]) ?? 0;
-          shiftStart = DateTime(date.year, date.month, date.day, sH, sM);
-          shiftEnd = DateTime(date.year, date.month, date.day, eH, eM);
-          if (!shiftEnd.isAfter(shiftStart)) {
-            shiftEnd = shiftEnd.add(const Duration(days: 1));
-          }
-          final mins = shiftEnd.difference(shiftStart).inMinutes;
-          if (mins > 0) shiftHrs = mins / 60.0;
-        }
-        requiredHours += shiftHrs;
-
-        if (hasDailyLeave) {
-          leaveDays++;
-          actualHours += shiftHrs;
-          continue;
-        }
-
-        if (dayRecords.isEmpty) {
-          absentDays++;
-          continue;
-        }
-
-        presentDays++;
-        dayRecords.sort((a, b) => a.checkIn.compareTo(b.checkIn));
-        final firstIn = dayRecords.first.checkIn;
-        final lastOut = dayRecords
-            .where((r) => r.checkOut != null)
-            .map((r) => r.checkOut!)
-            .fold<DateTime?>(
-              null,
-              (prev, dt) => (prev == null || dt.isAfter(prev)) ? dt : prev,
-            );
-
-        for (final rec in dayRecords) {
-          if (rec.checkOut != null) {
-            actualHours +=
-                rec.checkOut!.difference(rec.checkIn).inMinutes / 60.0;
-          }
-        }
-
-        // Delay & early exit calculation using shift forgiveness rules
-        if (shiftStart != null && shiftEnd != null) {
-          final lateMins = firstIn.difference(shiftStart).inMinutes;
-          if (lateMins > shift.forgivenessOfDelay) {
-            delayCount++;
-            delayMinutes += lateMins;
-          }
-          if (lastOut != null) {
-            final earlyMins = shiftEnd.difference(lastOut).inMinutes;
-            if (earlyMins > shift.earlyExit) {
-              earlyExitCount++;
-              earlyExitMinutes += earlyMins;
+          // Delay & early exit calculation using shift forgiveness rules
+          if (shiftStart != null && shiftEnd != null) {
+            final lateMins = firstIn.difference(shiftStart).inMinutes;
+            if (lateMins > shift.forgivenessOfDelay) {
+              delayCount++;
+              delayMinutes += lateMins;
+            }
+            if (lastOut != null) {
+              final earlyMins = shiftEnd.difference(lastOut).inMinutes;
+              if (earlyMins > shift.earlyExit) {
+                earlyExitCount++;
+                earlyExitMinutes += earlyMins;
+              }
             }
           }
         }
       }
 
-      if (payroll.monthlyPenalties > 0 && payroll.basicSalary > 0) {
-        final dailyRate = payroll.basicSalary / 30.0;
-        if (dailyRate > 0) {
-          penaltyDays = payroll.monthlyPenalties / dailyRate;
-        }
-      }
-
       final eval = _kpiEvaluations
-          .where((e) => e.employeeId == emp.id && e.yearMonth == yearMonth)
+          .where((e) => e.employeeId == emp.id && e.yearMonth == periodKey)
           .firstOrNull;
 
       scorecards.add(
@@ -4872,8 +4884,8 @@ class AttendanceProvider with ChangeNotifier {
           penaltyDays: penaltyDays,
           requiredHours: requiredHours,
           actualHours: actualHours > 0 ? actualHours : payroll.workingHours,
-          deficitHours: payroll.attendanceDeficitHours,
-          overtimeHours: payroll.overtimeHours,
+          deficitHours: totalDeficitHours,
+          overtimeHours: totalOvertimeHours,
           basicSalary: payroll.basicSalary,
           salaryCurrency: payroll.currency,
           hasInsurance: payroll.hasInsurance,

@@ -43,6 +43,7 @@ class KpiCriterion {
 class KpiConfig {
   final String companyCode;
   final String presetKey; // 'general' | 'energy' | 'sales' | 'healthcare'
+  final String evaluationCycle; // 'monthly' | 'quarterly' | 'annual'
   final double attendanceWeight; // Default 25% (attendance rate + punctuality)
   final double hoursWeight; // Default 20% (worked hours / required hours)
   final double disciplineWeight; // Default 10% (low penalties / late / early exit)
@@ -59,6 +60,7 @@ class KpiConfig {
   KpiConfig({
     required this.companyCode,
     this.presetKey = 'general',
+    this.evaluationCycle = 'monthly',
     this.attendanceWeight = 25,
     this.hoursWeight = 20,
     this.disciplineWeight = 10,
@@ -221,9 +223,61 @@ class KpiConfig {
         companyCode: companyCode.trim().toLowerCase(),
       );
 
+  static String periodKeyFor(DateTime anchor, String cycle) {
+    switch (cycle) {
+      case 'quarterly':
+        final q = ((anchor.month - 1) ~/ 3) + 1;
+        return '${anchor.year}-Q$q';
+      case 'annual':
+        return '${anchor.year}';
+      case 'monthly':
+      default:
+        return DateFormat('yyyy-MM').format(anchor);
+    }
+  }
+
+  static String periodLabelFor(DateTime anchor, String cycle) {
+    switch (cycle) {
+      case 'quarterly':
+        final q = ((anchor.month - 1) ~/ 3) + 1;
+        return 'Q$q ${anchor.year}';
+      case 'annual':
+        return '${anchor.year}';
+      case 'monthly':
+      default:
+        return DateFormat('MMMM yyyy').format(anchor);
+    }
+  }
+
+  static DateTime shiftAnchor(DateTime anchor, String cycle, int delta) {
+    switch (cycle) {
+      case 'quarterly':
+        return DateTime(anchor.year, anchor.month + (delta * 3), 1);
+      case 'annual':
+        return DateTime(anchor.year + delta, 1, 1);
+      case 'monthly':
+      default:
+        return DateTime(anchor.year, anchor.month + delta, 1);
+    }
+  }
+
+  static List<DateTime> monthsInPeriod(DateTime anchor, String cycle) {
+    switch (cycle) {
+      case 'quarterly':
+        final qStartMonth = (((anchor.month - 1) ~/ 3) * 3) + 1;
+        return List.generate(3, (i) => DateTime(anchor.year, qStartMonth + i, 1));
+      case 'annual':
+        return List.generate(12, (i) => DateTime(anchor.year, i + 1, 1));
+      case 'monthly':
+      default:
+        return [DateTime(anchor.year, anchor.month, 1)];
+    }
+  }
+
   KpiConfig copyWith({
     String? companyCode,
     String? presetKey,
+    String? evaluationCycle,
     double? attendanceWeight,
     double? hoursWeight,
     double? disciplineWeight,
@@ -240,6 +294,7 @@ class KpiConfig {
     return KpiConfig(
       companyCode: companyCode ?? this.companyCode,
       presetKey: presetKey ?? this.presetKey,
+      evaluationCycle: evaluationCycle ?? this.evaluationCycle,
       attendanceWeight: attendanceWeight ?? this.attendanceWeight,
       hoursWeight: hoursWeight ?? this.hoursWeight,
       disciplineWeight: disciplineWeight ?? this.disciplineWeight,
@@ -260,6 +315,7 @@ class KpiConfig {
   Map<String, dynamic> toMap() => {
         'companyCode': companyCode.trim().toLowerCase(),
         'presetKey': presetKey,
+        'evaluationCycle': evaluationCycle,
         'attendanceWeight': attendanceWeight,
         'hoursWeight': hoursWeight,
         'disciplineWeight': disciplineWeight,
@@ -291,6 +347,7 @@ class KpiConfig {
       companyCode:
           (map['companyCode'] ?? docId ?? 'amada').toString().trim().toLowerCase(),
       presetKey: preset,
+      evaluationCycle: (map['evaluationCycle'] ?? 'monthly').toString(),
       attendanceWeight: toD(map['attendanceWeight'], 25),
       hoursWeight: toD(map['hoursWeight'], 20),
       disciplineWeight: toD(map['disciplineWeight'], 10),

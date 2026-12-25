@@ -1327,6 +1327,10 @@ class TranslationKeys {
       'kpi_pending_only': 'Pending Only',
       'kpi_no_alerts': 'No active compliance or performance warnings.',
       'kpi_eval_progress': 'Progress',
+      'kpi_cycle_title': 'Evaluation Cycle',
+      'kpi_cycle_monthly': 'Monthly',
+      'kpi_cycle_quarterly': 'Quarterly',
+      'kpi_cycle_annual': 'Annual',
     },
     'ar': {
       'app_title': 'أمادا',
@@ -2655,6 +2659,10 @@ class TranslationKeys {
       'kpi_pending_only': 'بانتظار التقييم',
       'kpi_no_alerts': 'لا توجد تنبيهات نشطة حالياً.',
       'kpi_eval_progress': 'نسبة الإنجاز',
+      'kpi_cycle_title': 'دورة التقييم',
+      'kpi_cycle_monthly': 'شهري',
+      'kpi_cycle_quarterly': 'ربع سنوي',
+      'kpi_cycle_annual': 'سنوي',
     },
     'ku': {
       'app_title': 'ئامادا',
@@ -3983,6 +3991,10 @@ class TranslationKeys {
       'kpi_pending_only': 'تەنها چاوەڕوانەکان',
       'kpi_no_alerts': 'هیچ ئاگادارکردنەوەیەکی چالاک نییە.',
       'kpi_eval_progress': 'پێشکەوتن',
+      'kpi_cycle_title': 'خولی هەڵسەنگاندن',
+      'kpi_cycle_monthly': 'مانگانە',
+      'kpi_cycle_quarterly': 'وەرزی (٣ مانگ)',
+      'kpi_cycle_annual': 'ساڵانە',
     }
   };
 }

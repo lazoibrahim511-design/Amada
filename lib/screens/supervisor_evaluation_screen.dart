@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../models/hr_models.dart';
@@ -20,7 +19,7 @@ Future<bool> showKpiEvaluationDialog({
   final lang = provider.currentLanguage;
   final config = provider.kpiConfig;
   final existing = provider.getKpiEvaluationFor(employee.id, month);
-  final yearMonth = DateFormat('yyyy-MM').format(month);
+  final yearMonth = KpiConfig.periodKeyFor(month, config.evaluationCycle);
 
   final Map<String, int> ratings = {
     for (final c in config.criteria)
@@ -91,7 +90,7 @@ Future<bool> showKpiEvaluationDialog({
                         overflow: TextOverflow.ellipsis,
                       ),
                       Text(
-                        '${employee.position.isNotEmpty ? "${employee.position} • " : ""}${DateFormat('MMMM yyyy').format(month)}',
+                        '${employee.position.isNotEmpty ? "${employee.position} • " : ""}${KpiConfig.periodLabelFor(month, config.evaluationCycle)}',
                         style: TextStyle(fontSize: 12, color: subColor),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -409,8 +408,11 @@ class _SupervisorEvaluationScreenState
   }
 
   void _shiftMonth(int delta) {
+    final cycle = Provider.of<AttendanceProvider>(context, listen: false)
+        .kpiConfig
+        .evaluationCycle;
     setState(() {
-      _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month + delta);
+      _selectedMonth = KpiConfig.shiftAnchor(_selectedMonth, cycle, delta);
     });
   }
 
@@ -478,7 +480,7 @@ class _SupervisorEvaluationScreenState
                       color: textColor,
                     ),
                     Text(
-                      DateFormat('MMMM yyyy').format(_selectedMonth),
+                      KpiConfig.periodLabelFor(_selectedMonth, provider.kpiConfig.evaluationCycle),
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,

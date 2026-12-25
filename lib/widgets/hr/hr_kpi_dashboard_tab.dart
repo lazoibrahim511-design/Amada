@@ -45,8 +45,11 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
   }
 
   void _shiftMonth(int delta) {
+    final cycle = Provider.of<AttendanceProvider>(context, listen: false)
+        .kpiConfig
+        .evaluationCycle;
     setState(() {
-      _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month + delta);
+      _selectedMonth = KpiConfig.shiftAnchor(_selectedMonth, cycle, delta);
     });
   }
 
@@ -340,7 +343,7 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                           child: Text(
-                            DateFormat('MMMM yyyy').format(_selectedMonth),
+                            KpiConfig.periodLabelFor(_selectedMonth, config.evaluationCycle),
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13.5,
@@ -1126,6 +1129,30 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textColor),
           ),
           const SizedBox(height: 12),
+          Text(
+            provider.translate('kpi_cycle_title'),
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: textColor),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final c in const [
+                ('monthly', 'kpi_cycle_monthly'),
+                ('quarterly', 'kpi_cycle_quarterly'),
+                ('annual', 'kpi_cycle_annual'),
+              ])
+                ChoiceChip(
+                  label: Text(provider.translate(c.$2)),
+                  selected: draft.evaluationCycle == c.$1,
+                  onSelected: (_) => setState(() {
+                    _draftConfig = draft.copyWith(evaluationCycle: c.$1);
+                  }),
+                ),
+            ],
+          ),
+          const Divider(height: 24),
           Wrap(
             spacing: 8,
             runSpacing: 8,
