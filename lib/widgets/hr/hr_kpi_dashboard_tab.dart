@@ -34,6 +34,32 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
   final TextEditingController _searchCtrl = TextEditingController();
   bool _isExporting = false;
 
+  // Memoized scorecards cache so search, filters, sorting, tabs & sliders are instant (0ms)
+  List<EmployeeKpiScorecard> _cachedScorecards = const [];
+  String _cacheKey = '';
+
+  List<EmployeeKpiScorecard> _getScorecardsCached(
+    AttendanceProvider provider,
+    KpiConfig config,
+  ) {
+    final key = [
+      provider.currentCompanyCode,
+      KpiConfig.periodKeyFor(_selectedMonth, config.evaluationCycle),
+      config.evaluationCycle,
+      config.updatedAt.millisecondsSinceEpoch,
+      provider.employees.length,
+      provider.allCompanyRecords.length,
+      provider.allCompanyRequests.length,
+      provider.kpiEvaluations.length,
+      provider.records.length,
+    ].join('|');
+    if (key != _cacheKey) {
+      _cacheKey = key;
+      _cachedScorecards = provider.computeKpiScorecards(_selectedMonth);
+    }
+    return _cachedScorecards;
+  }
+
   // Settings tab draft state
   KpiConfig? _draftConfig;
   String? _draftConfigCompany;
@@ -266,7 +292,7 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
       _draftConfigCompany = provider.currentCompanyCode;
     }
 
-    final allScorecards = provider.computeKpiScorecards(_selectedMonth);
+    final allScorecards = _getScorecardsCached(provider, config);
     final scorecards = _filterAndSort(allScorecards);
     final deptSummaries = KpiCalculator.summarizeByDepartment(allScorecards, config);
     final allAlerts = allScorecards
@@ -495,12 +521,13 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
           ),
           const SizedBox(height: 16),
 
-          // Sub-Tabs
+          // Sub-Tabs (matching HR Management teal pill style)
           Container(
             padding: const EdgeInsets.all(5),
             decoration: BoxDecoration(
-              color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF1F5F9),
+              color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
               borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: borderColor),
             ),
             child: Row(
               children: [
@@ -615,12 +642,9 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
           decoration: BoxDecoration(
             color: active
-                ? (isDark ? const Color(0xFF0EA5E9) : Colors.white)
+                ? const Color(0xFF00E5CE)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
-            boxShadow: active && !isDark
-                ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 6)]
-                : null,
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -629,7 +653,7 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
                 icon,
                 size: 16,
                 color: active
-                    ? (isDark ? Colors.white : const Color(0xFF0F172A))
+                    ? const Color(0xFF0F172A)
                     : (isDark ? Colors.white60 : const Color(0xFF64748B)),
               ),
               const SizedBox(width: 6),
@@ -642,7 +666,7 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
                     fontSize: 12.5,
                     fontWeight: active ? FontWeight.bold : FontWeight.w500,
                     color: active
-                        ? (isDark ? Colors.white : const Color(0xFF0F172A))
+                        ? const Color(0xFF0F172A)
                         : (isDark ? Colors.white60 : const Color(0xFF64748B)),
                   ),
                 ),
@@ -879,7 +903,9 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
                                 employee: sc.employee,
                                 month: _selectedMonth,
                               );
-                              if (mounted) setState(() {});
+                              if (mounted) {
+                                setState(() => _cacheKey = '');
+                              }
                             },
                           ),
                           IconButton(

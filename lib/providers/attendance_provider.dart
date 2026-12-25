@@ -4690,6 +4690,35 @@ class AttendanceProvider with ChangeNotifier {
     final firstDay = DateTime(month.year, month.month, 1);
     final now = DateTime.now();
 
+    // Pre-index records, requests, evaluations, and holidays once for O(1) lookup per employee
+    final recordsByEmp = <String, List<AttendanceRecord>>{};
+    for (final rec in _allCompanyRecords) {
+      final k = rec.employeeId;
+      if (k != null && k.isNotEmpty) {
+        recordsByEmp.putIfAbsent(k, () => []).add(rec);
+      }
+    }
+    final requestsByEmp = <String, List<Request>>{};
+    for (final req in _allCompanyRequests) {
+      final k = req.employeeId;
+      if (k != null && k.isNotEmpty) {
+        requestsByEmp.putIfAbsent(k, () => []).add(req);
+      }
+    }
+    final evalByEmp = <String, KpiEvaluation>{};
+    for (final ev in _kpiEvaluations) {
+      if (ev.yearMonth == periodKey) {
+        evalByEmp[ev.employeeId] = ev;
+      }
+    }
+    final parsedHolidays = <({DateTime from, DateTime to, List<String> groupIds})>[];
+    for (final h in _holidays) {
+      final hFrom = parseFlexibleDate(h.fromDate);
+      if (hFrom == null) continue;
+      final hTo = parseFlexibleDate(h.toDate) ?? hFrom;
+      parsedHolidays.add((from: hFrom, to: hTo, groupIds: h.groupIds));
+    }
+
     final scorecards = <EmployeeKpiScorecard>[];
     for (final emp in employees) {
       if (isSystemAdminAccount(emp) || emp.disabled) continue;
@@ -4706,10 +4735,31 @@ class AttendanceProvider with ChangeNotifier {
                   emp.companyCode.toLowerCase() ==
                       _currentCompanyCode.toLowerCase()))
           ? _records
-          : _allCompanyRecords.where((r) => matchesEmployeeRecord(r, emp)).toList();
-      final empRequests = _allCompanyRequests
+          : (recordsByEmp[emp.id] ?? const <AttendanceRecord>[])
+              .where((r) => matchesEmployeeRecord(r, emp))
+              .toList();
+      final empRequests = (requestsByEmp[emp.id] ?? const <Request>[])
           .where((r) => matchesEmployeeRequest(r, emp))
           .toList();
+
+      // Index this employee's records by day key (yyyyMMdd)
+      final recsByDay = <int, List<AttendanceRecord>>{};
+      for (final r in empRecords) {
+        final dayKey = r.checkIn.year * 10000 + r.checkIn.month * 100 + r.checkIn.day;
+        recsByDay.putIfAbsent(dayKey, () => []).add(r);
+      }
+
+      // Pre-filter approved daily leave requests for this employee
+      final approvedDailyLeaves = empRequests.where((r) {
+        if (r.status.toLowerCase() != 'approved') return false;
+        final tp = r.type.toLowerCase();
+        final isDaily = tp.contains('annual') ||
+            tp.contains('sick') ||
+            tp.contains('unpaid') ||
+            tp.contains('emergency') ||
+            tp.contains('leave');
+        return isDaily && !tp.contains('hour');
+      }).toList();
 
       int scheduledDays = 0;
       int presentDays = 0;
@@ -4751,38 +4801,18 @@ class AttendanceProvider with ChangeNotifier {
           if (startLimit != null && date.isBefore(startLimit)) continue;
 
           final shift = getShiftForDate(emp, date);
-          final isHoliday = _holidays.any((h) {
+          final isHoliday = parsedHolidays.any((h) {
             if (h.groupIds.isNotEmpty &&
                 (emp.groupId == null || !h.groupIds.contains(emp.groupId))) {
               return false;
             }
-            final hFrom = parseFlexibleDate(h.fromDate);
-            final hTo = parseFlexibleDate(h.toDate) ?? hFrom;
-            if (hFrom == null || hTo == null) return false;
-            return !date.isBefore(hFrom) && !date.isAfter(hTo);
+            return !date.isBefore(h.from) && !date.isAfter(h.to);
           });
           final isWorkingDay = !isHoliday &&
               shift.workingDays.contains(date.weekday);
 
-          // Check approved daily leave
-          final hasDailyLeave = empRequests.any((r) {
-            final st = r.status.toLowerCase();
-            if (st != 'approved') return false;
-            final tp = r.type.toLowerCase();
-            final isDaily = tp.contains('annual') ||
-                tp.contains('sick') ||
-                tp.contains('unpaid') ||
-                tp.contains('emergency') ||
-                tp.contains('leave');
-            if (!isDaily || tp.contains('hour')) return false;
-            return doesRequestCoverDate(r.date, date);
-          });
-
-          final dayRecords = empRecords.where((r) {
-            return r.checkIn.year == date.year &&
-                r.checkIn.month == date.month &&
-                r.checkIn.day == date.day;
-          }).toList();
+          final dayKey = date.year * 10000 + date.month * 100 + date.day;
+          final dayRecords = recsByDay[dayKey] ?? const <AttendanceRecord>[];
 
           if (!isWorkingDay) {
             for (final rec in dayRecords) {
@@ -4815,7 +4845,7 @@ class AttendanceProvider with ChangeNotifier {
           }
           requiredHours += shiftHrs;
 
-          if (hasDailyLeave) {
+          if (approvedDailyLeaves.any((r) => doesRequestCoverDate(r.date, date))) {
             leaveDays++;
             actualHours += shiftHrs;
             continue;
@@ -4827,24 +4857,19 @@ class AttendanceProvider with ChangeNotifier {
           }
 
           presentDays++;
-          dayRecords.sort((a, b) => a.checkIn.compareTo(b.checkIn));
-          final firstIn = dayRecords.first.checkIn;
-          final lastOut = dayRecords
-              .where((r) => r.checkOut != null)
-              .map((r) => r.checkOut!)
-              .fold<DateTime?>(
-                null,
-                (prev, dt) => (prev == null || dt.isAfter(prev)) ? dt : prev,
-              );
-
+          DateTime firstIn = dayRecords.first.checkIn;
+          DateTime? lastOut;
           for (final rec in dayRecords) {
+            if (rec.checkIn.isBefore(firstIn)) firstIn = rec.checkIn;
             if (rec.checkOut != null) {
               actualHours +=
                   rec.checkOut!.difference(rec.checkIn).inMinutes / 60.0;
+              if (lastOut == null || rec.checkOut!.isAfter(lastOut)) {
+                lastOut = rec.checkOut!;
+              }
             }
           }
 
-          // Delay & early exit calculation using shift forgiveness rules
           if (shiftStart != null && shiftEnd != null) {
             final lateMins = firstIn.difference(shiftStart).inMinutes;
             if (lateMins > shift.forgivenessOfDelay) {
@@ -4861,10 +4886,6 @@ class AttendanceProvider with ChangeNotifier {
           }
         }
       }
-
-      final eval = _kpiEvaluations
-          .where((e) => e.employeeId == emp.id && e.yearMonth == periodKey)
-          .firstOrNull;
 
       scorecards.add(
         KpiCalculator.computeEmployeeScorecard(
@@ -4889,7 +4910,7 @@ class AttendanceProvider with ChangeNotifier {
           basicSalary: payroll.basicSalary,
           salaryCurrency: payroll.currency,
           hasInsurance: payroll.hasInsurance,
-          evaluation: eval,
+          evaluation: evalByEmp[emp.id],
         ),
       );
     }
