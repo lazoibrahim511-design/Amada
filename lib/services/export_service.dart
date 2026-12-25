@@ -4859,7 +4859,19 @@ class ExportService {
 
     final localizedMonth =
         t('month_${month.month}', DateFormat('MMMM').format(month));
-    final monthDisplay = '$localizedMonth ${month.year}';
+    final String periodDisplay;
+    if (config.evaluationCycle == 'quarterly') {
+      final q = ((month.month - 1) ~/ 3) + 1;
+      periodDisplay = isKurdish
+          ? 'چارەکی $q - ${month.year}'
+          : (isRtl ? 'الربع $q - ${month.year}' : 'Q$q ${month.year}');
+    } else if (config.evaluationCycle == 'annual') {
+      periodDisplay = isKurdish
+          ? 'ساڵانە - ${month.year}'
+          : (isRtl ? 'سنوي - ${month.year}' : '${month.year}');
+    } else {
+      periodDisplay = '$localizedMonth ${month.year}';
+    }
     final genDateStr = DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
     final genLabel = t(
       'generated_date',
@@ -4937,7 +4949,7 @@ class ExportService {
             logoWidget: logoWidget,
             reportTitle: t('kpi_dashboard', 'KPI & Performance Report'),
             subtitleWidget: st(
-              monthDisplay,
+              periodDisplay,
               textAlign: isRtl ? pw.TextAlign.left : pw.TextAlign.right,
               style: const pw.TextStyle(fontSize: 9, color: PdfColors.blueGrey700),
             ),
@@ -5000,7 +5012,9 @@ class ExportService {
                   decoration: i.isOdd ? const pw.BoxDecoration(color: zebraBg) : null,
                   children: orderedVals.asMap().entries.map((ce) {
                     final isName = (isRtl ? ce.key == rowValues.length - 2 : ce.key == 1);
+                    final isDept = (isRtl ? ce.key == rowValues.length - 3 : ce.key == 2);
                     final isFinal = (isRtl ? ce.key == 1 : ce.key == rowValues.length - 2);
+                    final isTextCol = isName || isDept;
                     return pw.Padding(
                       padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                       child: st(
@@ -5008,7 +5022,7 @@ class ExportService {
                         textAlign: isName
                             ? (isRtl ? pw.TextAlign.right : pw.TextAlign.left)
                             : pw.TextAlign.center,
-                        textDirection: isName ? null : pw.TextDirection.ltr,
+                        textDirection: isTextCol ? null : pw.TextDirection.ltr,
                         style: pw.TextStyle(
                           fontSize: 7.2,
                           fontWeight: (isName || isFinal)
@@ -5098,11 +5112,34 @@ class ExportService {
     final logoWidget = _decodePdfLogo(profile, size: 42);
     final localizedMonth =
         t('month_${month.month}', DateFormat('MMMM').format(month));
+    final String periodDisplay;
+    if (config.evaluationCycle == 'quarterly') {
+      final q = ((month.month - 1) ~/ 3) + 1;
+      periodDisplay = isKurdish
+          ? 'چارەکی $q - ${month.year}'
+          : (isRtl ? 'الربع $q - ${month.year}' : 'Q$q ${month.year}');
+    } else if (config.evaluationCycle == 'annual') {
+      periodDisplay = isKurdish
+          ? 'ساڵانە - ${month.year}'
+          : (isRtl ? 'سنوي - ${month.year}' : '${month.year}');
+    } else {
+      periodDisplay = '$localizedMonth ${month.year}';
+    }
     final genDateStr = DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
     final genLabel = t(
       'generated_date',
       isRtl ? (isKurdish ? 'بەرواری دەرچوون' : 'تاريخ الإنشاء') : 'Generated',
     );
+    final yesStr = t('yes_label', isKurdish ? 'بەڵێ' : (isRtl ? 'نعم' : 'Yes'));
+    final noStr = t('no_label', isKurdish ? 'نەخێر' : (isRtl ? 'لا' : 'No'));
+    final dayUnit = isKurdish ? 'ڕۆژ' : (isRtl ? 'يوم' : 'd');
+    final hrUnit = isKurdish ? 'کاتژمێر' : (isRtl ? 'ساعة' : 'h');
+    final lateLabel = t('late_kpi', isKurdish ? 'دواکەوتن' : (isRtl ? 'تأخير' : 'late'));
+    final absentLabel = t('absent', isKurdish ? 'نەهاتوو' : (isRtl ? 'غياب' : 'absent'));
+    final penLabel = t('penalties_col', isKurdish ? 'سزا' : (isRtl ? 'عقوبات' : 'penalty'));
+    final docsLabel = t('docs_attached_col', isKurdish ? 'دۆکیومێنت' : (isRtl ? 'الوثائق' : 'Docs'));
+    final insLabel = isKurdish ? 'دڵنیایی' : (isRtl ? 'ضمان' : 'Ins');
+    final faceLabel = t('face_id', 'Face ID');
 
     final eval = scorecard.evaluation;
     final kpiStrip = _buildPdfKpiStrip(
@@ -5116,31 +5153,63 @@ class ExportService {
       isKurdish: isKurdish,
     );
 
-    pw.TableRow metricRow(String label, String val) {
+    pw.TableRow metricRow(
+      String label,
+      String val, {
+      String? subDetail,
+      bool isHeader = false,
+    }) {
       final cells = [
         pw.Padding(
-          padding: const pw.EdgeInsets.all(6),
-          child: st(
-            label,
-            textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left,
-            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey800),
+          padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: pw.Column(
+            crossAxisAlignment: isRtl
+                ? pw.CrossAxisAlignment.end
+                : pw.CrossAxisAlignment.start,
+            children: [
+              st(
+                label,
+                textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left,
+                style: pw.TextStyle(
+                  fontSize: 9,
+                  fontWeight: isHeader ? pw.FontWeight.bold : pw.FontWeight.normal,
+                  color: isHeader ? PdfColors.white : PdfColors.grey900,
+                ),
+              ),
+              if (subDetail != null && subDetail.isNotEmpty) ...[
+                pw.SizedBox(height: 1.5),
+                st(
+                  subDetail,
+                  textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left,
+                  style: const pw.TextStyle(
+                    fontSize: 7.5,
+                    color: PdfColors.blueGrey600,
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
         pw.Padding(
-          padding: const pw.EdgeInsets.all(6),
+          padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           child: st(
             val,
             textAlign: pw.TextAlign.center,
             textDirection: pw.TextDirection.ltr,
             style: pw.TextStyle(
-              fontSize: 9,
+              fontSize: 9.5,
               fontWeight: pw.FontWeight.bold,
-              color: PdfColors.blueGrey900,
+              color: isHeader ? PdfColors.white : PdfColors.blueGrey900,
             ),
           ),
         ),
       ];
-      return pw.TableRow(children: isRtl ? cells.reversed.toList() : cells);
+      return pw.TableRow(
+        decoration: isHeader
+            ? const pw.BoxDecoration(color: PdfColor.fromInt(0xFF0F172A))
+            : null,
+        children: isRtl ? cells.reversed.toList() : cells,
+      );
     }
 
     pdf.addPage(
@@ -5165,7 +5234,7 @@ class ExportService {
             logoWidget: logoWidget,
             reportTitle: t('kpi_scorecard_pdf', 'Employee KPI Scorecard'),
             subtitleWidget: st(
-              '${scorecard.employee.name} (${scorecard.structureName}) • $localizedMonth ${month.year}',
+              '${scorecard.employee.name} (${scorecard.structureName})  |  $periodDisplay',
               textAlign: isRtl ? pw.TextAlign.left : pw.TextAlign.right,
               style: const pw.TextStyle(fontSize: 9, color: PdfColors.blueGrey700),
             ),
@@ -5180,41 +5249,96 @@ class ExportService {
           pw.Table(
             border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.6),
             columnWidths: isRtl
-                ? const {0: pw.FlexColumnWidth(1.2), 1: pw.FlexColumnWidth(2.8)}
-                : const {0: pw.FlexColumnWidth(2.8), 1: pw.FlexColumnWidth(1.2)},
+                ? const {0: pw.FlexColumnWidth(1.0), 1: pw.FlexColumnWidth(3.0)}
+                : const {0: pw.FlexColumnWidth(3.0), 1: pw.FlexColumnWidth(1.0)},
             children: [
-              metricRow('${t('kpi_attendance_rate', 'Attendance & Punctuality')} (${config.attendanceWeight.toStringAsFixed(0)}%)', '${scorecard.attendanceScore.toStringAsFixed(1)}%  (${scorecard.presentDays}/${scorecard.scheduledDays} d, ${scorecard.delayCount} late)'),
-              metricRow('${t('kpi_hours_score', 'Hours Fulfillment')} (${config.hoursWeight.toStringAsFixed(0)}%)', '${scorecard.hoursScore.toStringAsFixed(1)}%  (${scorecard.actualHours.toStringAsFixed(1)}h / ${scorecard.requiredHours.toStringAsFixed(1)}h)'),
-              metricRow('${t('kpi_discipline_score', 'Discipline')} (${config.disciplineWeight.toStringAsFixed(0)}%)', '${scorecard.disciplineScore.toStringAsFixed(1)}%  (${scorecard.absentDays} absent, ${scorecard.penaltyDays.toStringAsFixed(1)} pen. d)'),
-              metricRow('${t('kpi_compliance_score', 'Compliance & Documents')} (${config.complianceWeight.toStringAsFixed(0)}%)', '${scorecard.complianceScore.toStringAsFixed(1)}%  (Docs ${scorecard.attachedDocsCount}/3, Ins: ${scorecard.hasInsurance ? 'Yes' : 'No'}, Face: ${scorecard.hasFaceId ? 'Yes' : 'No'})'),
+              metricRow(
+                t('kpi_auto_score', 'Auto Performance Pillars'),
+                '${scorecard.autoCompositeScore.toStringAsFixed(1)}%',
+                isHeader: true,
+              ),
+              metricRow(
+                '${t('kpi_attendance_rate', 'Attendance & Punctuality')} (${config.attendanceWeight.toStringAsFixed(0)}%)',
+                '${scorecard.attendanceScore.toStringAsFixed(1)}%',
+                subDetail: '${scorecard.presentDays}/${scorecard.scheduledDays} $dayUnit  |  $lateLabel: ${scorecard.delayCount}',
+              ),
+              metricRow(
+                '${t('kpi_hours_score', 'Hours Fulfillment')} (${config.hoursWeight.toStringAsFixed(0)}%)',
+                '${scorecard.hoursScore.toStringAsFixed(1)}%',
+                subDetail: '${scorecard.actualHours.toStringAsFixed(1)} / ${scorecard.requiredHours.toStringAsFixed(1)} $hrUnit',
+              ),
+              metricRow(
+                '${t('kpi_discipline_score', 'Discipline')} (${config.disciplineWeight.toStringAsFixed(0)}%)',
+                '${scorecard.disciplineScore.toStringAsFixed(1)}%',
+                subDetail: '$absentLabel: ${scorecard.absentDays} $dayUnit  |  $penLabel: ${scorecard.penaltyDays.toStringAsFixed(1)} $dayUnit',
+              ),
+              metricRow(
+                '${t('kpi_compliance_score', 'Compliance & Documents')} (${config.complianceWeight.toStringAsFixed(0)}%)',
+                '${scorecard.complianceScore.toStringAsFixed(1)}%',
+                subDetail: '$docsLabel: ${scorecard.attachedDocsCount}/3  |  $insLabel: ${scorecard.hasInsurance ? yesStr : noStr}  |  $faceLabel: ${scorecard.hasFaceId ? yesStr : noStr}',
+              ),
             ],
           ),
           if (eval != null) ...[
             pw.SizedBox(height: 14),
-            st(
-              '${t('kpi_supervisor_score', 'Supervisor Evaluation')} (${config.supervisorWeight.toStringAsFixed(0)}%) — ${eval.evaluatorName}',
-              textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left,
-              style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold, color: const PdfColor.fromInt(0xFF0F172A)),
-            ),
-            pw.SizedBox(height: 6),
             pw.Table(
               border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.6),
               columnWidths: isRtl
                   ? const {0: pw.FlexColumnWidth(1.0), 1: pw.FlexColumnWidth(3.0)}
                   : const {0: pw.FlexColumnWidth(3.0), 1: pw.FlexColumnWidth(1.0)},
-              children: config.criteria.map((c) {
-                final r = eval.ratings[c.id] ?? 0;
-                return metricRow(c.labelFor(lang), '$r / 5');
-              }).toList(),
+              children: [
+                metricRow(
+                  '${t('kpi_supervisor_score', 'Supervisor Evaluation')} (${config.supervisorWeight.toStringAsFixed(0)}%) - ${eval.evaluatorName}',
+                  '${eval.overallRating.toStringAsFixed(1)}%',
+                  isHeader: true,
+                ),
+                ...config.criteria.map((c) {
+                  final r = eval.ratings[c.id] ?? 0;
+                  return metricRow(c.labelFor(lang), '$r / 5');
+                }),
+              ],
             ),
             if (eval.strengths.isNotEmpty || eval.improvements.isNotEmpty || eval.comment.isNotEmpty) ...[
               pw.SizedBox(height: 10),
-              if (eval.strengths.isNotEmpty)
-                st('${t('kpi_strengths', 'Strengths')}: ${eval.strengths}', textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left, style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey800)),
-              if (eval.improvements.isNotEmpty)
-                st('${t('kpi_improvements', 'Improvements')}: ${eval.improvements}', textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left, style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey800)),
-              if (eval.comment.isNotEmpty)
-                st('${t('kpi_comment', 'Notes')}: ${eval.comment}', textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left, style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey800)),
+              pw.Container(
+                width: double.infinity,
+                padding: const pw.EdgeInsets.all(10),
+                decoration: pw.BoxDecoration(
+                  color: const PdfColor.fromInt(0xFFF8FAFC),
+                  borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                  border: pw.Border.all(color: PdfColors.grey300, width: 0.6),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: isRtl
+                      ? pw.CrossAxisAlignment.end
+                      : pw.CrossAxisAlignment.start,
+                  children: [
+                    if (eval.strengths.isNotEmpty) ...[
+                      st(
+                        '${t('kpi_strengths', 'Strengths')}: ${eval.strengths}',
+                        textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left,
+                        style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey900),
+                      ),
+                      if (eval.improvements.isNotEmpty || eval.comment.isNotEmpty)
+                        pw.SizedBox(height: 4),
+                    ],
+                    if (eval.improvements.isNotEmpty) ...[
+                      st(
+                        '${t('kpi_improvements', 'Improvements')}: ${eval.improvements}',
+                        textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left,
+                        style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey900),
+                      ),
+                      if (eval.comment.isNotEmpty) pw.SizedBox(height: 4),
+                    ],
+                    if (eval.comment.isNotEmpty)
+                      st(
+                        '${t('kpi_comment', 'Notes')}: ${eval.comment}',
+                        textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left,
+                        style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey900),
+                      ),
+                  ],
+                ),
+              ),
             ],
           ],
         ],

@@ -151,9 +151,8 @@ void main() {
       expect(depts.first.overtimeRatio, closeTo(25.0, 0.01));
     });
 
-    test('KPI Summary & Individual Scorecard PDFs render in Kurdish RTL', () async {
+    test('KPI Summary & Individual Scorecard PDFs render cleanly in Kurdish, Arabic, and English', () async {
       final emp = CompanyEmployee(id: 'e_pdf', name: 'ئەحمەد محەمەد', email: 'a@b.com', position: 'Tech', structureId: 's1');
-      final cfg = KpiConfig(companyCode: 'bestenergy', presetKey: 'energy');
       final eval = KpiEvaluation(
         id: 'bestenergy_2026-12_e_pdf',
         companyCode: 'bestenergy',
@@ -164,51 +163,62 @@ void main() {
         ratings: const {'hse_safety': 5, 'shift_handover': 4, 'equipment_care': 5, 'site_teamwork': 4, 'incident_reporting': 4},
         overallRating: 88,
         strengths: 'پابەندی تەواو بە شەفت',
+        improvements: 'ڕاپۆرتی خێراتر',
+        comment: 'بەردەوام بە',
       );
-      final sc = KpiCalculator.computeEmployeeScorecard(
-        employee: emp,
-        structureName: 'تەکنیکی',
-        groupName: 'شەفتی ١٢',
-        month: DateTime(2026, 12, 1),
-        config: cfg,
-        scheduledDays: 20,
-        presentDays: 19,
-        absentDays: 1,
-        leaveDays: 0,
-        delayCount: 1,
-        delayMinutes: 15,
-        earlyExitCount: 0,
-        earlyExitMinutes: 0,
-        penaltyDays: 0,
-        requiredHours: 160,
-        actualHours: 152,
-        deficitHours: 8,
-        overtimeHours: 6,
-        basicSalary: 1200000,
-        salaryCurrency: 'IQD',
-        hasInsurance: true,
-        evaluation: eval,
-      );
+      for (final cycle in const ['monthly', 'quarterly', 'annual']) {
+        final cfg = KpiConfig(
+          companyCode: 'bestenergy',
+          presetKey: 'energy',
+          evaluationCycle: cycle,
+        );
+        final sc = KpiCalculator.computeEmployeeScorecard(
+          employee: emp,
+          structureName: 'تەکنیکی',
+          groupName: 'شەفتی ١٢',
+          month: DateTime(2026, 12, 1),
+          config: cfg,
+          scheduledDays: 20,
+          presentDays: 19,
+          absentDays: 1,
+          leaveDays: 0,
+          delayCount: 1,
+          delayMinutes: 15,
+          earlyExitCount: 0,
+          earlyExitMinutes: 0,
+          penaltyDays: 0,
+          requiredHours: 160,
+          actualHours: 152,
+          deficitHours: 8,
+          overtimeHours: 6,
+          basicSalary: 1200000,
+          salaryCurrency: 'IQD',
+          hasInsurance: true,
+          evaluation: eval,
+        );
 
-      final summaryBytes = await ExportService.buildKpiSummaryPdfBytes(
-        scorecards: [sc],
-        month: DateTime(2026, 12, 1),
-        config: cfg,
-        profile: CompanyProfile(name: 'Best Energy', address: 'Sulaymaniyah'),
-        languageCode: 'ku',
-      );
-      expect(summaryBytes.length, greaterThan(1000));
-      expect(String.fromCharCodes(summaryBytes.take(4)), '%PDF');
+        for (final lang in const ['ku', 'ar', 'en']) {
+          final summaryBytes = await ExportService.buildKpiSummaryPdfBytes(
+            scorecards: [sc],
+            month: DateTime(2026, 12, 1),
+            config: cfg,
+            profile: CompanyProfile(name: 'Best Energy', address: 'سلێمانی - عەربەت'),
+            languageCode: lang,
+          );
+          expect(summaryBytes.length, greaterThan(1000));
+          expect(String.fromCharCodes(summaryBytes.take(4)), '%PDF');
 
-      final singleBytes = await ExportService.buildEmployeeKpiScorecardPdfBytes(
-        scorecard: sc,
-        month: DateTime(2026, 12, 1),
-        config: cfg,
-        profile: CompanyProfile(name: 'Best Energy', address: 'Sulaymaniyah'),
-        languageCode: 'ku',
-      );
-      expect(singleBytes.length, greaterThan(1000));
-      expect(String.fromCharCodes(singleBytes.take(4)), '%PDF');
+          final singleBytes = await ExportService.buildEmployeeKpiScorecardPdfBytes(
+            scorecard: sc,
+            month: DateTime(2026, 12, 1),
+            config: cfg,
+            profile: CompanyProfile(name: 'Best Energy', address: 'سلێمانی - عەربەت'),
+            languageCode: lang,
+          );
+          expect(singleBytes.length, greaterThan(1000));
+          expect(String.fromCharCodes(singleBytes.take(4)), '%PDF');
+        }
+      }
     });
   });
 }
