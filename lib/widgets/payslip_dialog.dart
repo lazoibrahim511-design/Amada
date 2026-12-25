@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
 import '../providers/attendance_provider.dart';
 import '../services/export_service.dart';
@@ -323,32 +323,84 @@ class _PayslipDialogContentState extends State<PayslipDialogContent> {
 
                               const SizedBox(height: 20),
 
-                              // Employee Details Card
+                              // Employee Details Card (Structured 3x2 grid with #ID badge)
                               Container(
                                 padding: const EdgeInsets.all(16),
                                 decoration: BoxDecoration(
                                   color: isDark
-                                      ? Colors.white.withValues(alpha: 0.03)
+                                      ? const Color(0xFF0F172A)
                                       : const Color(0xFFF8FAFC),
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(18),
                                   border: Border.all(color: borderColor),
                                 ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      provider.translate('employee_details'),
-                                      style: TextStyle(
-                                        color: subtextColor,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        letterSpacing: 0.5,
-                                      ),
+                                    Row(
+                                      children: [
+                                        Container(
+                                          width: 34,
+                                          height: 34,
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(11),
+                                            color: const Color(0xFF00BFA5)
+                                                .withValues(alpha: isDark ? 0.18 : 0.12),
+                                          ),
+                                          child: Text(
+                                            emp.name.trim().isNotEmpty
+                                                ? String.fromCharCode(emp.name.trim().runes.first).toUpperCase()
+                                                : '?',
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w800,
+                                              color: isDark
+                                                  ? const Color(0xFF00F0D8)
+                                                  : const Color(0xFF00897B),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            provider.translate('employee_details'),
+                                            style: TextStyle(
+                                              color: textColor,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                        Directionality(
+                                          textDirection: TextDirection.ltr,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFF2E65FF).withValues(alpha: 0.12),
+                                              borderRadius: BorderRadius.circular(50),
+                                            ),
+                                            child: Text(
+                                              '#${emp.id}',
+                                              style: const TextStyle(
+                                                color: Color(0xFF2E65FF),
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                     const SizedBox(height: 12),
-                                    Wrap(
-                                      spacing: 24,
-                                      runSpacing: 12,
+                                    Divider(height: 1, color: borderColor),
+                                    const SizedBox(height: 12),
+                                    GridView.count(
+                                      crossAxisCount: isSmallScreen ? 2 : 3,
+                                      shrinkWrap: true,
+                                      physics: const NeverScrollableScrollPhysics(),
+                                      mainAxisSpacing: 10,
+                                      crossAxisSpacing: 14,
+                                      childAspectRatio: isSmallScreen ? 2.6 : 3.2,
                                       children: [
                                         _buildInfoField(
                                           context,
@@ -397,8 +449,8 @@ class _PayslipDialogContentState extends State<PayslipDialogContent> {
                                       context,
                                       label: provider.translate('days_worked'),
                                       value: '${r.daysWorked} ${provider.translate('unit_days')}',
-                                      icon: Icons.calendar_today_outlined,
-                                      color: const Color(0xFF5B9BFF),
+                                      icon: Icons.event_available_rounded,
+                                      color: isDark ? const Color(0xFF00F0D8) : const Color(0xFF00897B),
                                     ),
                                   ),
                                   const SizedBox(width: 10),
@@ -407,8 +459,8 @@ class _PayslipDialogContentState extends State<PayslipDialogContent> {
                                       context,
                                       label: provider.translate('working_hrs'),
                                       value: '${r.workingHours.toStringAsFixed(1)} ${provider.translate('unit_hrs')}',
-                                      icon: Icons.access_time_rounded,
-                                      color: const Color(0xFF00E5CE),
+                                      icon: Icons.schedule_rounded,
+                                      color: const Color(0xFF2E65FF),
                                     ),
                                   ),
                                   const SizedBox(width: 10),
@@ -417,7 +469,7 @@ class _PayslipDialogContentState extends State<PayslipDialogContent> {
                                       context,
                                       label: provider.translate('overtime_hrs'),
                                       value: '${r.overtimeHours.toStringAsFixed(1)} ${provider.translate('unit_hrs')}',
-                                      icon: Icons.trending_up_rounded,
+                                      icon: Icons.more_time_rounded,
                                       color: const Color(0xFF10B981),
                                     ),
                                   ),
@@ -428,7 +480,7 @@ class _PayslipDialogContentState extends State<PayslipDialogContent> {
                                       label: provider.translate('deficit_hrs'),
                                       value: '${r.attendanceDeficitHours.toStringAsFixed(1)} ${provider.translate('unit_hrs')}',
                                       icon: Icons.trending_down_rounded,
-                                      color: const Color(0xFFFF5C5C),
+                                      color: const Color(0xFFEF4444),
                                     ),
                                   ),
                                 ],
@@ -521,23 +573,25 @@ class _PayslipDialogContentState extends State<PayslipDialogContent> {
 
                               const SizedBox(height: 20),
 
-                              // Net Payable Salary Banner
+                              // Net Payable Salary Banner (Amada teal-green gradient hero)
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
                                 decoration: BoxDecoration(
                                   gradient: LinearGradient(
                                     colors: isDark
-                                        ? [const Color(0xFF065F46), const Color(0xFF047857)]
-                                        : [const Color(0xFFD1FAE5), const Color(0xFFA7F3D0)],
+                                        ? const [Color(0xFF0E3A3C), Color(0xFF0A2E31)]
+                                        : const [Color(0xFFE6FCF8), Color(0xFFCCFBF1)],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
                                   ),
-                                  borderRadius: BorderRadius.circular(16),
+                                  borderRadius: BorderRadius.circular(20),
                                   border: Border.all(
-                                    color: const Color(0xFF10B981).withValues(alpha: 0.6),
+                                    color: const Color(0xFF00BFA5).withValues(alpha: 0.5),
                                     width: 1.5,
                                   ),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: const Color(0xFF10B981).withValues(alpha: 0.15),
+                                      color: const Color(0xFF00BFA5).withValues(alpha: 0.14),
                                       blurRadius: 16,
                                       offset: const Offset(0, 6),
                                     ),
@@ -552,20 +606,21 @@ class _PayslipDialogContentState extends State<PayslipDialogContent> {
                                         Text(
                                           provider.translate('net_payable_salary'),
                                           style: TextStyle(
-                                            color: isDark ? Colors.white : const Color(0xFF065F46),
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 14,
-                                            letterSpacing: 0.3,
+                                            color: isDark ? Colors.white : const Color(0xFF0A2342),
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 15,
+                                            letterSpacing: 0.2,
                                           ),
                                         ),
-                                        const SizedBox(height: 2),
+                                        const SizedBox(height: 3),
                                         Text(
-                                          '${provider.translate('total_earnings')} - ${provider.translate('total_deductions')}',
+                                          '${provider.translate('total_earnings')} − ${provider.translate('total_deductions')}',
                                           style: TextStyle(
                                             color: isDark
-                                                ? Colors.white.withValues(alpha: 0.7)
-                                                : const Color(0xFF047857),
-                                            fontSize: 11,
+                                                ? Colors.white.withValues(alpha: 0.65)
+                                                : const Color(0xFF00695C),
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
                                       ],
@@ -573,10 +628,11 @@ class _PayslipDialogContentState extends State<PayslipDialogContent> {
                                     Text(
                                       _formatAmount(r.netEarnings, r.currency),
                                       style: TextStyle(
-                                        color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF064E3B),
+                                        color: isDark ? const Color(0xFF00F0D8) : const Color(0xFF0A2342),
                                         fontWeight: FontWeight.w900,
-                                        fontSize: isSmallScreen ? 20 : 26,
+                                        fontSize: isSmallScreen ? 21 : 28,
                                         letterSpacing: -0.5,
+                                        fontFeatures: const [FontFeature.tabularFigures()],
                                       ),
                                     ),
                                   ],
@@ -674,11 +730,18 @@ class _PayslipDialogContentState extends State<PayslipDialogContent> {
                           children: [
                             TextButton(
                               style: TextButton.styleFrom(
-                                foregroundColor: subtextColor,
-                                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                                foregroundColor: textColor.withValues(alpha: 0.8),
+                                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(50),
+                                  side: BorderSide(color: borderColor, width: 1),
+                                ),
                               ),
                               onPressed: () => Navigator.of(context).pop(),
-                              child: Text(provider.translate('close')),
+                              child: Text(
+                                provider.translate('close'),
+                                style: const TextStyle(fontWeight: FontWeight.w700),
+                              ),
                             ),
                             const SizedBox(width: 12),
                             ElevatedButton.icon(
@@ -732,21 +795,27 @@ class _PayslipDialogContentState extends State<PayslipDialogContent> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-            fontSize: 10,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
           ),
         ),
         const SizedBox(height: 2),
         Text(
           value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: isDark ? Colors.white : const Color(0xFF0F172A),
-            fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
-            fontSize: 12,
+            color: isDark ? Colors.white : const Color(0xFF0A2342),
+            fontWeight: isBold ? FontWeight.w800 : FontWeight.w700,
+            fontSize: 13,
           ),
         ),
       ],
@@ -761,37 +830,59 @@ class _PayslipDialogContentState extends State<PayslipDialogContent> {
     required Color color,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFFE2E8F0);
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.12 : 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
+        color: isDark ? const Color(0xFF0F172A) : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor, width: 1),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Icon(icon, color: color, size: 16),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            style: TextStyle(
-              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-              fontSize: 10,
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: isDark ? 0.16 : 0.12),
+              borderRadius: BorderRadius.circular(10),
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            child: Icon(icon, color: color, size: 17),
           ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: TextStyle(
-              color: isDark ? Colors.white : const Color(0xFF0F172A),
-              fontWeight: FontWeight.bold,
-              fontSize: 12,
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 1),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    value,
+                    style: TextStyle(
+                      color: isDark ? Colors.white : const Color(0xFF0A2342),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),

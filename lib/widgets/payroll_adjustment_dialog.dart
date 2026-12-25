@@ -1,6 +1,6 @@
 import '../utils/app_snackbar.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
 import '../models/hr_models.dart';
 import '../providers/attendance_provider.dart';
@@ -300,9 +300,6 @@ class _PayrollAdjustmentDialogContentState
     final accentColor = isAddition
         ? const Color(0xFF10B981)
         : const Color(0xFFEF4444);
-    final bgGlowColor = isAddition
-        ? const Color(0xFF10B981).withValues(alpha: 0.15)
-        : const Color(0xFFEF4444).withValues(alpha: 0.15);
 
     return Directionality(
       textDirection: provider.currentLanguageDirection,
@@ -312,19 +309,19 @@ class _PayrollAdjustmentDialogContentState
         child: Material(
           color: Colors.transparent,
           child: Container(
-            constraints: const BoxConstraints(maxWidth: 540),
+            constraints: const BoxConstraints(maxWidth: 580),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(24),
-              color: isDark ? const Color(0xFF1A1F2C) : Colors.white,
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
               border: Border.all(
                 color: isDark
-                    ? Colors.white.withValues(alpha: 0.12)
+                    ? Colors.white.withValues(alpha: 0.1)
                     : const Color(0xFFE2E8F0),
                 width: 1.2,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.35),
+                  color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.14),
                   blurRadius: 36,
                   offset: const Offset(0, 16),
                 ),
@@ -345,21 +342,30 @@ class _PayrollAdjustmentDialogContentState
                         Row(
                           children: [
                             Container(
-                              width: 48,
-                              height: 48,
+                              width: 46,
+                              height: 46,
                               decoration: BoxDecoration(
-                                color: bgGlowColor,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: accentColor.withValues(alpha: 0.4),
-                                ),
+                                gradient: isAddition
+                                    ? LinearGradient(
+                                        colors: isDark
+                                            ? const [Color(0xFF00F0D8), Color(0xFF00CBB4)]
+                                            : const [Color(0xFF00E5CE), Color(0xFF00BFA5)],
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                      )
+                                    : const LinearGradient(
+                                        colors: [Color(0xFFFF4B4B), Color(0xFFE11D48)],
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                      ),
+                                borderRadius: BorderRadius.circular(15),
                               ),
                               child: Icon(
                                 isAddition
                                     ? Icons.trending_up_rounded
                                     : Icons.trending_down_rounded,
-                                color: accentColor,
-                                size: 26,
+                                color: isAddition ? const Color(0xFF0A2342) : Colors.white,
+                                size: 24,
                               ),
                             ),
                             const SizedBox(width: 14),
@@ -1117,19 +1123,19 @@ class _ManageAdjustmentsDialogContent extends StatelessWidget {
         child: Material(
           color: Colors.transparent,
           child: Container(
-            constraints: const BoxConstraints(maxWidth: 620, maxHeight: 600),
+            constraints: const BoxConstraints(maxWidth: 680, maxHeight: 650),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(24),
-              color: isDark ? const Color(0xFF1A1F2C) : Colors.white,
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
               border: Border.all(
                 color: isDark
-                    ? Colors.white.withValues(alpha: 0.12)
+                    ? Colors.white.withValues(alpha: 0.1)
                     : const Color(0xFFE2E8F0),
                 width: 1.2,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.35),
+                  color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.14),
                   blurRadius: 36,
                   offset: const Offset(0, 16),
                 ),
@@ -1198,6 +1204,132 @@ class _ManageAdjustmentsDialogContent extends StatelessWidget {
                     ),
                   ),
                   const Divider(height: 1),
+
+                  // Compact Totals Strip (Additions vs Deductions)
+                  Builder(
+                    builder: (context) {
+                      final totalAdd = monthAdjustments
+                          .where((a) => a.type == 'addition')
+                          .fold<double>(0.0, (s, a) => s + a.amount);
+                      final totalDed = monthAdjustments
+                          .where((a) => a.type != 'addition')
+                          .fold<double>(0.0, (s, a) => s + a.amount);
+                      final cur = monthAdjustments.isNotEmpty
+                          ? monthAdjustments.first.currency
+                          : (filterEmployee?.salaryCurrency ?? 'USD');
+                      String fmt(double v) => cur == 'USD'
+                          ? '\$${v.toStringAsFixed(2)}'
+                          : '${v.toStringAsFixed(0)} $cur';
+                      final isClosed = provider.isMonthClosed(targetMonth);
+
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF0F172A)
+                              : const Color(0xFFF8FAFC),
+                          border: Border(
+                            bottom: BorderSide(
+                              color: isDark
+                                  ? Colors.white.withValues(alpha: 0.08)
+                                  : const Color(0xFFE2E8F0),
+                            ),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF10B981).withValues(alpha: isDark ? 0.14 : 0.1),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.add_circle_outline_rounded, size: 15, color: Color(0xFF10B981)),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        provider.translate('addition'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: isDark ? Colors.white70 : const Color(0xFF475569),
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '+${fmt(totalAdd)}',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF10B981),
+                                        fontFeatures: [FontFeature.tabularFigures()],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFEF4444).withValues(alpha: isDark ? 0.14 : 0.1),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.remove_circle_outline_rounded, size: 15, color: Color(0xFFEF4444)),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        provider.translate('deduction'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: isDark ? Colors.white70 : const Color(0xFF475569),
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '-${fmt(totalDed)}',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFFEF4444),
+                                        fontFeatures: [FontFeature.tabularFigures()],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            if (isClosed) ...[
+                              const SizedBox(width: 10),
+                              Tooltip(
+                                message: provider.translate('cannot_modify_closed_month'),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF59E0B).withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(50),
+                                  ),
+                                  child: const Icon(Icons.lock_rounded, size: 14, color: Color(0xFFD97706)),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
 
                   // List of adjustments
                   Expanded(
@@ -1288,30 +1420,53 @@ class _ManageAdjustmentsDialogContent extends StatelessWidget {
                                         children: [
                                           Row(
                                             children: [
-                                              Text(
-                                                emp.name,
-                                                style: TextStyle(
-                                                  color: isDark ? Colors.white : Colors.black87,
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 13.5,
+                                              Flexible(
+                                                child: Text(
+                                                  emp.name,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: isDark ? Colors.white : const Color(0xFF0A2342),
+                                                    fontWeight: FontWeight.w800,
+                                                    fontSize: 13.5,
+                                                  ),
                                                 ),
                                               ),
-                                              const SizedBox(width: 8),
+                                              const SizedBox(width: 6),
+                                              Directionality(
+                                                textDirection: TextDirection.ltr,
+                                                child: Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFF2E65FF).withValues(alpha: 0.12),
+                                                    borderRadius: BorderRadius.circular(50),
+                                                  ),
+                                                  child: Text(
+                                                    '#${emp.id}',
+                                                    style: const TextStyle(
+                                                      color: Color(0xFF2E65FF),
+                                                      fontSize: 10,
+                                                      fontWeight: FontWeight.w800,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
                                               Container(
                                                 padding: const EdgeInsets.symmetric(
                                                   horizontal: 8,
                                                   vertical: 2,
                                                 ),
                                                 decoration: BoxDecoration(
-                                                  color: color.withValues(alpha: 0.15),
-                                                  borderRadius: BorderRadius.circular(6),
+                                                  color: color.withValues(alpha: 0.14),
+                                                  borderRadius: BorderRadius.circular(50),
                                                 ),
                                                 child: Text(
                                                   getLocalizedPayrollCategory(adj.category, provider),
                                                   style: TextStyle(
                                                     color: color,
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w600,
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w700,
                                                   ),
                                                 ),
                                               ),
