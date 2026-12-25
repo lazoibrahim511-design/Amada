@@ -4782,7 +4782,32 @@ class AttendanceProvider with ChangeNotifier {
       double totalDeficitHours = 0.0;
       double totalOvertimeHours = 0.0;
 
-      final startLimit = parseFlexibleDate(emp.startDate);
+      final rawStart = parseFlexibleDate(emp.startDate);
+      final startLimit = rawStart != null
+          ? DateTime(rawStart.year, rawStart.month, rawStart.day)
+          : null;
+      final rawEnd = parseFlexibleDate(emp.endDate);
+      final endLimit = rawEnd != null
+          ? DateTime(rawEnd.year, rawEnd.month, rawEnd.day)
+          : null;
+
+      // Skip employees who were not yet hired by the end of this period
+      // (or whose employment ended before this period started).
+      final periodFirstDay = DateTime(
+        periodMonths.first.year,
+        periodMonths.first.month,
+        1,
+      );
+      final periodLastDay = DateTime(
+        periodMonths.last.year,
+        periodMonths.last.month + 1,
+        0,
+      );
+      if (startLimit != null && startLimit.isAfter(periodLastDay)) continue;
+      if (endLimit != null && endLimit.isBefore(periodFirstDay)) continue;
+
+      PayrollReport? lastActivePayroll;
+      bool startedMidMonth = false;
 
       for (final mDate in periodMonths) {
         final daysInMonth = DateTime(mDate.year, mDate.month + 1, 0).day;
@@ -4790,6 +4815,18 @@ class AttendanceProvider with ChangeNotifier {
             ? now.day
             : (DateTime(mDate.year, mDate.month, 1).isAfter(now) ? 0 : daysInMonth);
         if (cutoffDay <= 0) continue;
+
+        final monthStart = DateTime(mDate.year, mDate.month, 1);
+        final monthEnd = DateTime(mDate.year, mDate.month, cutoffDay);
+
+        // Do NOT evaluate or count payroll/penalties/deficit/OT for months
+        // strictly before hire date or strictly after end date.
+        if (startLimit != null && monthEnd.isBefore(startLimit)) continue;
+        if (endLimit != null && monthStart.isAfter(endLimit)) continue;
+
+        final bool isHireMonth =
+            startLimit != null && startLimit.isAfter(monthStart);
+        if (isHireMonth) startedMidMonth = true;
 
         final mPayroll = (mDate.year == month.year && mDate.month == month.month)
             ? payroll
@@ -4799,8 +4836,14 @@ class AttendanceProvider with ChangeNotifier {
                 customRecords: empRecords,
                 customRequests: empRequests,
               );
-        totalDeficitHours += mPayroll.attendanceDeficitHours;
-        totalOvertimeHours += mPayroll.overtimeHours;
+        lastActivePayroll = mPayroll;
+
+        // Only add payroll-level aggregates for months fully within employment;
+        // partial hire/exit months use the exact day-level loop below.
+        if (!isHireMonth && (endLimit == null || !endLimit.isBefore(monthEnd))) {
+          totalDeficitHours += mPayroll.attendanceDeficitHours;
+          totalOvertimeHours += mPayroll.overtimeHours;
+        }
         if (mPayroll.monthlyPenalties > 0 && mPayroll.basicSalary > 0) {
           final dailyRate = mPayroll.basicSalary / 30.0;
           if (dailyRate > 0) {
@@ -4811,6 +4854,7 @@ class AttendanceProvider with ChangeNotifier {
         for (int day = 1; day <= cutoffDay; day++) {
           final date = DateTime(mDate.year, mDate.month, day);
           if (startLimit != null && date.isBefore(startLimit)) continue;
+          if (endLimit != null && date.isAfter(endLimit)) continue;
 
           final shift = getShiftForDate(emp, date);
           final isHoliday = parsedHolidays.any((h) {
@@ -4899,6 +4943,14 @@ class AttendanceProvider with ChangeNotifier {
         }
       }
 
+      final refPayroll = lastActivePayroll ?? payroll;
+      final resolvedActualHours = scheduledDays == 0
+          ? actualHours
+          : (actualHours > 0 ? actualHours : refPayroll.workingHours);
+      final resolvedDeficitHours = startedMidMonth
+          ? (requiredHours - resolvedActualHours).clamp(0.0, double.infinity)
+          : totalDeficitHours;
+
       scorecards.add(
         KpiCalculator.computeEmployeeScorecard(
           employee: emp,
@@ -4916,12 +4968,12 @@ class AttendanceProvider with ChangeNotifier {
           earlyExitMinutes: earlyExitMinutes,
           penaltyDays: penaltyDays,
           requiredHours: requiredHours,
-          actualHours: actualHours > 0 ? actualHours : payroll.workingHours,
-          deficitHours: totalDeficitHours,
+          actualHours: resolvedActualHours,
+          deficitHours: resolvedDeficitHours,
           overtimeHours: totalOvertimeHours,
-          basicSalary: payroll.basicSalary,
-          salaryCurrency: payroll.currency,
-          hasInsurance: payroll.hasInsurance,
+          basicSalary: refPayroll.basicSalary,
+          salaryCurrency: refPayroll.currency,
+          hasInsurance: refPayroll.hasInsurance,
           evaluation: evalByEmp[emp.id],
         ),
       );

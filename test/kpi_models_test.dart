@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:attendance_app/models/hr_models.dart';
 import 'package:attendance_app/models/kpi_models.dart';
+import 'package:attendance_app/providers/attendance_provider.dart';
 import 'package:attendance_app/services/export_service.dart';
 
 void main() {
@@ -219,6 +220,52 @@ void main() {
           expect(String.fromCharCodes(singleBytes.take(4)), '%PDF');
         }
       }
+    });
+
+    test('computeKpiScorecards evaluates mid-year hire strictly from hire date in annual & monthly cycles', () {
+      final provider = AttendanceProvider();
+      final empJune = CompanyEmployee(
+        id: 'emp_june',
+        name: 'کارمەندی مانگی ٦',
+        email: 'june@bestenergy.krd',
+        position: 'Engineer',
+        startDate: '2026-06-01',
+        groupId: 'grp_std',
+        companyCode: provider.currentCompanyCode,
+        basicSalary: 1000000,
+        workingHours: 8,
+        salaryCurrency: 'IQD',
+      );
+      final shift = WorkShift(
+        id: 'sh_std',
+        name: 'Day',
+        startTime: '08:00',
+        endTime: '16:00',
+        workingDays: const [1, 2, 3, 4, 5],
+      );
+      final grp = EmployeeGroup(id: 'grp_std', name: 'Std', shiftId: 'sh_std');
+
+      // Seed provider via public methods
+      provider.addShift(shift);
+      provider.addGroup(grp);
+      provider.addEmployee(empJune);
+
+      // May (monthly) -> employee NOT hired yet, must be excluded completely
+      final mayCards = provider.computeKpiScorecards(DateTime(2026, 5, 1));
+      expect(mayCards.where((c) => c.employee.id == 'emp_june'), isEmpty);
+
+      // Annual 2026 -> scheduled days MUST start from 2026-06-01 (no Jan-May working days counted)
+      final annualCfg = KpiConfig(
+        companyCode: provider.currentCompanyCode,
+        evaluationCycle: 'annual',
+      );
+      provider.saveKpiConfig(annualCfg);
+      final annualCards = provider.computeKpiScorecards(DateTime(2026, 1, 1));
+      final juneCard = annualCards.firstWhere((c) => c.employee.id == 'emp_june');
+
+      // Mon-Fri working days from 2026-06-01 to 2026-12-25 (~149 days, NOT ~256 full-year days!)
+      expect(juneCard.scheduledDays, lessThan(160));
+      expect(juneCard.scheduledDays, greaterThan(120));
     });
   });
 }

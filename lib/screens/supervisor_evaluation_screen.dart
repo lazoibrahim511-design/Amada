@@ -141,7 +141,7 @@ Future<bool> showKpiEvaluationDialog({
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${employee.position.isNotEmpty ? "${employee.position} • " : ""}${KpiConfig.periodLabelFor(month, config.evaluationCycle)}',
+                                '${employee.position.isNotEmpty ? "${employee.position} • " : ""}${KpiConfig.periodLabelFor(month, config.evaluationCycle)}${employee.startDate.trim().isNotEmpty ? " • ${employee.startDate.trim().split('T').first}" : ""}',
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: Colors.white70,
@@ -543,10 +543,33 @@ class _SupervisorEvaluationScreenState
       raw = [];
     }
 
+    final periodMonths = KpiConfig.monthsInPeriod(
+      _selectedMonth,
+      provider.kpiConfig.evaluationCycle,
+    );
+    final periodStart = DateTime(
+      periodMonths.first.year,
+      periodMonths.first.month,
+      1,
+    );
+    final periodEnd = DateTime(
+      periodMonths.last.year,
+      periodMonths.last.month + 1,
+      0,
+    );
+
+    final inPeriod = raw.where((e) {
+      final s = KpiCalculator.parseFlexibleDate(e.startDate);
+      if (s != null && s.isAfter(periodEnd)) return false;
+      final end = KpiCalculator.parseFlexibleDate(e.endDate);
+      if (end != null && end.isBefore(periodStart)) return false;
+      return true;
+    }).toList();
+
     final q = _searchCtrl.text.trim().toLowerCase();
     final filtered = q.isEmpty
-        ? raw
-        : raw
+        ? inPeriod
+        : inPeriod
             .where((e) =>
                 e.name.toLowerCase().contains(q) ||
                 e.position.toLowerCase().contains(q) ||
