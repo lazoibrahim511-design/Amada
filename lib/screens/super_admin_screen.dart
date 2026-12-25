@@ -16,12 +16,15 @@ class SuperAdminScreen extends StatefulWidget {
 }
 
 class _SuperAdminScreenState extends State<SuperAdminScreen> {
-  // Primary green palette (matching user request while preserving Stitch canvas tokens)
-  static const Color _greenPrimary = Color(0xFF059669);
-  static const Color _greenTintLight = Color(0xFFECFDF5);
-  static const Color _greenContainerLight = Color(0xFFD1FAE5);
-  static const Color _onGreenTintLight = Color(0xFF065F46);
-  static const Color _greenDark = Color(0xFF10B981);
+  // Amada signature teal-green palette (matching NeuButtonVariant.primary)
+  static const Color _greenPrimary = Color(0xFF00BFA5);
+  static const Color _greenBright = Color(0xFF00E5CE);
+  static const Color _greenInkLight = Color(0xFF00796B);
+  static const Color _greenTintLight = Color(0xFFE6FCF8);
+  static const Color _greenContainerLight = Color(0xFFCCFBF1);
+  static const Color _onGreenTintLight = Color(0xFF0A2342);
+  static const Color _greenDark = Color(0xFF00F0D8);
+  static const Color _greenDarkEnd = Color(0xFF00CBB4);
 
   // Semantic accents from Stitch DESIGN.md
   static const Color _violet = Color(0xFF6A1EDB);
@@ -100,6 +103,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
   }
 
   Color _primary(bool isDark) => isDark ? _greenDark : _greenPrimary;
+  Color _primaryInk(bool isDark) => isDark ? _greenDark : _greenInkLight;
   Color _canvasBg(bool isDark) => isDark ? const Color(0xFF0F172A) : const Color(0xFFF8F9FF);
   Color _cardBg(bool isDark) => isDark ? const Color(0xFF1E293B) : Colors.white;
   Color _subtleBg(bool isDark) => isDark ? const Color(0xFF162032) : const Color(0xFFF1F5F9);
@@ -185,15 +189,15 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       isDense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(14),
         borderSide: BorderSide(color: borderCol),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(14),
         borderSide: BorderSide(color: borderCol),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(14),
         borderSide: BorderSide(color: prim, width: 1.5),
       ),
     );
@@ -210,14 +214,14 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     return Tooltip(
       message: tooltip,
       child: InkWell(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Container(
           width: size,
           height: size,
           decoration: BoxDecoration(
             color: _cardBg(isDark),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: _outline(isDark)),
           ),
           child: Icon(icon, size: 18, color: iconColor ?? _inkMuted(isDark)),
@@ -293,7 +297,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                                           context,
                                           size: 11.5,
                                           weight: FontWeight.w600,
-                                          color: isDark ? _greenDark : _onGreenTintLight,
+                                          color: _primaryInk(isDark),
                                         ),
                                       ),
                                     ),
@@ -317,20 +321,12 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                             onTap: _loadCompanies,
                           ),
                           const SizedBox(width: 10),
-                          ElevatedButton.icon(
-                            onPressed: () => _showAddCompanyDialog(context, provider),
-                            icon: const Icon(Icons.add_rounded, size: 18),
-                            label: Text(
-                              provider.translate('add_new_company'),
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                            ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: primary,
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
+                          _buildPrimaryBtn(
+                            context,
+                            isDark,
+                            provider.translate('add_new_company'),
+                            () => _showAddCompanyDialog(context, provider),
+                            icon: Icons.add_rounded,
                           ),
                         ],
                       ),
@@ -430,10 +426,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         label: provider.translate('saas_total_clients'),
         value: '$totalCompanies',
         hint: provider.translate('saas_all_tenants'),
-        hintColor: primary,
+        hintColor: _primaryInk(isDark),
         icon: Icons.corporate_fare_rounded,
         iconBg: isDark ? _greenDark.withValues(alpha: 0.2) : _greenTintLight,
-        iconFg: isDark ? _greenDark : _onGreenTintLight,
+        iconFg: _primaryInk(isDark),
         filter: 'all',
         selected: _statusFilter == 'all',
       ),
@@ -441,10 +437,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         label: provider.translate('saas_active_clients'),
         value: '$activeCompanies',
         hint: provider.translate('saas_pct_healthy').replaceAll('{pct}', '$healthPct'),
-        hintColor: primary,
+        hintColor: _primaryInk(isDark),
         icon: Icons.check_circle_rounded,
         iconBg: isDark ? _greenDark.withValues(alpha: 0.2) : _greenContainerLight,
-        iconFg: isDark ? _greenDark : _onGreenTintLight,
+        iconFg: _primaryInk(isDark),
         filter: 'active',
         selected: _statusFilter == 'active',
       ),
@@ -478,7 +474,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       final bool isSelected = item.selected;
       final String? filter = item.filter;
       return InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         onTap: filter == null
             ? null
             : () {
@@ -490,7 +486,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: _cardBg(isDark),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: isSelected ? primary : _outline(isDark),
               width: isSelected ? 2 : 1,
@@ -617,10 +613,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     );
 
     final statusPills = Container(
-      padding: const EdgeInsets.all(2),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: _subtleBg(isDark),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(50),
         border: Border.all(color: _outline(isDark)),
       ),
       child: Row(
@@ -644,11 +640,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     );
 
     final planDropdown = Container(
-      height: 36,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
         color: _cardBg(isDark),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: _outline(isDark)),
       ),
       child: DropdownButtonHideUnderline(
@@ -656,7 +652,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           value: _planFilter,
           isDense: true,
           dropdownColor: _cardBg(isDark),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(14),
           style: _ts(context, size: 13, weight: FontWeight.w500, color: _ink(isDark)),
           items: [
             DropdownMenuItem(value: 'all', child: Text(provider.translate('saas_all_plans'))),
@@ -673,10 +669,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     );
 
     final viewToggle = Container(
-      padding: const EdgeInsets.all(2),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: _subtleBg(isDark),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(50),
         border: Border.all(color: _outline(isDark)),
       ),
       child: Row(
@@ -706,7 +702,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         color: _cardBg(isDark),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: _outline(isDark)),
         boxShadow: [
           if (!isDark)
@@ -748,14 +744,14 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     required VoidCallback onTap,
   }) {
     return InkWell(
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(50),
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           color: active ? _cardBg(isDark) : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(50),
           boxShadow: active && !isDark
               ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 3, offset: const Offset(0, 1))]
               : null,
@@ -804,12 +800,12 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       height: size,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
       ),
       child: hasLogo
           ? ClipRRect(
-              borderRadius: BorderRadius.circular(7),
+              borderRadius: BorderRadius.circular(11),
               child: Image.memory(
                 base64Decode(comp.logoBase64!),
                 width: size,
@@ -858,7 +854,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             ? (isDark ? _red.withValues(alpha: 0.22) : _redContainer)
             : (isDark ? _amber.withValues(alpha: 0.22) : _amberContainer));
     final fg = isActive
-        ? (isDark ? _greenDark : _onGreenTintLight)
+        ? _primaryInk(isDark)
         : (isExpired
             ? (isDark ? const Color(0xFFFCA5A5) : _onRedContainer)
             : (isDark ? const Color(0xFFFBBF24) : _onAmberContainer));
@@ -922,11 +918,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         }
       },
       child: Container(
-        width: 32,
-        height: 32,
+        width: 34,
+        height: 34,
         decoration: BoxDecoration(
           color: _cardBg(isDark),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: _outline(isDark)),
         ),
         child: Icon(Icons.more_vert_rounded, size: 18, color: _inkMuted(isDark)),
@@ -1007,14 +1003,14 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     required VoidCallback onTap,
   }) {
     return InkWell(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(50),
       onTap: onTap,
       child: Container(
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        height: 34,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: _cardBg(isDark),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(50),
           border: Border.all(color: _outline(isDark)),
         ),
         child: Row(
@@ -1050,22 +1046,22 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     return Container(
       decoration: BoxDecoration(
         color: _cardBg(isDark),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: _outline(isDark)),
         boxShadow: [
           if (!isDark)
             BoxShadow(
               color: const Color(0xFF0B1C30).withValues(alpha: 0.04),
-              blurRadius: 6,
-              offset: const Offset(0, 1),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
             ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(17),
         child: LayoutBuilder(
           builder: (_, box) {
-            final minTableWidth = box.maxWidth < 1180 ? 1180.0 : box.maxWidth;
+            final minTableWidth = box.maxWidth < 1300 ? 1300.0 : box.maxWidth;
             return SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: SizedBox(
@@ -1075,20 +1071,20 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   children: [
                     // Subtle light header band (exact Stitch canvas style)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
                       decoration: BoxDecoration(
                         color: _subtleBg(isDark),
                         border: Border(bottom: BorderSide(color: _outline(isDark))),
                       ),
                       child: Row(
                         children: [
-                          Expanded(flex: 24, child: Text(provider.translate('saas_col_company'), style: headerStyle)),
-                          Expanded(flex: 18, child: Text(provider.translate('saas_col_plan_status'), style: headerStyle)),
-                          Expanded(flex: 12, child: Text(provider.translate('saas_col_seats'), style: headerStyle)),
-                          Expanded(flex: 15, child: Text(provider.translate('saas_col_expiry'), style: headerStyle)),
-                          Expanded(flex: 18, child: Text(provider.translate('saas_col_modules'), style: headerStyle)),
+                          Expanded(flex: 22, child: Text(provider.translate('saas_col_company'), style: headerStyle)),
+                          Expanded(flex: 16, child: Text(provider.translate('saas_col_plan_status'), style: headerStyle)),
+                          Expanded(flex: 11, child: Text(provider.translate('saas_col_seats'), style: headerStyle)),
+                          Expanded(flex: 14, child: Text(provider.translate('saas_col_expiry'), style: headerStyle)),
+                          Expanded(flex: 20, child: Text(provider.translate('saas_col_modules'), style: headerStyle)),
                           SizedBox(
-                            width: 440,
+                            width: 500,
                             child: Text(provider.translate('saas_col_actions'), textAlign: TextAlign.end, style: headerStyle),
                           ),
                         ],
@@ -1130,7 +1126,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           children: [
             // Client Company
             Expanded(
-              flex: 24,
+              flex: 22,
               child: Row(
                 children: [
                   _buildCompanyAvatar(comp, isCurrent, isDark),
@@ -1192,7 +1188,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
 
             // Plan & Status
             Expanded(
-              flex: 18,
+              flex: 16,
               child: Wrap(
                 spacing: 6,
                 runSpacing: 4,
@@ -1206,7 +1202,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
 
             // User Seats
             Expanded(
-              flex: 12,
+              flex: 11,
               child: Text(
                 provider.translate('saas_max_users').replaceAll('{count}', '${comp.maxActiveUsers}'),
                 style: _ts(context, size: 13.5, color: _ink(isDark)),
@@ -1215,7 +1211,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
 
             // Subscription Expiry
             Expanded(
-              flex: 15,
+              flex: 14,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -1240,9 +1236,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
 
             // Modules
             Expanded(
-              flex: 18,
+              flex: 20,
               child: InkWell(
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(8),
                 onTap: () => _showModulesDialog(context, provider, comp),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1260,7 +1256,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                       style: _ts(
                         context,
                         size: 12,
-                        color: allOn ? _primary(isDark) : _amber,
+                        color: allOn ? _primaryInk(isDark) : _amber,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1270,27 +1266,30 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               ),
             ),
 
-            // Actions (exact Stitch labelled action hierarchy with green Switch To)
+            // Actions (exact Stitch labelled action hierarchy with Amada teal Switch To)
             SizedBox(
-              width: 440,
+              width: 500,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   if (!isCurrent)
                     InkWell(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(50),
                       onTap: () => _switchWorkspace(context, provider, comp),
                       child: Container(
-                        height: 32,
-                        padding: const EdgeInsets.symmetric(horizontal: 11),
+                        height: 34,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                         decoration: BoxDecoration(
                           color: isDark ? _greenDark.withValues(alpha: 0.2) : _greenTintLight,
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(50),
+                          border: Border.all(
+                            color: _greenPrimary.withValues(alpha: isDark ? 0.4 : 0.3),
+                          ),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.swap_horiz_rounded, size: 16, color: isDark ? _greenDark : _onGreenTintLight),
+                            Icon(Icons.swap_horiz_rounded, size: 16, color: _primaryInk(isDark)),
                             const SizedBox(width: 5),
                             Text(
                               provider.translate('saas_switch_to'),
@@ -1298,7 +1297,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                                 context,
                                 size: 12.5,
                                 weight: FontWeight.w600,
-                                color: isDark ? _greenDark : _onGreenTintLight,
+                                color: _primaryInk(isDark),
                               ),
                             ),
                           ],
@@ -1307,11 +1306,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     )
                   else
                     Container(
-                      height: 32,
-                      padding: const EdgeInsets.symmetric(horizontal: 11),
+                      height: 34,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
                         color: _subtleBg(isDark),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(50),
                         border: Border.all(color: _outline(isDark)),
                       ),
                       child: Row(
@@ -1376,7 +1375,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: _cardBg(isDark),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: isCurrent ? _primary(isDark) : _outline(isDark),
             width: isCurrent ? 1.5 : 1,
@@ -1498,18 +1497,21 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                 if (!isCurrent)
                   Expanded(
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(50),
                       onTap: () => _switchWorkspace(context, provider, comp),
                       child: Container(
-                        height: 32,
+                        height: 34,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: isDark ? _greenDark.withValues(alpha: 0.2) : _greenTintLight,
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(50),
+                          border: Border.all(
+                            color: _greenPrimary.withValues(alpha: isDark ? 0.4 : 0.3),
+                          ),
                         ),
                         child: Text(
                           provider.translate('saas_switch_to'),
-                          style: _ts(context, size: 12.5, weight: FontWeight.w600, color: isDark ? _greenDark : _onGreenTintLight),
+                          style: _ts(context, size: 12.5, weight: FontWeight.w600, color: _primaryInk(isDark)),
                         ),
                       ),
                     ),
@@ -1517,11 +1519,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                 else
                   Expanded(
                     child: Container(
-                      height: 32,
+                      height: 34,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: _subtleBg(isDark),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(50),
                         border: Border.all(color: _outline(isDark)),
                       ),
                       child: Text(
@@ -1577,7 +1579,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
       decoration: BoxDecoration(
         color: _cardBg(isDark),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: _outline(isDark)),
       ),
       child: Column(
@@ -1657,7 +1659,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               child: Container(
                 decoration: BoxDecoration(
                   color: _cardBg(isDark),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(22),
                   border: Border.all(color: borderColorOverride ?? _outline(isDark)),
                   boxShadow: [
                     BoxShadow(
@@ -1804,35 +1806,66 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         foregroundColor: _ink(isDark),
         backgroundColor: _cardBg(isDark),
         side: BorderSide(color: _outline(isDark)),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(50)),
       ),
       child: Text(label, style: _ts(context, size: 13, weight: FontWeight.w600, color: _ink(isDark))),
     );
   }
 
   Widget _buildPrimaryBtn(BuildContext context, bool isDark, String label, VoidCallback? onTap, {IconData? icon}) {
-    final btn = ElevatedButton(
-      onPressed: onTap,
-      style: ElevatedButton.styleFrom(
-        backgroundColor: _primary(isDark),
-        foregroundColor: Colors.white,
-        elevation: 0,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
-      child: icon == null
-          ? Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 16),
-                const SizedBox(width: 6),
-                Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+    final enabled = onTap != null;
+    final gradient = LinearGradient(
+      colors: isDark
+          ? const [_greenDark, _greenDarkEnd]
+          : const [_greenBright, _greenPrimary],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    );
+    return Opacity(
+      opacity: enabled ? 1.0 : 0.45,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(50),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            decoration: BoxDecoration(
+              gradient: gradient,
+              borderRadius: BorderRadius.circular(50),
+              border: Border.all(
+                color: const Color(0xFF80FFF3).withValues(alpha: isDark ? 0.5 : 0.4),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: (isDark ? _greenDark : _greenBright).withValues(alpha: 0.3),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
               ],
             ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 17, color: _onGreenTintLight),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: _onGreenTintLight,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
-    return btn;
   }
 
   Widget _buildLabeledField(BuildContext context, bool isDark, String label, Widget field, {Widget? trailing}) {
@@ -1891,7 +1924,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: _subtleBg(isDark),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: _outline(isDark)),
       ),
       child: Row(
@@ -1972,7 +2005,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: isDark ? _greenDark.withValues(alpha: 0.1) : _greenTintLight.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: _outline(isDark)),
       ),
       child: Row(
@@ -2683,7 +2716,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   child: Container(
                     decoration: BoxDecoration(
                       color: _cardBg(isDark),
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(22),
                       border: Border.all(color: _outline(isDark)),
                       boxShadow: [
                         BoxShadow(
@@ -3293,7 +3326,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   child: Container(
                     decoration: BoxDecoration(
                       color: _cardBg(isDark),
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(22),
                       border: Border.all(color: _red),
                       boxShadow: [
                         BoxShadow(
@@ -3458,11 +3491,11 @@ class _HoverRowState extends State<_HoverRow> {
   Widget build(BuildContext context) {
     final baseColor = widget.isCurrent
         ? (widget.isDark
-            ? const Color(0xFF10B981).withValues(alpha: 0.08)
-            : const Color(0xFFECFDF5).withValues(alpha: 0.45))
-        : Colors.transparent;
+            ? const Color(0xFF00F0D8).withValues(alpha: 0.08)
+            : const Color(0xFFE6FCF8).withValues(alpha: 0.55))
+        : (widget.isDark ? const Color(0xFF1E293B) : Colors.white);
     final hoverColor = widget.isDark
-        ? Colors.white.withValues(alpha: 0.04)
+        ? const Color(0xFF263449)
         : const Color(0xFFF1F5F9);
 
     return MouseRegion(
