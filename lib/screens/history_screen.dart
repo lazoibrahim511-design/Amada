@@ -386,6 +386,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         bool hasRecord = dateRecords.isNotEmpty;
         List<Request> dateApprovedRequests = [];
         bool hasFullDayLeave = false;
+        bool hasApprovedPaidLeave = false;
         int approvedHourlyLeaveMinutes = 0;
         List<HourlyLeaveTimeRange> approvedHourlyLeaveRanges = [];
         List<Request> allDayRequests = [];
@@ -435,6 +436,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   approvedOvertimeMinutes += mins > 0 ? mins : 0;
                 } else if (req.type.contains('Leave')) {
                   hasFullDayLeave = true;
+                  if (req.type == 'Annual Leave' || req.type == 'Sick Leave') {
+                    hasApprovedPaidLeave = true;
+                  }
                 }
               }
             }
@@ -1095,6 +1099,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           'penalty': penaltyAmount,
           'isLeave': hasFullDayLeave || holiday != null,
           'hasFullDayLeave': hasFullDayLeave,
+          'hasPaidLeave': hasApprovedPaidLeave,
           'hasHourlyLeave': approvedHourlyLeaveMinutes > 0,
           'hourlyLeaveMinutes': approvedHourlyLeaveMinutes,
           'unpaidLeaveMinutes': dayUnpaidMinutes,
@@ -1724,6 +1729,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
     for (var row in compiledData) {
       final hasRecord = row['hasRecord'] as bool;
       final isWeekend = row['isWeekend'] as bool;
+      final hasPaidLeave = row['hasPaidLeave'] as bool? ?? false;
+      final isHoliday = row['isHoliday'] as bool? ?? false;
 
       if (hasRecord &&
           (row['attendance'] as int) > 0 &&
@@ -1736,6 +1743,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
         totalEarlyExit += row['earlyExit'] as int;
         totalOvertime += row['overtime'] as int;
         totalPenalties += row['penalty'] as double;
+      } else if (hasPaidLeave && !isWeekend && !isHoliday) {
+        // Approved Annual Leave and Sick Leave on working days count as Duty Days (paid).
+        activeDays++;
       }
 
       if (!isWeekend || hasRecord) {
