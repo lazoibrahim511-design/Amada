@@ -2,13 +2,12 @@ import '../utils/app_snackbar.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../utils/platform_helper.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
 import '../providers/attendance_provider.dart';
 import '../models/hr_models.dart';
 import '../models/attendance_record.dart';
 import '../models/request_model.dart';
-import '../widgets/glass_container.dart';
 import '../services/export_service.dart';
 import '../widgets/new_request_dialog.dart';
 import '../widgets/neu_button.dart';
@@ -28,6 +27,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   bool _isLoadingSubordinate = false;
   DateTime _reportMonth = DateTime.now();
   DateTime? _selectedDate;
+  String _statusFilter = 'all';
 
   final ScrollController _tableHorizontalController = ScrollController();
   final ScrollController _tableVerticalController = ScrollController();
@@ -1119,99 +1119,61 @@ class _HistoryScreenState extends State<HistoryScreen> {
           'shiftWorkHours': shiftWorkHoursStr,
           'shiftTiming': '$startTimeStr - $endTimeStr',
           'shiftDurationMinutes': dayShiftDurMins,
+          'records': dateRecords,
+          'shiftStart': shiftStart,
+          'shiftEnd': shiftEnd,
+          'breakStart': shift.getBreakStartForDate(date),
+          'breakEnd': shift.getBreakEndForDate(date),
+          'isFuture': isFutureDay,
+          'isHoliday': holiday != null,
+          'holidayName': holiday?.name ?? '',
+          'hasApprovedMissingPunch': hasApprovedMissingPunch,
         });
       }
     }
 
+    final filteredData = _statusFilter == 'all'
+        ? compiledData
+        : compiledData.where((r) => _matchesStatusFilter(r, _statusFilter)).toList();
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pageBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+
     return Directionality(
       textDirection: provider.currentLanguageDirection,
       child: Scaffold(
+        backgroundColor: pageBg,
         body: SafeArea(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Controls (Dropdown, Month Selector, Export, Add Request)
+              // Unified Controls Toolbar Card
               Padding(
-                padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 8.0),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    if (constraints.maxWidth >= 860) {
-                      return Row(
-                        children: [
-                          Expanded(
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: subordinates.isNotEmpty
-                                  ? ConstrainedBox(
-                                      constraints: const BoxConstraints(maxWidth: 320),
-                                      child: _buildEmployeeDropdown(provider, subordinates),
-                                    )
-                                  : const SizedBox.shrink(),
-                            ),
-                          ),
-                          _buildMonthSelector(),
-                          Expanded(
-                            child: Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  _buildRefreshButton(provider, subordinates),
-                                  const SizedBox(width: 8),
-                                  _buildExportButton(provider, subordinates, compiledData),
-                                  const SizedBox(width: 12),
-                                  _buildAddRequestButton(provider, subordinates),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    } else {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              if (subordinates.isNotEmpty) ...[
-                                Expanded(
-                                  child: _buildEmployeeDropdown(provider, subordinates),
-                                ),
-                                const SizedBox(width: 8),
-                              ],
-                              _buildRefreshButton(provider, subordinates),
-                              const SizedBox(width: 8),
-                              _buildExportButton(provider, subordinates, compiledData),
-                              const SizedBox(width: 8),
-                              _buildAddRequestButton(provider, subordinates, isCompact: constraints.maxWidth < 420),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          Center(
-                            child: _buildMonthSelector(),
-                          ),
-                        ],
-                      );
-                    }
-                  },
+                padding: const EdgeInsets.fromLTRB(20.0, 14.0, 20.0, 10.0),
+                child: _buildUnifiedToolbar(
+                  provider: provider,
+                  subordinates: subordinates,
+                  compiledData: compiledData,
                 ),
               ),
-              const SizedBox(height: 10),
 
               // Main content area
               Expanded(
                 child: _isLoadingSubordinate && compiledData.isEmpty
                     ? const Center(
                         child: CircularProgressIndicator(
-                          color: Color(0xFF2E65FF),
+                          color: Color(0xFF00BFA5),
                         ),
                       )
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _buildSummaryCards(compiledData),
-                          const SizedBox(height: 14),
-                          _buildReportTable(compiledData),
+                          const SizedBox(height: 12),
+                          _buildReportTable(
+                            filteredData,
+                            totalCount: compiledData.length,
+                          ),
                         ],
                       ),
               ),
@@ -1220,6 +1182,352 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  String _classifyDayStatus(Map<String, dynamic> row) {
+    final isHoliday = row['isHoliday'] as bool? ?? false;
+    final isWeekend = row['isWeekend'] as bool? ?? false;
+    final isFuture = row['isFuture'] as bool? ?? false;
+    final hasRecord = row['hasRecord'] as bool? ?? false;
+    final hasFullDayLeave = row['hasFullDayLeave'] as bool? ?? false;
+    final hasUnexcusedMissedPunch =
+        row['hasUnexcusedMissedPunch'] as bool? ?? false;
+    final isMissingPunch = row['isMissingPunch'] as bool? ?? false;
+    final hasApprovedMissingPunch =
+        row['hasApprovedMissingPunch'] as bool? ?? false;
+    final delay = (row['delay'] as int?) ?? 0;
+    final overtime = (row['overtime'] as int?) ?? 0;
+    final date = row['date'] as DateTime;
+    final isToday = DateUtils.isSameDay(date, DateTime.now());
+    final records = (row['records'] as List<AttendanceRecord>?) ?? [];
+    final hasOpenToday = isToday && records.any((r) => r.checkOut == null);
+
+    if (hasFullDayLeave) return 'leave';
+    if (isHoliday && !hasRecord) return 'holiday';
+    if (hasUnexcusedMissedPunch) return 'missing';
+    if (!hasRecord) {
+      if (hasApprovedMissingPunch) return 'missing';
+      if (isWeekend) return 'weekend';
+      if (isFuture || isToday) return 'upcoming';
+      return 'absent';
+    }
+    if (hasOpenToday) return 'active';
+    if (delay > 0) return 'late';
+    if (isMissingPunch) return 'missing';
+    if (overtime > 0) return 'overtime';
+    return 'on_time';
+  }
+
+  bool _matchesStatusFilter(Map<String, dynamic> row, String filter) {
+    if (filter == 'all') return true;
+    final delay = (row['delay'] as int?) ?? 0;
+    final overtime = (row['overtime'] as int?) ?? 0;
+    final hasRecord = row['hasRecord'] as bool? ?? false;
+    final isWeekend = row['isWeekend'] as bool? ?? false;
+    final isFuture = row['isFuture'] as bool? ?? false;
+    final isHoliday = row['isHoliday'] as bool? ?? false;
+    final hasFullDayLeave = row['hasFullDayLeave'] as bool? ?? false;
+    final hasHourlyLeave = row['hasHourlyLeave'] as bool? ?? false;
+    final hasUnpaidLeave = row['hasUnpaidLeave'] as bool? ?? false;
+    final hasApprovedMissingPunch =
+        row['hasApprovedMissingPunch'] as bool? ?? false;
+    final hasUnexcusedMissedPunch =
+        row['hasUnexcusedMissedPunch'] as bool? ?? false;
+    final isMissingPunch = row['isMissingPunch'] as bool? ?? false;
+    final date = row['date'] as DateTime;
+    final isToday = DateUtils.isSameDay(date, DateTime.now());
+
+    switch (filter) {
+      case 'late':
+        return delay > 0;
+      case 'missing':
+        return hasUnexcusedMissedPunch || isMissingPunch;
+      case 'absent':
+        return !hasRecord &&
+            !isWeekend &&
+            !hasFullDayLeave &&
+            !isHoliday &&
+            !isFuture &&
+            !isToday &&
+            !hasApprovedMissingPunch;
+      case 'leave':
+        return hasFullDayLeave || hasHourlyLeave || hasUnpaidLeave;
+      case 'overtime':
+        return overtime > 0;
+      default:
+        return true;
+    }
+  }
+
+  Widget _buildUnifiedToolbar({
+    required AttendanceProvider provider,
+    required List<CompanyEmployee> subordinates,
+    required List<Map<String, dynamic>> compiledData,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFFE2E8F0);
+
+    final filterSpecs = <Map<String, dynamic>>[
+      {'id': 'all', 'label': provider.translate('hist_filter_all'), 'color': const Color(0xFF00BFA5)},
+      {'id': 'late', 'label': provider.translate('hist_filter_late'), 'color': const Color(0xFFEF4444)},
+      {'id': 'missing', 'label': provider.translate('hist_filter_missing'), 'color': const Color(0xFFF59E0B)},
+      {'id': 'absent', 'label': provider.translate('hist_filter_absent'), 'color': const Color(0xFFE11D48)},
+      {'id': 'leave', 'label': provider.translate('hist_filter_leave'), 'color': const Color(0xFF8B5CF6)},
+      {'id': 'overtime', 'label': provider.translate('hist_filter_overtime'), 'color': const Color(0xFF10B981)},
+    ];
+
+    int countFor(String id) {
+      if (id == 'all') return compiledData.length;
+      return compiledData.where((r) => _matchesStatusFilter(r, id)).length;
+    }
+
+    Widget buildFilterChips() {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        child: Row(
+          children: filterSpecs.map((spec) {
+            final id = spec['id'] as String;
+            final label = spec['label'] as String;
+            final accent = spec['color'] as Color;
+            final count = countFor(id);
+            final isActive = _statusFilter == id;
+
+            return Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(50),
+                onTap: () => setState(() => _statusFilter = id),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    gradient: isActive && id == 'all'
+                        ? LinearGradient(
+                            colors: isDark
+                                ? const [Color(0xFF00F0D8), Color(0xFF00CBB4)]
+                                : const [Color(0xFF00E5CE), Color(0xFF00BFA5)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          )
+                        : null,
+                    color: isActive
+                        ? (id == 'all' ? null : accent.withValues(alpha: isDark ? 0.22 : 0.14))
+                        : (isDark
+                            ? const Color(0xFF0F172A)
+                            : const Color(0xFFF1F5F9)),
+                    borderRadius: BorderRadius.circular(50),
+                    border: Border.all(
+                      color: isActive
+                          ? (id == 'all'
+                              ? const Color(0xFF00BFA5)
+                              : accent.withValues(alpha: 0.45))
+                          : borderColor,
+                      width: 1,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (id != 'all') ...[
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: accent,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: isActive
+                              ? (id == 'all'
+                                  ? const Color(0xFF0A2342)
+                                  : accent)
+                              : (isDark
+                                  ? Colors.white70
+                                  : const Color(0xFF475569)),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isActive
+                              ? (id == 'all'
+                                  ? const Color(0xFF0A2342).withValues(alpha: 0.12)
+                                  : accent.withValues(alpha: 0.18))
+                              : (isDark
+                                  ? Colors.white.withValues(alpha: 0.08)
+                                  : Colors.black.withValues(alpha: 0.06)),
+                          borderRadius: BorderRadius.circular(50),
+                        ),
+                        child: Text(
+                          '$count',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: isActive
+                                ? (id == 'all'
+                                    ? const Color(0xFF0A2342)
+                                    : accent)
+                                : (isDark
+                                    ? Colors.white60
+                                    : const Color(0xFF64748B)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.04),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isDesktop = constraints.maxWidth >= 920;
+
+          if (isDesktop) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  child: Row(
+                    children: [
+                      if (subordinates.isNotEmpty) ...[
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minWidth: 220,
+                            maxWidth: 300,
+                          ),
+                          child: _buildEmployeeDropdown(provider, subordinates),
+                        ),
+                        const SizedBox(width: 14),
+                      ],
+                      _buildMonthSelector(),
+                      const Spacer(),
+                      _buildRefreshButton(provider, subordinates),
+                      const SizedBox(width: 8),
+                      _buildExportButton(
+                        provider,
+                        subordinates,
+                        compiledData,
+                        expanded: true,
+                      ),
+                      const SizedBox(width: 10),
+                      _buildAddRequestButton(provider, subordinates),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, thickness: 1, color: borderColor),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
+                  child: Row(
+                    children: [
+                      Expanded(child: buildFilterChips()),
+                      const SizedBox(width: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF0F172A)
+                              : const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(50),
+                        ),
+                        child: Text(
+                          provider
+                              .translate('hist_records_count')
+                              .replaceAll('{n}', '${countFor(_statusFilter)}'),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: isDark
+                                ? Colors.white60
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          }
+
+          // Mobile / Compact Toolbar
+          return Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    if (subordinates.isNotEmpty) ...[
+                      Expanded(
+                        child: _buildEmployeeDropdown(provider, subordinates),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    _buildRefreshButton(provider, subordinates),
+                    const SizedBox(width: 6),
+                    _buildExportButton(
+                      provider,
+                      subordinates,
+                      compiledData,
+                      expanded: false,
+                    ),
+                    const SizedBox(width: 6),
+                    _buildAddRequestButton(
+                      provider,
+                      subordinates,
+                      isCompact: true,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Center(child: _buildMonthSelector()),
+                const SizedBox(height: 10),
+                buildFilterChips(),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -1305,67 +1613,110 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Widget _buildMonthSelector() {
-    final monthStr = DateFormat('MMMM yyyy').format(_reportMonth);
+    final provider = Provider.of<AttendanceProvider>(context, listen: false);
+    final monthName = provider.translate('month_${_reportMonth.month}');
+    final monthStr = '$monthName ${_reportMonth.year}';
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor = isDark ? Colors.white : const Color(0xFF1E293B);
+    final textColor = isDark ? Colors.white : const Color(0xFF0A2342);
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.1)
+        : const Color(0xFFE2E8F0);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        NeuIconButton(
-          size: 36,
-          variant: NeuButtonVariant.whitePill,
-          icon: const Icon(Icons.chevron_left_rounded, size: 22),
-          onPressed: () {
-            setState(() {
-              _reportMonth = DateTime(
-                _reportMonth.year,
-                _reportMonth.month - 1,
-              );
-              _selectedDate = null;
-            });
-          },
-        ),
-        const SizedBox(width: 14),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-          decoration: BoxDecoration(
-            color: isDark
-                ? const Color(0xFF1E293B).withValues(alpha: 0.7)
-                : Colors.white.withValues(alpha: 0.8),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: isDark
-                  ? const Color(0xFF334155)
-                  : const Color(0xFFE2E8F0),
+    return Container(
+      height: 42,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(50),
+        border: Border.all(color: borderColor, width: 1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(50),
+              onTap: () {
+                setState(() {
+                  _reportMonth = DateTime(
+                    _reportMonth.year,
+                    _reportMonth.month - 1,
+                  );
+                  _selectedDate = null;
+                });
+              },
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: borderColor, width: 0.8),
+                ),
+                child: Icon(
+                  isRtl ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
+                  size: 20,
+                  color: textColor,
+                ),
+              ),
             ),
           ),
-          child: Text(
-            monthStr,
-            style: TextStyle(
-              color: textColor,
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.calendar_month_rounded,
+                  size: 16,
+                  color: isDark ? const Color(0xFF00F0D8) : const Color(0xFF00897B),
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  monthStr,
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.1,
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
-        const SizedBox(width: 14),
-        NeuIconButton(
-          size: 36,
-          variant: NeuButtonVariant.whitePill,
-          icon: const Icon(Icons.chevron_right_rounded, size: 22),
-          onPressed: () {
-            setState(() {
-              _reportMonth = DateTime(
-                _reportMonth.year,
-                _reportMonth.month + 1,
-              );
-              _selectedDate = null;
-            });
-          },
-        ),
-      ],
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(50),
+              onTap: () {
+                setState(() {
+                  _reportMonth = DateTime(
+                    _reportMonth.year,
+                    _reportMonth.month + 1,
+                  );
+                  _selectedDate = null;
+                });
+              },
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: borderColor, width: 0.8),
+                ),
+                child: Icon(
+                  isRtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
+                  size: 20,
+                  color: textColor,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1414,102 +1765,309 @@ class _HistoryScreenState extends State<HistoryScreen> {
       totalUnpaidLeave += (row['unpaidLeaveMinutes'] as int?) ?? 0;
     }
 
-    final cards = [
-      _buildMiniSummaryCard(
-        provider.translate('duty_days'),
-        '$activeDays days',
-        const Color(0xFF2E65FF),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final daysSuffix = provider.translate('hist_days_suffix');
+    final penaltyStr = '${NumberFormat('#,##0').format(totalPenalties)} IQD';
+
+    final primaryCards = [
+      _buildPrimaryKpiCard(
+        label: provider.translate('duty_days'),
+        value: '$activeDays $daysSuffix',
+        icon: Icons.event_available_rounded,
+        accent: isDark ? const Color(0xFF00F0D8) : const Color(0xFF00BFA5),
       ),
-      _buildMiniSummaryCard(
-        provider.translate('total_attendance'),
-        totalAttendanceStr,
-        const Color(0xFF2EBD96),
+      _buildPrimaryKpiCard(
+        label: provider.translate('total_attendance'),
+        value: totalAttendanceStr,
+        icon: Icons.verified_user_outlined,
+        accent: const Color(0xFF10B981),
       ),
-      _buildMiniSummaryCard(
-        provider.translate('rest_time'),
-        totalRestStr,
-        const Color(0xFF2EBD96),
+      _buildPrimaryKpiCard(
+        label: provider.translate('total_duty'),
+        value: totalDutyStr,
+        icon: Icons.schedule_rounded,
+        accent: const Color(0xFF2E65FF),
       ),
-      _buildMiniSummaryCard(
-        provider.translate('total_duty'),
-        totalDutyStr,
-        const Color(0xFF5B9BFF),
+      _buildPrimaryKpiCard(
+        label: provider.translate('overtime'),
+        value: totalOvertimeStr,
+        icon: Icons.more_time_rounded,
+        accent: isDark ? const Color(0xFF34D399) : const Color(0xFF059669),
       ),
-      _buildMiniSummaryCard(
-        provider.translate('overtime'),
-        totalOvertimeStr,
-        const Color(0xFF00FF87),
-      ),
-      _buildMiniSummaryCard(
-        provider.translate('delay'),
-        formatMinutesHHMM(totalDelay),
-        const Color(0xFFFF5C5C),
-      ),
-      _buildMiniSummaryCard(
-        provider.translate('early_exit'),
-        formatMinutesHHMM(totalEarlyExit),
-        const Color(0xFFFF5C5C),
-      ),
-      _buildMiniSummaryCard(
-        provider.translate('deficit'),
-        totalDeficitStr,
-        const Color(0xFFFF5C5C),
-      ),
-      _buildMiniSummaryCard(
-        provider.translate('penalty'),
-        '${NumberFormat('#,##0').format(totalPenalties)} IQD',
-        const Color(0xFFFF5C5C),
-      ),
-      if (totalUnpaidLeave > 0)
-        _buildMiniSummaryCard(
-          provider.translate('unpaid_leave'),
-          formatMinutesHHMM(totalUnpaidLeave),
-          const Color(0xFFF59E0B),
-        ),
     ];
+
+    final secondaryMetrics = <Map<String, dynamic>>[
+      {
+        'label': provider.translate('rest_time'),
+        'value': totalRestStr,
+        'color': const Color(0xFF009688),
+        'active': totalRest > 0,
+      },
+      {
+        'label': provider.translate('delay'),
+        'value': formatMinutesHHMM(totalDelay),
+        'color': const Color(0xFFEF4444),
+        'active': totalDelay > 0,
+      },
+      {
+        'label': provider.translate('early_exit'),
+        'value': formatMinutesHHMM(totalEarlyExit),
+        'color': const Color(0xFFF59E0B),
+        'active': totalEarlyExit > 0,
+      },
+      {
+        'label': provider.translate('deficit'),
+        'value': totalDeficitStr,
+        'color': const Color(0xFFEF4444),
+        'active': totalDeficit > 0,
+      },
+      {
+        'label': provider.translate('penalty'),
+        'value': penaltyStr,
+        'color': const Color(0xFFE11D48),
+        'active': totalPenalties > 0,
+      },
+      {
+        'label': provider.translate('unpaid_leave'),
+        'value': formatMinutesHHMM(totalUnpaidLeave),
+        'color': const Color(0xFFF59E0B),
+        'active': totalUnpaidLeave > 0,
+      },
+    ];
+
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFFE2E8F0);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20.0),
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth >= 900) {
-            return Row(
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (int i = 0; i < cards.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(child: cards[i]),
-                ],
+                // Tier 1: 4 Primary KPI Cards
+                Row(
+                  children: [
+                    for (int i = 0; i < primaryCards.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 12),
+                      Expanded(child: primaryCards[i]),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+                // Tier 2: Compact Horizontal Exceptions & Deductions Strip
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFF162032)
+                        : const Color(0xFFFFFFFF),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: borderColor, width: 1),
+                  ),
+                  child: Row(
+                    children: [
+                      for (int i = 0; i < secondaryMetrics.length; i++) ...[
+                        if (i > 0)
+                          Container(
+                            width: 1,
+                            height: 22,
+                            margin: const EdgeInsets.symmetric(horizontal: 10),
+                            color: borderColor,
+                          ),
+                        Expanded(
+                          child: _buildSecondaryMetricCell(
+                            label: secondaryMetrics[i]['label'] as String,
+                            value: secondaryMetrics[i]['value'] as String,
+                            color: secondaryMetrics[i]['color'] as Color,
+                            isActive: secondaryMetrics[i]['active'] as bool,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ],
             );
-          } else {
-            return SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: Row(
-                children: [
-                  for (int i = 0; i < cards.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 8),
-                    cards[i],
-                  ],
-                ],
-              ),
-            );
           }
+
+          // Mobile: Horizontally scrollable compact KPI pills
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              children: [
+                for (int i = 0; i < primaryCards.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  SizedBox(width: 142, child: primaryCards[i]),
+                ],
+                for (final m in secondaryMetrics) ...[
+                  const SizedBox(width: 8),
+                  _buildMiniSummaryCard(
+                    m['label'] as String,
+                    m['value'] as String,
+                    (m['active'] as bool)
+                        ? (m['color'] as Color)
+                        : (isDark ? Colors.white54 : const Color(0xFF64748B)),
+                  ),
+                ],
+              ],
+            ),
+          );
         },
       ),
     );
   }
 
-  Widget _buildMiniSummaryCard(String label, String value, Color accentColor) {
+  Widget _buildPrimaryKpiCard({
+    required String label,
+    required String value,
+    required IconData icon,
+    required Color accent,
+  }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFFE2E8F0);
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: borderColor, width: 1),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: isDark ? 0.16 : 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, size: 19, color: accent),
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    value,
+                    style: TextStyle(
+                      color: isDark ? Colors.white : const Color(0xFF0A2342),
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSecondaryMetricCell({
+    required String label,
+    required String value,
+    required Color color,
+    required bool isActive,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = isDark ? Colors.white38 : const Color(0xFF94A3B8);
+
+    return Row(
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(
+            color: isActive ? color : muted.withValues(alpha: 0.45),
+            shape: BoxShape.circle,
+          ),
+        ),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                ),
+              ),
+              const SizedBox(height: 1),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: isActive ? color : muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMiniSummaryCard(String label, String value, Color accentColor) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFFE2E8F0);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
@@ -1525,20 +2083,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: isDark ? Colors.white54 : const Color(0xFF64748B),
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 3),
           FittedBox(
             fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: Text(
               value,
               style: TextStyle(
                 color: accentColor,
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
@@ -1552,56 +2111,494 @@ class _HistoryScreenState extends State<HistoryScreen> {
     Color? color,
     TextAlign textAlign = TextAlign.start,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 12.0),
       child: Text(
         title,
         textAlign: textAlign,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          fontWeight: FontWeight.bold,
-          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          fontSize: 11.5,
+          letterSpacing: 0.1,
           color: color ??
-              ((Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black)),
+              (isDark ? Colors.white70 : const Color(0xFF475569)),
         ),
       ),
     );
   }
 
-  Widget _buildReportTable(List<Map<String, dynamic>> compiledData) {
+  ({String label, Color color, IconData icon}) _statusMeta(
+    String status,
+    AttendanceProvider provider,
+  ) {
+    switch (status) {
+      case 'on_time':
+        return (
+          label: provider.translate('hist_on_time'),
+          color: const Color(0xFF10B981),
+          icon: Icons.check_circle_rounded,
+        );
+      case 'late':
+        return (
+          label: provider.translate('hist_filter_late'),
+          color: const Color(0xFFEF4444),
+          icon: Icons.schedule_rounded,
+        );
+      case 'missing':
+        return (
+          label: provider.translate('hist_missing_punch'),
+          color: const Color(0xFFF59E0B),
+          icon: Icons.error_outline_rounded,
+        );
+      case 'absent':
+        return (
+          label: provider.translate('hist_absent'),
+          color: const Color(0xFFE11D48),
+          icon: Icons.cancel_outlined,
+        );
+      case 'leave':
+        return (
+          label: provider.translate('hist_leave'),
+          color: const Color(0xFF8B5CF6),
+          icon: Icons.beach_access_rounded,
+        );
+      case 'holiday':
+        return (
+          label: provider.translate('hist_holiday'),
+          color: const Color(0xFF06B6D4),
+          icon: Icons.celebration_rounded,
+        );
+      case 'overtime':
+        return (
+          label: provider.translate('hist_filter_overtime'),
+          color: const Color(0xFF059669),
+          icon: Icons.more_time_rounded,
+        );
+      case 'active':
+        return (
+          label: provider.translate('hist_active_now'),
+          color: const Color(0xFF00BFA5),
+          icon: Icons.radio_button_checked_rounded,
+        );
+      case 'weekend':
+        return (
+          label: provider.translate('hist_weekend'),
+          color: const Color(0xFF94A3B8),
+          icon: Icons.weekend_outlined,
+        );
+      default:
+        return (
+          label: provider.translate('hist_upcoming'),
+          color: const Color(0xFF94A3B8),
+          icon: Icons.more_horiz_rounded,
+        );
+    }
+  }
+
+  /// Renders paired IN / OUT punch pills respecting RTL (IN on right, OUT on left in Arabic/Kurdish).
+  Widget _buildPairedPunchPills({
+    required Map<String, dynamic> row,
+    required AttendanceProvider provider,
+    bool compact = false,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isLeave = row['isLeave'] as bool? ?? false;
+    final isHoliday = row['isHoliday'] as bool? ?? false;
+    final hasRecord = row['hasRecord'] as bool? ?? false;
+    final records = (row['records'] as List<AttendanceRecord>?) ?? [];
+    final clockTimeRaw = (row['clockTime'] as String?) ?? '-';
+    final missingHighlights =
+        (row['missingPunchTimes'] as List<String>?) ?? [];
+
+    if (!hasRecord && (isLeave || isHoliday)) {
+      final accent =
+          isHoliday ? const Color(0xFF06B6D4) : const Color(0xFF8B5CF6);
+      final label = clockTimeRaw.replaceAll('\n', ' • ');
+      return Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 10,
+          vertical: compact ? 3 : 5,
+        ),
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: isDark ? 0.18 : 0.1),
+          borderRadius: BorderRadius.circular(50),
+          border: Border.all(
+            color: accent.withValues(alpha: 0.35),
+            width: 0.9,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isHoliday ? Icons.celebration_rounded : Icons.beach_access_rounded,
+              size: 13,
+              color: accent,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: compact ? 11 : 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: accent,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (records.isNotEmpty) {
+      final sorted = List<AttendanceRecord>.from(records)
+        ..sort((a, b) => a.checkIn.compareTo(b.checkIn));
+      final date = row['date'] as DateTime;
+      final isToday = DateUtils.isSameDay(date, DateTime.now());
+      final shown = compact ? sorted.take(2).toList() : sorted;
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (int i = 0; i < shown.length; i++) ...[
+            if (i > 0) const SizedBox(height: 4),
+            Builder(
+              builder: (context) {
+                final rec = shown[i];
+                final isMissedIn = rec.checkIn == rec.checkOut;
+                final inStr =
+                    isMissedIn ? '--:--' : DateFormat('HH:mm').format(rec.checkIn);
+                final outStr = rec.checkOut != null
+                    ? DateFormat('HH:mm').format(rec.checkOut!)
+                    : (isToday
+                        ? provider.translate('hist_active_now')
+                        : provider.translate('hist_missing_punch'));
+                final inMissing = isMissedIn;
+                final outMissing = rec.checkOut == null && !isToday;
+                final outActive = rec.checkOut == null && isToday;
+                final inHighlighted = missingHighlights.contains(inStr);
+                final outHighlighted = missingHighlights.contains(outStr);
+
+                return Wrap(
+                  spacing: 5,
+                  runSpacing: 3,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    // In RTL (Kurdish/Arabic), first child renders on the RIGHT => IN right, OUT left.
+                    _buildSingleTimeChip(
+                      label: provider.translate('hist_in_label'),
+                      time: inStr,
+                      color: inMissing
+                          ? const Color(0xFFEF4444)
+                          : (inHighlighted
+                              ? const Color(0xFF2E65FF)
+                              : (isDark
+                                  ? const Color(0xFF00F0D8)
+                                  : const Color(0xFF00897B))),
+                      isMissing: inMissing,
+                      compact: compact,
+                    ),
+                    Icon(
+                      Directionality.of(context) == TextDirection.rtl
+                          ? Icons.arrow_back_rounded
+                          : Icons.arrow_forward_rounded,
+                      size: 12,
+                      color: isDark ? Colors.white30 : const Color(0xFFCBD5E1),
+                    ),
+                    _buildSingleTimeChip(
+                      label: provider.translate('hist_out_label'),
+                      time: outStr,
+                      color: outMissing
+                          ? const Color(0xFFF59E0B)
+                          : (outActive
+                              ? const Color(0xFF00BFA5)
+                              : (outHighlighted
+                                  ? const Color(0xFF2E65FF)
+                                  : (isDark
+                                      ? Colors.white70
+                                      : const Color(0xFF334155)))),
+                      isMissing: outMissing,
+                      compact: compact,
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+          if (compact && sorted.length > 2)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                '+${sorted.length - 2}',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+
+    if (clockTimeRaw == '-' || clockTimeRaw.trim().isEmpty) {
+      return Text(
+        '—',
+        style: TextStyle(
+          fontSize: 13,
+          color: isDark ? Colors.white24 : const Color(0xFFCBD5E1),
+          fontWeight: FontWeight.w600,
+        ),
+      );
+    }
+
+    return _buildClockTimeWidget(
+      clockTimeRaw,
+      missingHighlights,
+      isLeave,
+    );
+  }
+
+  Widget _buildSingleTimeChip({
+    required String label,
+    required String time,
+    required Color color,
+    required bool isMissing,
+    bool compact = false,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 6 : 8,
+        vertical: compact ? 2 : 3.5,
+      ),
+      decoration: BoxDecoration(
+        color: isMissing
+            ? color.withValues(alpha: isDark ? 0.2 : 0.12)
+            : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9)),
+        borderRadius: BorderRadius.circular(50),
+        border: Border.all(
+          color: isMissing
+              ? color.withValues(alpha: 0.45)
+              : (isDark
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : const Color(0xFFE2E8F0)),
+          width: 0.8,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: compact ? 9 : 9.5,
+              fontWeight: FontWeight.w800,
+              color: color.withValues(alpha: 0.85),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            time,
+            style: TextStyle(
+              fontSize: compact ? 10.5 : 11.5,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+              color: isMissing
+                  ? color
+                  : (isDark ? Colors.white : const Color(0xFF0F172A)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMetricValueCell({
+    required String text,
+    required bool isHighlighted,
+    required Color highlightColor,
+    bool isPill = false,
+    bool isBold = false,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isMuted = text == '-' || text == '—' || text == '00:00';
+
+    if (isMuted) {
+      return Text(
+        '—',
+        style: TextStyle(
+          fontSize: 12.5,
+          color: isDark ? Colors.white24 : const Color(0xFFCBD5E1),
+          fontWeight: FontWeight.w500,
+        ),
+      );
+    }
+
+    if (isHighlighted && isPill) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: highlightColor.withValues(alpha: isDark ? 0.2 : 0.12),
+          borderRadius: BorderRadius.circular(50),
+        ),
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+            fontFeatures: const [FontFeature.tabularFigures()],
+            color: highlightColor,
+          ),
+        ),
+      );
+    }
+
+    return Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 12.5,
+        fontWeight: (isHighlighted || isBold) ? FontWeight.w700 : FontWeight.w600,
+        fontFeatures: const [FontFeature.tabularFigures()],
+        color: isHighlighted
+            ? highlightColor
+            : (isDark ? Colors.white : const Color(0xFF1E293B)),
+      ),
+    );
+  }
+
+  Widget _buildReportTable(
+    List<Map<String, dynamic>> compiledData, {
+    int totalCount = 0,
+  }) {
     final provider = Provider.of<AttendanceProvider>(context);
     final subordinates = _getSubordinates(provider);
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final bodyTextColor = theme.textTheme.bodyLarge?.color ?? Colors.black;
-    final dividerColor = bodyTextColor.withValues(alpha: 0.08);
-    final headerBgColor = bodyTextColor.withValues(alpha: 0.06);
-
-    const columnWidths = <int, TableColumnWidth>{
-      0: FlexColumnWidth(1.5),  // Date & Shift
-      1: FlexColumnWidth(2.2),  // Clock Time
-      2: FlexColumnWidth(1.1),  // Attendance
-      3: FlexColumnWidth(1.0),  // Rest Time
-      4: FlexColumnWidth(1.0),  // Duty
-      5: FlexColumnWidth(0.9),  // Delay
-      6: FlexColumnWidth(0.9),  // Early Exit
-      7: FlexColumnWidth(0.95), // Deficit
-      8: FlexColumnWidth(1.0),  // Extra Time
-      9: FlexColumnWidth(1.0),  // Overtime
-      10: FlexColumnWidth(1.15), // Penalty
-    };
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFFE2E8F0);
+    final cardSurface = isDark ? const Color(0xFF141E30) : Colors.white;
+    final headerBgColor =
+        isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
 
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20.0),
-        child: GlassContainer(
-          padding: EdgeInsets.zero,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final tableWidth = math.max(constraints.maxWidth, 1250.0);
+        child: LayoutBuilder(
+          builder: (context, outerConstraints) {
+            final isMobile = outerConstraints.maxWidth < 860;
 
-                return Scrollbar(
+            if (compiledData.isEmpty) {
+              return Container(
+                decoration: BoxDecoration(
+                  color: cardSurface,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: borderColor, width: 1),
+                ),
+                alignment: Alignment.center,
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF00BFA5)
+                            .withValues(alpha: isDark ? 0.14 : 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        _statusFilter != 'all'
+                            ? Icons.filter_alt_off_rounded
+                            : Icons.calendar_month_rounded,
+                        size: 28,
+                        color: isDark
+                            ? const Color(0xFF00F0D8)
+                            : const Color(0xFF00897B),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      _statusFilter != 'all' && totalCount > 0
+                          ? provider.translate('hist_no_matching_days')
+                          : provider.translate('no_records'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: isDark ? Colors.white70 : const Color(0xFF475569),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (_statusFilter != 'all') ...[
+                      const SizedBox(height: 14),
+                      NeuButton(
+                        height: 36,
+                        fontSize: 12.5,
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        onPressed: () => setState(() => _statusFilter = 'all'),
+                        icon: const Icon(Icons.clear_all_rounded, size: 16),
+                        label: provider.translate('hist_clear_filter'),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            }
+
+            if (isMobile) {
+              return _buildMobileDailyCards(
+                compiledData: compiledData,
+                provider: provider,
+                subordinates: subordinates,
+              );
+            }
+
+            // Desktop: Full-Width High-Readability Monthly Table
+            const columnWidths = <int, TableColumnWidth>{
+              0: FlexColumnWidth(1.65), // Date & Shift
+              1: FlexColumnWidth(2.45), // Clock Time (IN / OUT paired pills)
+              2: FlexColumnWidth(0.95), // Attendance
+              3: FlexColumnWidth(0.85), // Rest
+              4: FlexColumnWidth(0.95), // Duty
+              5: FlexColumnWidth(0.90), // Delay
+              6: FlexColumnWidth(0.90), // Early Exit
+              7: FlexColumnWidth(0.90), // Deficit
+              8: FlexColumnWidth(0.85), // Extra
+              9: FlexColumnWidth(0.90), // Overtime
+              10: FlexColumnWidth(1.15), // Penalty
+              11: FixedColumnWidth(58), // Status dot + chevron
+            };
+
+            final tableWidth = math.max(outerConstraints.maxWidth, 1220.0);
+
+            return Container(
+              decoration: BoxDecoration(
+                color: cardSurface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: borderColor, width: 1),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.04),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(19),
+                child: Scrollbar(
                   controller: _tableHorizontalController,
                   thumbVisibility: true,
                   child: SingleChildScrollView(
@@ -1610,16 +2607,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     physics: const ClampingScrollPhysics(),
                     child: SizedBox(
                       width: tableWidth,
-                      height: constraints.maxHeight,
+                      height: outerConstraints.maxHeight,
                       child: Column(
                         children: [
-                          // Sticky Fixed Header
+                          // Sticky Header (no vertical dividers)
                           Container(
                             decoration: BoxDecoration(
                               color: headerBgColor,
                               border: Border(
                                 bottom: BorderSide(
-                                  color: dividerColor,
+                                  color: borderColor,
                                   width: 1.0,
                                 ),
                               ),
@@ -1634,49 +2631,53 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                     _buildHeaderCell(provider.translate('date')),
                                     _buildHeaderCell(
                                       provider.translate('clock_time'),
-                                      color: const Color(0xFF5B9BFF),
+                                      color: isDark
+                                          ? const Color(0xFF00F0D8)
+                                          : const Color(0xFF00796B),
                                     ),
                                     _buildHeaderCell(
                                       provider.translate('attendance'),
                                     ),
                                     _buildHeaderCell(
                                       provider.translate('rest_time'),
-                                      color: const Color(0xFF2EBD96),
                                     ),
                                     _buildHeaderCell(provider.translate('duty')),
                                     _buildHeaderCell(
                                       provider.translate('delay'),
-                                      color: const Color(0xFFFF5C5C),
+                                      color: const Color(0xFFEF4444),
                                     ),
                                     _buildHeaderCell(
                                       provider.translate('early_exit'),
-                                      color: const Color(0xFFFF5C5C),
+                                      color: const Color(0xFFF59E0B),
                                     ),
                                     _buildHeaderCell(
                                       provider.translate('deficit'),
-                                      color: const Color(0xFFFF5C5C),
+                                      color: const Color(0xFFEF4444),
                                     ),
                                     _buildHeaderCell(
                                       provider.translate('extra_time'),
-                                      color: const Color(0xFFFF9800),
                                     ),
                                     _buildHeaderCell(
                                       provider.translate('overtime'),
-                                      color: const Color(0xFF00FF87),
+                                      color: isDark
+                                          ? const Color(0xFF34D399)
+                                          : const Color(0xFF059669),
                                     ),
                                     _buildHeaderCell(
                                       provider.translate('penalty'),
-                                      color: const Color(0xFFFF5C5C),
+                                      color: const Color(0xFFE11D48),
                                     ),
+                                    const SizedBox.shrink(),
                                   ],
                                 ),
                               ],
                             ),
                           ),
 
-                          // Scrollable Body
+                          // Scrollable Body with zebra striping & hover highlight
                           Expanded(
                             child: RefreshIndicator(
+                              color: const Color(0xFF00BFA5),
                               onRefresh: () async {
                                 final activeEmpId = _resolveActiveEmployeeId(
                                   provider,
@@ -1689,565 +2690,748 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               child: Scrollbar(
                                 controller: _tableVerticalController,
                                 thumbVisibility: true,
-                                child: SingleChildScrollView(
+                                child: ListView.builder(
                                   controller: _tableVerticalController,
-                                  scrollDirection: Axis.vertical,
                                   physics: const AlwaysScrollableScrollPhysics(
                                     parent: BouncingScrollPhysics(),
                                   ),
-                                  child: compiledData.isEmpty
-                                      ? Container(
-                                          padding: const EdgeInsets.symmetric(vertical: 60, horizontal: 24),
-                                          alignment: Alignment.center,
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                Icons.calendar_month_rounded,
-                                                size: 44,
-                                                color: bodyTextColor.withValues(alpha: 0.25),
-                                              ),
-                                              const SizedBox(height: 12),
-                                              Text(
-                                                provider.translate('no_records'),
-                                                textAlign: TextAlign.center,
-                                                style: TextStyle(
-                                                  color: bodyTextColor.withValues(alpha: 0.6),
-                                                  fontSize: 14,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        )
-                                      : Table(
-                                  columnWidths: columnWidths,
-                                  defaultVerticalAlignment:
-                                      TableCellVerticalAlignment.middle,
-                                  border: TableBorder(
-                                    horizontalInside: BorderSide(
-                                      color: dividerColor,
-                                      width: 1.0,
-                                    ),
-                                    bottom: BorderSide(
-                                      color: dividerColor,
-                                      width: 1.0,
-                                    ),
-                                  ),
-                                  children: compiledData.map((row) {
+                                  itemCount: compiledData.length,
+                                  itemBuilder: (context, index) {
+                                    final row = compiledData[index];
                                     final date = row['date'] as DateTime;
                                     final isSelected = _selectedDate != null &&
                                         DateUtils.isSameDay(_selectedDate, date);
+                                    final isWeekend =
+                                        row['isWeekend'] as bool? ?? false;
+                                    final isLeave =
+                                        row['isLeave'] as bool? ?? false;
+                                    final hasRecord =
+                                        row['hasRecord'] as bool? ?? false;
                                     final dayRequests =
                                         (row['requests'] as List<Request>?) ??
                                             [];
-                                    final hasRequests = dayRequests.isNotEmpty;
-
-                                    final dayNameEng = DateFormat(
-                                      'EEEE',
-                                    ).format(date).toLowerCase();
+                                    final dayNameEng = DateFormat('EEEE')
+                                        .format(date)
+                                        .toLowerCase();
                                     final translatedDay =
                                         provider.translate(dayNameEng);
-                                    final dateStr =
-                                        '$translatedDay\n${DateFormat('dd MMM').format(date)}';
-                                    final isWeekend =
-                                        row['isWeekend'] as bool;
-
-                                    final attendanceStr = formatMinutes(
-                                      row['attendance'] as int,
-                                    );
-                                    final restStr = formatMinutes(
-                                      (row['rest'] ?? 0) as int,
-                                    );
-                                    final dutyStr =
-                                        formatMinutes(row['duty'] as int);
-                                    final delayStr =
-                                        formatMinutes(row['delay'] as int);
-                                    final earlyExitStr = formatMinutes(
-                                      row['earlyExit'] as int,
-                                    );
-                                    final extraTimeStr = formatMinutes(
-                                      row['extraTime'] as int,
-                                    );
-                                    final overtimeStr = formatMinutes(
-                                      row['overtime'] as int,
-                                    );
-                                    final penaltyVal =
-                                        row['penalty'] as double;
-                                    final penaltyStr = penaltyVal > 0
-                                        ? '${NumberFormat('#,##0').format(penaltyVal)} IQD'
-                                        : '-';
+                                    final shortDate =
+                                        DateFormat('dd MMM').format(date);
                                     final shiftName =
                                         (row['shiftName'] as String?) ?? '';
                                     final shiftWorkHours =
                                         (row['shiftWorkHours'] as String?) ?? '';
+                                    final status = _classifyDayStatus(row);
+                                    final meta = _statusMeta(status, provider);
 
-                                    final rowColor = isSelected
+                                    final attendanceVal =
+                                        (row['attendance'] as int?) ?? 0;
+                                    final restVal = (row['rest'] as int?) ?? 0;
+                                    final dutyVal = (row['duty'] as int?) ?? 0;
+                                    final delayVal = (row['delay'] as int?) ?? 0;
+                                    final earlyExitVal =
+                                        (row['earlyExit'] as int?) ?? 0;
+                                    final deficitVal =
+                                        (row['deficit'] as int?) ?? 0;
+                                    final extraTimeVal =
+                                        (row['extraTime'] as int?) ?? 0;
+                                    final overtimeVal =
+                                        (row['overtime'] as int?) ?? 0;
+                                    final penaltyVal =
+                                        (row['penalty'] as double?) ?? 0.0;
+                                    final penaltyStr = penaltyVal > 0
+                                        ? '${NumberFormat('#,##0').format(penaltyVal)} IQD'
+                                        : '-';
+
+                                    // Explicit opaque base colors for smooth hover without grey flash
+                                    final baseBg = isSelected
                                         ? (isDark
-                                            ? const Color(0xFF2E65FF)
-                                                .withValues(alpha: 0.22)
-                                            : const Color(0xFF2E65FF)
-                                                .withValues(alpha: 0.12))
+                                            ? const Color(0xFF0E3A3C)
+                                            : const Color(0xFFE6FCF8))
                                         : (isWeekend
-                                            ? bodyTextColor.withValues(
-                                                alpha: 0.02,
-                                              )
-                                            : Colors.transparent);
+                                            ? (isDark
+                                                ? const Color(0xFF101827)
+                                                : const Color(0xFFF1F5F9))
+                                            : (index.isOdd
+                                                ? (isDark
+                                                    ? const Color(0xFF172235)
+                                                    : const Color(0xFFF8FAFC))
+                                                : cardSurface));
 
-                                    Widget wrapCell(Widget cell) {
-                                      return MouseRegion(
-                                        cursor: SystemMouseCursors.click,
-                                        child: GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onTap: () {
-                                            setState(() {
-                                              if (_selectedDate != null &&
-                                                  DateUtils.isSameDay(
-                                                    _selectedDate,
-                                                    date,
-                                                  )) {
-                                                _selectedDate = null;
-                                              } else {
-                                                _selectedDate = date;
-                                              }
-                                            });
-                                          },
-                                          onDoubleTap: () {
-                                            setState(() {
-                                              _selectedDate = date;
-                                            });
-                                            _showDayRequestsDialog(
-                                              context,
-                                              provider,
-                                              row,
-                                            );
-                                          },
-                                          child: cell,
-                                        ),
-                                      );
-                                    }
+                                    final hoverBg = isSelected
+                                        ? baseBg
+                                        : (isDark
+                                            ? const Color(0xFF1E2D45)
+                                            : const Color(0xFFECFEFA));
 
-                                    return TableRow(
-                                      decoration: BoxDecoration(
-                                        color: rowColor,
-                                      ),
-                                      children: [
-                                        // Date
-                                        wrapCell(
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10.0,
-                                              vertical: 8.0,
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.center,
-                                              children: [
-                                                if (isSelected)
-                                                  Container(
-                                                    width: 3.5,
-                                                    height: 24,
-                                                    margin:
-                                                        const EdgeInsets.only(
-                                                          right: 6,
-                                                        ),
-                                                    decoration: BoxDecoration(
-                                                      color: const Color(
-                                                        0xFF2E65FF,
-                                                      ),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            2,
+                                    return _HistoryTableRow(
+                                      baseColor: baseBg,
+                                      hoverColor: hoverBg,
+                                      borderColor: borderColor,
+                                      isSelected: isSelected,
+                                      onTap: () {
+                                        setState(() => _selectedDate = date);
+                                        _showDayRequestsDialog(
+                                          context,
+                                          provider,
+                                          row,
+                                        );
+                                      },
+                                      child: Table(
+                                        columnWidths: columnWidths,
+                                        defaultVerticalAlignment:
+                                            TableCellVerticalAlignment.middle,
+                                        children: [
+                                          TableRow(
+                                            children: [
+                                              // Date & Shift
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 10,
+                                                ),
+                                                child: Row(
+                                                  children: [
+                                                    if (isSelected)
+                                                      Container(
+                                                        width: 3.5,
+                                                        height: 28,
+                                                        margin:
+                                                            const EdgeInsetsDirectional
+                                                                .only(end: 7),
+                                                        decoration: BoxDecoration(
+                                                          color: const Color(
+                                                            0xFF00BFA5,
                                                           ),
-                                                    ),
-                                                  ),
-                                                Expanded(
-                                                  child: Column(
-                                                    mainAxisSize: MainAxisSize.min,
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment.start,
-                                                    children: [
-                                                      Text(
-                                                        dateStr,
-                                                        style: TextStyle(
-                                                          color: isSelected
-                                                              ? const Color(
-                                                                0xFF2E65FF,
-                                                              )
-                                                              : (isWeekend
-                                                                  ? bodyTextColor
-                                                                      .withValues(
-                                                                        alpha: 0.38,
-                                                                      )
-                                                                  : bodyTextColor
-                                                                      .withValues(
-                                                                        alpha: 0.7,
-                                                                      )),
-                                                          fontWeight: isSelected
-                                                              ? FontWeight.bold
-                                                              : FontWeight.w600,
-                                                          fontSize: 12,
-                                                          height: 1.2,
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(3),
                                                         ),
                                                       ),
-                                                      if (shiftName.isNotEmpty) ...[
-                                                        const SizedBox(height: 3),
-                                                        Container(
-                                                          padding:
-                                                              const EdgeInsets
-                                                                  .symmetric(
-                                                                horizontal: 5,
-                                                                vertical: 2,
-                                                              ),
-                                                          decoration: BoxDecoration(
-                                                            color: (isSelected
-                                                                    ? const Color(
-                                                                        0xFF2E65FF,
-                                                                      )
-                                                                    : bodyTextColor)
-                                                                .withValues(
-                                                                  alpha: 0.07,
-                                                                ),
-                                                            borderRadius:
-                                                                BorderRadius.circular(
-                                                                  4,
-                                                                ),
-                                                            border: Border.all(
-                                                              color: (isSelected
-                                                                      ? const Color(
-                                                                          0xFF2E65FF,
-                                                                        )
-                                                                      : bodyTextColor)
-                                                                  .withValues(
-                                                                    alpha: 0.12,
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          Row(
+                                                            children: [
+                                                              Flexible(
+                                                                child: Text(
+                                                                  '$translatedDay, $shortDate',
+                                                                  maxLines: 1,
+                                                                  overflow:
+                                                                      TextOverflow
+                                                                          .ellipsis,
+                                                                  style: TextStyle(
+                                                                    fontSize: 12.5,
+                                                                    fontWeight: isSelected
+                                                                        ? FontWeight.w800
+                                                                        : FontWeight.w700,
+                                                                    color: isSelected
+                                                                        ? (isDark
+                                                                            ? const Color(0xFF00F0D8)
+                                                                            : const Color(0xFF00796B))
+                                                                        : (isWeekend
+                                                                            ? (isDark
+                                                                                ? Colors.white54
+                                                                                : const Color(0xFF64748B))
+                                                                            : (isDark
+                                                                                ? Colors.white
+                                                                                : const Color(0xFF0F172A))),
                                                                   ),
-                                                              width: 0.8,
-                                                            ),
+                                                                ),
+                                                              ),
+                                                              if (dayRequests
+                                                                  .isNotEmpty) ...[
+                                                                const SizedBox(
+                                                                    width: 6),
+                                                                Container(
+                                                                  padding:
+                                                                      const EdgeInsets
+                                                                          .symmetric(
+                                                                    horizontal: 6,
+                                                                    vertical: 1.5,
+                                                                  ),
+                                                                  decoration:
+                                                                      BoxDecoration(
+                                                                    color: const Color(
+                                                                            0xFF2E65FF)
+                                                                        .withValues(
+                                                                            alpha: 0.14),
+                                                                    borderRadius:
+                                                                        BorderRadius
+                                                                            .circular(50),
+                                                                  ),
+                                                                  child: Text(
+                                                                    '${dayRequests.length}',
+                                                                    style:
+                                                                        const TextStyle(
+                                                                      color: Color(
+                                                                          0xFF2E65FF),
+                                                                      fontSize: 10,
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .w800,
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ],
                                                           ),
-                                                          child: Text(
-                                                            shiftWorkHours.isNotEmpty
-                                                                ? '$shiftName • $shiftWorkHours'
-                                                                : shiftName,
-                                                            style: TextStyle(
-                                                              fontSize: 10,
-                                                              fontWeight:
-                                                                  FontWeight.w600,
-                                                              color: isSelected
-                                                                  ? const Color(
-                                                                      0xFF2E65FF,
-                                                                    )
-                                                                  : bodyTextColor
-                                                                      .withValues(
-                                                                        alpha:
-                                                                            0.75,
-                                                                      ),
+                                                          if (shiftName
+                                                              .isNotEmpty) ...[
+                                                            const SizedBox(
+                                                                height: 3),
+                                                            Container(
+                                                              padding:
+                                                                  const EdgeInsets
+                                                                      .symmetric(
+                                                                horizontal: 6,
+                                                                vertical: 1.5,
+                                                              ),
+                                                              decoration:
+                                                                  BoxDecoration(
+                                                                color: (isDark
+                                                                        ? Colors
+                                                                            .white
+                                                                        : Colors
+                                                                            .black)
+                                                                    .withValues(
+                                                                  alpha: 0.055,
+                                                                ),
+                                                                borderRadius:
+                                                                    BorderRadius
+                                                                        .circular(
+                                                                  6,
+                                                                ),
+                                                              ),
+                                                              child: Text(
+                                                                shiftWorkHours
+                                                                        .isNotEmpty
+                                                                    ? '$shiftName • $shiftWorkHours'
+                                                                    : shiftName,
+                                                                maxLines: 1,
+                                                                overflow:
+                                                                    TextOverflow
+                                                                        .ellipsis,
+                                                                style: TextStyle(
+                                                                  fontSize: 10,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w600,
+                                                                  color: isDark
+                                                                      ? Colors
+                                                                          .white60
+                                                                      : const Color(
+                                                                          0xFF64748B),
+                                                                ),
+                                                              ),
                                                             ),
-                                                            maxLines: 1,
-                                                            overflow:
-                                                                TextOverflow
-                                                                    .ellipsis,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ],
+                                                          ],
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              // Clock Time (tapping edits punches)
+                                              InkWell(
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                                onTap: () =>
+                                                    _openEmployeeDayPunchDialog(
+                                                  context,
+                                                  provider,
+                                                  subordinates,
+                                                  date,
+                                                  row,
+                                                ),
+                                                child: Padding(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 8,
+                                                  ),
+                                                  child: _buildPairedPunchPills(
+                                                    row: row,
+                                                    provider: provider,
                                                   ),
                                                 ),
-                                                if (hasRequests)
-                                                  Container(
-                                                    padding:
-                                                        const EdgeInsets
-                                                            .symmetric(
-                                                          horizontal: 5,
-                                                          vertical: 2,
+                                              ),
+                                              // Attendance
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 8,
+                                                ),
+                                                child: _buildMetricValueCell(
+                                                  text: isLeave && !hasRecord
+                                                      ? '-'
+                                                      : formatMinutes(
+                                                          attendanceVal),
+                                                  isHighlighted: false,
+                                                  highlightColor:
+                                                      const Color(0xFF10B981),
+                                                  isBold: attendanceVal > 0,
+                                                ),
+                                              ),
+                                              // Rest Time
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 8,
+                                                ),
+                                                child: _buildMetricValueCell(
+                                                  text: isLeave && !hasRecord
+                                                      ? '-'
+                                                      : formatMinutes(restVal),
+                                                  isHighlighted: restVal > 0,
+                                                  highlightColor:
+                                                      const Color(0xFF009688),
+                                                ),
+                                              ),
+                                              // Duty
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 8,
+                                                ),
+                                                child: _buildMetricValueCell(
+                                                  text: isLeave && !hasRecord
+                                                      ? '-'
+                                                      : formatMinutes(dutyVal),
+                                                  isHighlighted: false,
+                                                  highlightColor:
+                                                      const Color(0xFF2E65FF),
+                                                  isBold: dutyVal > 0,
+                                                ),
+                                              ),
+                                              // Delay
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 8,
+                                                ),
+                                                child: _buildMetricValueCell(
+                                                  text: formatMinutes(delayVal),
+                                                  isHighlighted: delayVal > 0,
+                                                  highlightColor:
+                                                      const Color(0xFFEF4444),
+                                                  isPill: true,
+                                                ),
+                                              ),
+                                              // Early Exit
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 8,
+                                                ),
+                                                child: _buildMetricValueCell(
+                                                  text: formatMinutes(
+                                                      earlyExitVal),
+                                                  isHighlighted:
+                                                      earlyExitVal > 0,
+                                                  highlightColor:
+                                                      const Color(0xFFF59E0B),
+                                                  isPill: true,
+                                                ),
+                                              ),
+                                              // Deficit
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 8,
+                                                ),
+                                                child: _buildMetricValueCell(
+                                                  text:
+                                                      formatMinutes(deficitVal),
+                                                  isHighlighted: deficitVal > 0,
+                                                  highlightColor:
+                                                      const Color(0xFFEF4444),
+                                                ),
+                                              ),
+                                              // Extra Time
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 8,
+                                                ),
+                                                child: _buildMetricValueCell(
+                                                  text: formatMinutes(
+                                                      extraTimeVal),
+                                                  isHighlighted:
+                                                      extraTimeVal > 0,
+                                                  highlightColor:
+                                                      const Color(0xFFF59E0B),
+                                                ),
+                                              ),
+                                              // Overtime
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 8,
+                                                ),
+                                                child: _buildMetricValueCell(
+                                                  text: formatMinutes(
+                                                      overtimeVal),
+                                                  isHighlighted:
+                                                      overtimeVal > 0,
+                                                  highlightColor: isDark
+                                                      ? const Color(0xFF34D399)
+                                                      : const Color(0xFF059669),
+                                                  isPill: true,
+                                                ),
+                                              ),
+                                              // Penalty
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 8,
+                                                ),
+                                                child: _buildMetricValueCell(
+                                                  text: penaltyStr,
+                                                  isHighlighted: penaltyVal > 0,
+                                                  highlightColor:
+                                                      const Color(0xFFE11D48),
+                                                ),
+                                              ),
+                                              // Status dot + chevron
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 6,
+                                                ),
+                                                child: Row(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.end,
+                                                  children: [
+                                                    Tooltip(
+                                                      message: meta.label,
+                                                      child: Container(
+                                                        width: 8,
+                                                        height: 8,
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: meta.color,
+                                                          shape:
+                                                              BoxShape.circle,
                                                         ),
-                                                    margin:
-                                                        const EdgeInsets.only(
-                                                          left: 4,
-                                                        ),
-                                                    decoration: BoxDecoration(
-                                                      color: const Color(
-                                                        0xFF2E65FF,
-                                                      ).withValues(alpha: 0.15),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            6,
-                                                          ),
-                                                    ),
-                                                    child: Text(
-                                                      '${dayRequests.length}',
-                                                      style: const TextStyle(
-                                                        color: Color(
-                                                          0xFF2E65FF,
-                                                        ),
-                                                        fontSize: 10,
-                                                        fontWeight:
-                                                            FontWeight.bold,
                                                       ),
                                                     ),
-                                                  ),
-                                              ],
-                                            ),
+                                                    const SizedBox(width: 4),
+                                                    Icon(
+                                                      Directionality.of(context) ==
+                                                              TextDirection.rtl
+                                                          ? Icons
+                                                              .chevron_left_rounded
+                                                          : Icons
+                                                              .chevron_right_rounded,
+                                                      size: 18,
+                                                      color: isDark
+                                                          ? Colors.white30
+                                                          : const Color(
+                                                              0xFFCBD5E1),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
                                           ),
-                                        ),
-                                        // Clock Time
-                                        wrapCell(
-                                          InkWell(
-                                            onTap: () => _openEmployeeDayPunchDialog(
-                                              context,
-                                              provider,
-                                              subordinates,
-                                              date,
-                                              row,
-                                            ),
-                                            borderRadius: BorderRadius.circular(6),
-                                            child: Padding(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 10.0,
-                                                vertical: 8.0,
-                                              ),
-                                              child: _buildClockTimeWidget(
-                                                row['clockTime'] as String,
-                                                row['missingPunchTimes']
-                                                        as List<String>? ??
-                                                    [],
-                                                row['isLeave'] as bool? ?? false,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        // Attendance
-                                        wrapCell(
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10.0,
-                                              vertical: 8.0,
-                                            ),
-                                            child: Text(
-                                              (row['isLeave'] as bool? ??
-                                                          false) &&
-                                                      !(row['hasRecord'] as bool)
-                                                  ? '-'
-                                                  : attendanceStr,
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        // Rest Time
-                                        wrapCell(
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10.0,
-                                              vertical: 8.0,
-                                            ),
-                                            child: Text(
-                                              (row['isLeave'] as bool? ??
-                                                          false) &&
-                                                      !(row['hasRecord'] as bool)
-                                                  ? '-'
-                                                  : restStr,
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                                color: Color(0xFF2EBD96),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        // Duty
-                                        wrapCell(
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10.0,
-                                              vertical: 8.0,
-                                            ),
-                                            child: Text(
-                                              (row['isLeave'] as bool? ??
-                                                          false) &&
-                                                      !(row['hasRecord'] as bool)
-                                                  ? '-'
-                                                  : dutyStr,
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        // Delay
-                                        wrapCell(
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10.0,
-                                              vertical: 8.0,
-                                            ),
-                                            child: Text(
-                                              delayStr,
-                                              style: TextStyle(
-                                                color: row['delay'] as int > 0
-                                                    ? const Color(0xFFFF5C5C)
-                                                    : (isDark
-                                                        ? Colors.white60
-                                                        : Colors.black54),
-                                                fontWeight:
-                                                    row['delay'] as int > 0
-                                                        ? FontWeight.bold
-                                                        : FontWeight.normal,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        // Early Exit
-                                        wrapCell(
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10.0,
-                                              vertical: 8.0,
-                                            ),
-                                            child: Text(
-                                              earlyExitStr,
-                                              style: TextStyle(
-                                                color:
-                                                    row['earlyExit'] as int > 0
-                                                        ? const Color(
-                                                          0xFFFF5C5C,
-                                                        )
-                                                        : (isDark
-                                                            ? Colors.white60
-                                                            : Colors.black54),
-                                                fontWeight:
-                                                    row['earlyExit'] as int > 0
-                                                        ? FontWeight.bold
-                                                        : FontWeight.normal,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        // Deficit
-                                        wrapCell(
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10.0,
-                                              vertical: 8.0,
-                                            ),
-                                            child: Text(
-                                              formatMinutes(
-                                                (row['deficit'] as int?) ?? 0,
-                                              ),
-                                              style: TextStyle(
-                                                color:
-                                                    ((row['deficit'] as int?) ??
-                                                                0) >
-                                                            0
-                                                        ? const Color(
-                                                          0xFFFF5C5C,
-                                                        )
-                                                        : (isDark
-                                                            ? Colors.white60
-                                                            : Colors.black54),
-                                                fontWeight:
-                                                    ((row['deficit'] as int?) ??
-                                                                0) >
-                                                            0
-                                                        ? FontWeight.bold
-                                                        : FontWeight.normal,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        // Extra Time
-                                        wrapCell(
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10.0,
-                                              vertical: 8.0,
-                                            ),
-                                            child: Text(
-                                              extraTimeStr,
-                                              style: TextStyle(
-                                                color:
-                                                    row['extraTime'] as int > 0
-                                                        ? const Color(
-                                                          0xFFFF9800,
-                                                        )
-                                                        : (isDark
-                                                            ? Colors.white60
-                                                            : Colors.black54),
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        // Overtime
-                                        wrapCell(
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10.0,
-                                              vertical: 8.0,
-                                            ),
-                                            child: Text(
-                                              overtimeStr,
-                                              style: TextStyle(
-                                                color:
-                                                    row['overtime'] as int > 0
-                                                        ? const Color(
-                                                          0xFF00FF87,
-                                                        )
-                                                        : (isDark
-                                                            ? Colors.white60
-                                                            : Colors.black54),
-                                                fontWeight:
-                                                    row['overtime'] as int > 0
-                                                        ? FontWeight.bold
-                                                        : FontWeight.normal,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        // Penalty
-                                        wrapCell(
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10.0,
-                                              vertical: 8.0,
-                                            ),
-                                            child: Text(
-                                              penaltyStr,
-                                              style: TextStyle(
-                                                color: penaltyVal > 0
-                                                    ? const Color(0xFFFF5C5C)
-                                                    : (isDark
-                                                        ? Colors.white60
-                                                        : Colors.black54),
-                                                fontWeight: penaltyVal > 0
-                                                    ? FontWeight.bold
-                                                    : FontWeight.normal,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     );
-                                  }).toList(),
+                                  },
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
                       ),
                     ),
                   ),
-                );
-              },
-            ),
-          ),
+                ),
+              ),
+            );
+          },
         ),
+      ),
+    );
+  }
+
+  Widget _buildMobileDailyCards({
+    required List<Map<String, dynamic>> compiledData,
+    required AttendanceProvider provider,
+    required List<CompanyEmployee> subordinates,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardSurface = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFFE2E8F0);
+
+    return RefreshIndicator(
+      color: const Color(0xFF00BFA5),
+      onRefresh: () async {
+        final activeEmpId = _resolveActiveEmployeeId(provider, subordinates);
+        if (activeEmpId.isNotEmpty) {
+          _loadSubordinateRecords(provider, activeEmpId);
+        }
+      },
+      child: ListView.separated(
+        padding: const EdgeInsets.only(bottom: 12),
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        itemCount: compiledData.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 8),
+        itemBuilder: (context, index) {
+          final row = compiledData[index];
+          final date = row['date'] as DateTime;
+          final isSelected = _selectedDate != null &&
+              DateUtils.isSameDay(_selectedDate, date);
+          final isWeekend = row['isWeekend'] as bool? ?? false;
+          final isLeave = row['isLeave'] as bool? ?? false;
+          final hasRecord = row['hasRecord'] as bool? ?? false;
+          final shiftName = (row['shiftName'] as String?) ?? '';
+          final dutyVal = (row['duty'] as int?) ?? 0;
+          final dayRequests = (row['requests'] as List<Request>?) ?? [];
+          final status = _classifyDayStatus(row);
+          final meta = _statusMeta(status, provider);
+          final showBadge =
+              status != 'on_time' && status != 'upcoming';
+          final dayNameShort = provider
+              .translate(DateFormat('EEEE').format(date).toLowerCase());
+          final monthShort = DateFormat('MMM').format(date);
+
+          return Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () {
+                setState(() => _selectedDate = date);
+                _showDayRequestsDialog(context, provider, row);
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 11,
+                ),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? (isDark
+                          ? const Color(0xFF0E3A3C)
+                          : const Color(0xFFE6FCF8))
+                      : (isWeekend
+                          ? (isDark
+                              ? const Color(0xFF141E30)
+                              : const Color(0xFFF1F5F9))
+                          : cardSurface),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: isSelected
+                        ? const Color(0xFF00BFA5).withValues(alpha: 0.5)
+                        : borderColor,
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    // Date Badge
+                    Container(
+                      width: 50,
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      decoration: BoxDecoration(
+                        color: status == 'late' ||
+                                status == 'missing' ||
+                                status == 'absent'
+                            ? meta.color.withValues(alpha: isDark ? 0.18 : 0.1)
+                            : (isDark
+                                ? const Color(0xFF0F172A)
+                                : const Color(0xFFF1F5F9)),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${date.day}',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              height: 1.1,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ],
+                              color: status == 'late' ||
+                                      status == 'missing' ||
+                                      status == 'absent'
+                                  ? meta.color
+                                  : (isDark
+                                      ? Colors.white
+                                      : const Color(0xFF0A2342)),
+                            ),
+                          ),
+                          Text(
+                            monthShort,
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: isDark
+                                  ? Colors.white54
+                                  : const Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 11),
+                    // Center: Day name + Shift + Paired IN/OUT pills
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  dayNameShort,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark
+                                        ? Colors.white
+                                        : const Color(0xFF0F172A),
+                                  ),
+                                ),
+                              ),
+                              if (shiftName.isNotEmpty) ...[
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    '• $shiftName',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: isDark
+                                          ? Colors.white54
+                                          : const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              if (dayRequests.isNotEmpty) ...[
+                                const SizedBox(width: 5),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF2E65FF)
+                                        .withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(50),
+                                  ),
+                                  child: Text(
+                                    '${dayRequests.length}',
+                                    style: const TextStyle(
+                                      color: Color(0xFF2E65FF),
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          _buildPairedPunchPills(
+                            row: row,
+                            provider: provider,
+                            compact: true,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    // Trailing: Duty total + Exception badge
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          isLeave && !hasRecord
+                              ? '—'
+                              : (dutyVal > 0 ? formatMinutesHHMM(dutyVal) : '—'),
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: dutyVal > 0
+                                ? (isDark
+                                    ? Colors.white
+                                    : const Color(0xFF0A2342))
+                                : (isDark
+                                    ? Colors.white24
+                                    : const Color(0xFFCBD5E1)),
+                          ),
+                        ),
+                        if (showBadge) ...[
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color:
+                                  meta.color.withValues(alpha: isDark ? 0.2 : 0.12),
+                              borderRadius: BorderRadius.circular(50),
+                            ),
+                            child: Text(
+                              meta.label,
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                color: meta.color,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      Directionality.of(context) == TextDirection.rtl
+                          ? Icons.chevron_left_rounded
+                          : Icons.chevron_right_rounded,
+                      size: 18,
+                      color: isDark ? Colors.white30 : const Color(0xFFCBD5E1),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -2265,77 +3449,102 @@ class _HistoryScreenState extends State<HistoryScreen> {
         subordinates.where((e) => seenIds.add(e.id)).toList();
     final activeId = _resolveActiveEmployeeId(provider, uniqueSubordinates);
 
-    return GlassContainer(
-      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
-      child: Theme(
-        data: (isDark ? ThemeData.dark() : ThemeData.light()).copyWith(
-          canvasColor: menuBgColor,
-          menuButtonTheme: MenuButtonThemeData(
-            style: MenuItemButton.styleFrom(
-              foregroundColor: itemTextColor,
-            ),
-          ),
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 12.0),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.1)
+              : const Color(0xFFE2E8F0),
+          width: 1,
         ),
-        child: DropdownMenu<String>(
-          key: ValueKey('emp_dropdown_${activeId}_${uniqueSubordinates.length}'),
-          initialSelection: activeId,
-          enableFilter: true,
-          enableSearch: true,
-          expandedInsets: EdgeInsets.zero,
-          menuStyle: MenuStyle(
-            backgroundColor: WidgetStateProperty.all(
-              menuBgColor.withValues(alpha: 0.98),
-            ),
-            elevation: WidgetStateProperty.all(8),
-            shape: WidgetStateProperty.all(
-              RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(
-                  color: (isDark ? Colors.white : Colors.black)
-                      .withValues(alpha: 0.1),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.person_outline_rounded,
+            size: 18,
+            color: isDark ? const Color(0xFF00F0D8) : const Color(0xFF00897B),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Theme(
+              data: (isDark ? ThemeData.dark() : ThemeData.light()).copyWith(
+                canvasColor: menuBgColor,
+                menuButtonTheme: MenuButtonThemeData(
+                  style: MenuItemButton.styleFrom(
+                    foregroundColor: itemTextColor,
+                  ),
                 ),
+              ),
+              child: DropdownMenu<String>(
+                key: ValueKey('emp_dropdown_${activeId}_${uniqueSubordinates.length}'),
+                initialSelection: activeId,
+                enableFilter: true,
+                enableSearch: true,
+                expandedInsets: EdgeInsets.zero,
+                menuStyle: MenuStyle(
+                  backgroundColor: WidgetStateProperty.all(
+                    menuBgColor.withValues(alpha: 0.98),
+                  ),
+                  elevation: WidgetStateProperty.all(8),
+                  shape: WidgetStateProperty.all(
+                    RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(
+                        color: (isDark ? Colors.white : Colors.black)
+                            .withValues(alpha: 0.1),
+                      ),
+                    ),
+                  ),
+                ),
+                inputDecorationTheme: const InputDecorationTheme(
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+                textStyle: TextStyle(
+                  color: itemTextColor,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                ),
+                dropdownMenuEntries: uniqueSubordinates.map((emp) {
+                  return DropdownMenuEntry<String>(
+                    value: emp.id,
+                    label: emp.position.isNotEmpty
+                        ? '${emp.name} (${emp.position})'
+                        : emp.name,
+                    style: MenuItemButton.styleFrom(
+                      foregroundColor: itemTextColor,
+                      textStyle: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  );
+                }).toList(),
+                onSelected: (val) {
+                  if (val != null) {
+                    if (_selectedEmployeeId != val) {
+                      setState(() {
+                        _selectedEmployeeId = val;
+                        _selectedDate = null;
+                        _subordinateRecords = [];
+                        _subordinateRequests = [];
+                      });
+                      _loadSubordinateRecords(provider, val);
+                    } else if (_subordinateRecords.isEmpty) {
+                      _loadSubordinateRecords(provider, val);
+                    }
+                  }
+                },
               ),
             ),
           ),
-          inputDecorationTheme: const InputDecorationTheme(
-            border: InputBorder.none,
-            isDense: true,
-            contentPadding: EdgeInsets.zero,
-          ),
-          textStyle: TextStyle(
-            color: itemTextColor,
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
-          dropdownMenuEntries: uniqueSubordinates.map((emp) {
-            return DropdownMenuEntry<String>(
-              value: emp.id,
-              label: '${emp.name} (${emp.position})',
-              style: MenuItemButton.styleFrom(
-                foregroundColor: itemTextColor,
-                textStyle: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            );
-          }).toList(),
-          onSelected: (val) {
-            if (val != null) {
-              if (_selectedEmployeeId != val) {
-                setState(() {
-                  _selectedEmployeeId = val;
-                  _selectedDate = null;
-                  _subordinateRecords = [];
-                  _subordinateRequests = [];
-                });
-                _loadSubordinateRecords(provider, val);
-              } else if (_subordinateRecords.isEmpty) {
-                _loadSubordinateRecords(provider, val);
-              }
-            }
-          },
-        ),
+        ],
       ),
     );
   }
@@ -2429,33 +3638,55 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Widget _buildExportButton(
     AttendanceProvider provider,
     List<CompanyEmployee> subordinates,
-    List<Map<String, dynamic>> records,
-  ) {
+    List<Map<String, dynamic>> records, {
+    bool expanded = false,
+  }) {
+    Future<void> handleExport() async {
+      final activeEmpId = _resolveActiveEmployeeId(provider, subordinates);
+      final employee = provider.employees.firstWhere(
+        (e) => e.id == activeEmpId,
+        orElse: () =>
+            provider.currentEmployee ??
+            CompanyEmployee(
+              id: activeEmpId,
+              name: 'Employee',
+              email: '',
+              position: '',
+            ),
+      );
+
+      AppSnackBar.info(
+        context,
+        provider.translate('export_to_pdf'),
+      );
+
+      await ExportService.exportHistoryToPdf(
+        records: records,
+        employee: employee,
+        month: _reportMonth,
+        profile: provider.companyProfile,
+        languageCode: provider.currentLanguage,
+      );
+    }
+
+    if (expanded) {
+      return NeuButton(
+        height: 42,
+        fontSize: 13,
+        variant: NeuButtonVariant.danger,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
+        label: provider.translate('hist_export_pdf'),
+        onPressed: handleExport,
+      );
+    }
+
     return NeuIconButton(
-      size: 44,
-      variant: NeuButtonVariant.whitePill,
+      size: 42,
+      variant: NeuButtonVariant.danger,
       tooltip: provider.translate('export_to_pdf'),
-      icon: const Icon(Icons.file_download_outlined, size: 20),
-      onPressed: () async {
-        final activeEmpId = _resolveActiveEmployeeId(provider, subordinates);
-        final employee = provider.employees.firstWhere(
-          (e) => e.id == activeEmpId,
-          orElse: () => provider.currentEmployee ?? CompanyEmployee(id: activeEmpId, name: 'Employee', email: '', position: ''),
-        );
-
-        AppSnackBar.info(
-          context,
-          provider.translate('export_to_pdf'),
-        );
-
-        await ExportService.exportHistoryToPdf(
-          records: records,
-          employee: employee,
-          month: _reportMonth,
-          profile: provider.companyProfile,
-          languageCode: provider.currentLanguage,
-        );
-      },
+      icon: const Icon(Icons.picture_as_pdf_rounded, size: 19),
+      onPressed: handleExport,
     );
   }
 
@@ -2513,460 +3744,892 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final List<Request> requests = List<Request>.from(
         (rowData['requests'] as List<Request>?) ?? []);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor =
-        Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black;
-    final isDayMonthClosed =
-        provider.isMonthClosed(date) ||
+    final textColor = isDark ? Colors.white : const Color(0xFF0A2342);
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFFE2E8F0);
+    final isDayMonthClosed = provider.isMonthClosed(date) ||
         provider.isDateStringInClosedMonth(rowData['date'] ?? date);
+    final status = _classifyDayStatus(rowData);
+    final meta = _statusMeta(status, provider);
+    final shiftName = (rowData['shiftName'] as String?) ?? '';
+    final shiftWorkHours = (rowData['shiftWorkHours'] as String?) ?? '';
+    final shiftTiming = (rowData['shiftTiming'] as String?) ?? '';
+    final isLeave = rowData['isLeave'] as bool? ?? false;
+    final hasRecord = rowData['hasRecord'] as bool? ?? false;
+    final penaltyVal = (rowData['penalty'] as double?) ?? 0.0;
+    final subordinates = _getSubordinates(provider);
+    final isWide = MediaQuery.of(context).size.width >= 800;
+    final textDirection = provider.currentLanguageDirection;
 
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (dialogCtx, setDialogState) {
-            return Dialog(
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 580, maxHeight: 680),
-                child: Container(
+    Widget buildDrawerBody(
+      BuildContext ctx,
+      StateSetter setDialogState, {
+      bool isSheet = false,
+    }) {
+      final metrics = <Map<String, dynamic>>[
+        {
+          'label': provider.translate('attendance'),
+          'value': isLeave && !hasRecord
+              ? '—'
+              : formatMinutesHHMM((rowData['attendance'] as int?) ?? 0),
+          'color': const Color(0xFF10B981),
+          'active': ((rowData['attendance'] as int?) ?? 0) > 0,
+        },
+        {
+          'label': provider.translate('rest_time'),
+          'value': isLeave && !hasRecord
+              ? '—'
+              : formatMinutesHHMM((rowData['rest'] as int?) ?? 0),
+          'color': const Color(0xFF009688),
+          'active': ((rowData['rest'] as int?) ?? 0) > 0,
+        },
+        {
+          'label': provider.translate('duty'),
+          'value': isLeave && !hasRecord
+              ? '—'
+              : formatMinutesHHMM((rowData['duty'] as int?) ?? 0),
+          'color': const Color(0xFF2E65FF),
+          'active': ((rowData['duty'] as int?) ?? 0) > 0,
+        },
+        {
+          'label': provider.translate('delay'),
+          'value': formatMinutesHHMM((rowData['delay'] as int?) ?? 0),
+          'color': const Color(0xFFEF4444),
+          'active': ((rowData['delay'] as int?) ?? 0) > 0,
+        },
+        {
+          'label': provider.translate('early_exit'),
+          'value': formatMinutesHHMM((rowData['earlyExit'] as int?) ?? 0),
+          'color': const Color(0xFFF59E0B),
+          'active': ((rowData['earlyExit'] as int?) ?? 0) > 0,
+        },
+        {
+          'label': provider.translate('deficit'),
+          'value': formatMinutesHHMM((rowData['deficit'] as int?) ?? 0),
+          'color': const Color(0xFFEF4444),
+          'active': ((rowData['deficit'] as int?) ?? 0) > 0,
+        },
+        {
+          'label': provider.translate('extra_time'),
+          'value': formatMinutesHHMM((rowData['extraTime'] as int?) ?? 0),
+          'color': const Color(0xFFF59E0B),
+          'active': ((rowData['extraTime'] as int?) ?? 0) > 0,
+        },
+        {
+          'label': provider.translate('overtime'),
+          'value': formatMinutesHHMM((rowData['overtime'] as int?) ?? 0),
+          'color': isDark ? const Color(0xFF34D399) : const Color(0xFF059669),
+          'active': ((rowData['overtime'] as int?) ?? 0) > 0,
+        },
+        {
+          'label': provider.translate('penalty'),
+          'value': penaltyVal > 0
+              ? '${NumberFormat('#,##0').format(penaltyVal)} IQD'
+              : '0',
+          'color': const Color(0xFFE11D48),
+          'active': penaltyVal > 0,
+        },
+      ];
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (isSheet) ...[
+            const SizedBox(height: 10),
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white24 : const Color(0xFFCBD5E1),
+                  borderRadius: BorderRadius.circular(50),
+                ),
+              ),
+            ),
+          ],
+          // Header
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 14, 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.12),
-                        blurRadius: 24,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
+                    color: meta.color.withValues(alpha: isDark ? 0.18 : 0.12),
+                    borderRadius: BorderRadius.circular(14),
                   ),
+                  child: Icon(meta.icon, color: meta.color, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Dialog Header
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 20, 20, 16),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color:
-                                    const Color(0xFF2E65FF).withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: const Icon(
-                                Icons.assignment_outlined,
-                                color: Color(0xFF2E65FF),
-                                size: 22,
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              provider.translate('hist_day_details'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: textColor,
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    provider.translate('requests'),
-                                    style: TextStyle(
-                                      color: textColor,
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    formattedDateStr,
-                                    style: TextStyle(
-                                      color: textColor.withValues(alpha: 0.6),
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: meta.color
+                                  .withValues(alpha: isDark ? 0.2 : 0.12),
+                              borderRadius: BorderRadius.circular(50),
+                            ),
+                            child: Text(
+                              meta.label,
+                              style: TextStyle(
+                                color: meta.color,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
-                            IconButton(
-                              onPressed: () => Navigator.of(ctx).pop(),
-                              icon: const Icon(Icons.close),
-                              splashRadius: 20,
-                              color: textColor.withValues(alpha: 0.5),
-                            ),
-                          ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        formattedDateStr,
+                        style: TextStyle(
+                          color: isDark
+                              ? Colors.white60
+                              : const Color(0xFF64748B),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-
-                      const Divider(height: 1, thickness: 1),
-
-                      // Day Summary Strip (Attendance Context)
-                      Container(
-                        color: textColor.withValues(alpha: isDark ? 0.04 : 0.02),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
-                          vertical: 12,
-                        ),
-                        child: Wrap(
-                          alignment: WrapAlignment.spaceAround,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 12,
-                          runSpacing: 8,
-                          children: [
-                            if ((rowData['shiftName'] as String?)?.isNotEmpty ?? false)
-                              _buildDialogDayStat(
-                                label: provider.translate('shift'),
-                                value: (rowData['shiftWorkHours'] as String?)?.isNotEmpty ?? false
-                                    ? '${rowData['shiftName']} (${rowData['shiftWorkHours']})'
-                                    : '${rowData['shiftName']}',
-                                color: const Color(0xFF10B981),
-                              ),
-                            _buildDialogDayStat(
-                              label: provider.translate('attendance'),
-                              value: (rowData['isLeave'] as bool? ?? false) &&
-                                      !(rowData['hasRecord'] as bool)
-                                  ? '-'
-                                  : formatMinutes(rowData['attendance'] as int),
-                              color: const Color(0xFF2E65FF),
-                            ),
-                            _buildDialogDayStat(
-                              label: provider.translate('clock_time'),
-                              value: (rowData['clockTime'] as String).replaceAll(
-                                '\n',
-                                ', ',
-                              ),
-                              color: const Color(0xFF5B9BFF),
-                            ),
-                            _buildDialogDayStat(
-                              label: provider.translate('duty'),
-                              value: formatMinutes(rowData['duty'] as int),
-                              color: textColor.withValues(alpha: 0.7),
-                            ),
-                            _buildDialogDayStat(
-                              label: provider.translate('delay'),
-                              value: formatMinutes(rowData['delay'] as int),
-                              color: (rowData['delay'] as int) > 0
-                                  ? const Color(0xFFFF5C5C)
-                                  : textColor.withValues(alpha: 0.7),
-                            ),
-                            if (((rowData['deficit'] as int?) ?? 0) > 0)
-                              _buildDialogDayStat(
-                                label: provider.translate('deficit'),
-                                value: formatMinutes((rowData['deficit'] as int?) ?? 0),
-                                color: const Color(0xFFFF5C5C),
-                              ),
-                            if (((rowData['extraTime'] as int?) ?? 0) > 0)
-                              _buildDialogDayStat(
-                                label: provider.translate('extra_time'),
-                                value: formatMinutes((rowData['extraTime'] as int?) ?? 0),
-                                color: const Color(0xFFFF9800),
-                              ),
-                            if (((rowData['overtime'] as int?) ?? 0) > 0)
-                              _buildDialogDayStat(
-                                label: provider.translate('overtime'),
-                                value: formatMinutes((rowData['overtime'] as int?) ?? 0),
-                                color: const Color(0xFF00FF87),
-                              ),
-                          ],
-                        ),
-                      ),
-
-                      const Divider(height: 1, thickness: 1),
-
-                      // Closed month warning banner
-                      if (isDayMonthClosed)
+                      if (shiftName.isNotEmpty) ...[
+                        const SizedBox(height: 7),
                         Container(
-                          margin: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
-                            color: Colors.amber.shade900.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.amber.shade700.withValues(alpha: 0.4)),
+                            color: isDark
+                                ? const Color(0xFF0F172A)
+                                : const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(50),
+                            border: Border.all(color: borderColor, width: 0.9),
                           ),
                           child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.lock_rounded, size: 16, color: Colors.amber.shade400),
-                              const SizedBox(width: 8),
-                              Expanded(
+                              Icon(
+                                Icons.schedule_rounded,
+                                size: 13,
+                                color: isDark
+                                    ? const Color(0xFF00F0D8)
+                                    : const Color(0xFF00897B),
+                              ),
+                              const SizedBox(width: 5),
+                              Flexible(
                                 child: Text(
-                                  provider.translate('cannot_modify_closed_month'),
+                                  shiftTiming.isNotEmpty
+                                      ? '$shiftName • $shiftTiming${shiftWorkHours.isNotEmpty && shiftWorkHours != '-' ? ' ($shiftWorkHours)' : ''}'
+                                      : shiftName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: Colors.amber.shade300,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark
+                                        ? Colors.white70
+                                        : const Color(0xFF334155),
                                   ),
                                 ),
                               ),
                             ],
                           ),
                         ),
+                      ],
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                  splashRadius: 20,
+                  color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                ),
+              ],
+            ),
+          ),
 
-                      // Requests Content
-                      Flexible(
-                        child: requests.isEmpty
-                            ? Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
-                                  vertical: 40,
+          Divider(height: 1, thickness: 1, color: borderColor),
+
+          // Scrollable Drawer Body
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Closed month warning banner
+                  if (isDayMonthClosed) ...[
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.shade900.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: Colors.amber.shade700.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.lock_rounded,
+                            size: 16,
+                            color: Colors.amber.shade400,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              provider.translate('cannot_modify_closed_month'),
+                              style: TextStyle(
+                                color: isDark
+                                    ? Colors.amber.shade300
+                                    : Colors.amber.shade900,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  // Punches summary + Edit Punches action
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF0F172A)
+                          : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: borderColor, width: 1),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                provider.translate('clock_time'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? Colors.white70
+                                      : const Color(0xFF475569),
                                 ),
-                                child: Column(
+                              ),
+                            ),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(50),
+                              onTap: () {
+                                Navigator.of(ctx).pop();
+                                _openEmployeeDayPunchDialog(
+                                  context,
+                                  provider,
+                                  subordinates,
+                                  date,
+                                  rowData,
+                                );
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF00BFA5)
+                                      .withValues(alpha: isDark ? 0.16 : 0.12),
+                                  borderRadius: BorderRadius.circular(50),
+                                ),
+                                child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Container(
-                                      width: 64,
-                                      height: 64,
-                                      decoration: BoxDecoration(
-                                        color: textColor.withValues(alpha: 0.05),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Icon(
-                                        Icons.article_outlined,
-                                        size: 32,
-                                        color: textColor.withValues(alpha: 0.35),
-                                      ),
+                                    Icon(
+                                      Icons.edit_outlined,
+                                      size: 13,
+                                      color: isDark
+                                          ? const Color(0xFF00F0D8)
+                                          : const Color(0xFF00796B),
                                     ),
-                                    const SizedBox(height: 16),
+                                    const SizedBox(width: 4),
                                     Text(
-                                      provider.translate('no_requests'),
+                                      provider.translate('hist_edit_punches'),
                                       style: TextStyle(
-                                        color: textColor,
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark
+                                            ? const Color(0xFF00F0D8)
+                                            : const Color(0xFF00796B),
                                       ),
                                     ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      provider.translate('no_requests_for_date'),
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        color: textColor.withValues(alpha: 0.5),
-                                        fontSize: 13,
-                                        height: 1.4,
-                                      ),
-                                    ),
-                                    if (!isDayMonthClosed) ...[
-                                      const SizedBox(height: 20),
-                                      NeuButton(
-                                        onPressed: () {
-                                          Navigator.of(ctx).pop();
-                                          final activeEmpId = _resolveActiveEmployeeId(provider, _getSubordinates(provider));
-                                          showNewRequestDialog(
-                                            context: context,
-                                            provider: provider,
-                                            initialEmployeeId: activeEmpId,
-                                            initialDate: date,
-                                            onSubmitted: () {
-                                              _loadSubordinateRecords(provider, activeEmpId);
-                                            },
-                                          );
-                                        },
-                                        icon: const Icon(Icons.add),
-                                        label: provider.translate('new_request'),
-                                        height: 40,
-                                        fontSize: 13,
-                                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                                      ),
-                                    ],
                                   ],
-                                ),
-                              )
-                            : ListView.separated(
-                                padding: const EdgeInsets.all(20),
-                                itemCount: requests.length,
-                                separatorBuilder: (_, __) =>
-                                    const SizedBox(height: 12),
-                                itemBuilder: (context, index) {
-                                  final req = requests[index];
-                                  final isReqClosed = isDayMonthClosed || provider.isDateStringInClosedMonth(req.date);
-                                  final canManageThis = !isReqClosed &&
-                                      (provider.isHRManager ||
-                                          AttendanceProvider.isEmployeeHROrAdmin(provider.currentEmployee) ||
-                                          provider.canEditCompanyInfo ||
-                                          provider.isSuperAdmin ||
-                                          provider.currentEmployee?.role == 'hr' ||
-                                          provider.currentEmployee?.role == 'admin');
-                                  final canApprove = canManageThis && req.status != 'Approved';
-                                  final canReject = canManageThis && req.status != 'Rejected';
-
-                                  return _buildRequestDetailCard(
-                                    req,
-                                    provider,
-                                    isDark,
-                                    textColor,
-                                    onApprove: canApprove
-                                        ? () async {
-                                            final activeEmpId = _resolveActiveEmployeeId(
-                                                provider, _getSubordinates(provider));
-                                            final empId = req.employeeId ?? activeEmpId;
-                                            await provider.updateRequestStatus(
-                                                empId, req.id, 'Approved');
-                                            setDialogState(() {
-                                              final idx = requests.indexWhere((r) => r.id == req.id);
-                                              if (idx != -1) {
-                                                requests[idx] = requests[idx].copyWith(status: 'Approved');
-                                                rowData['requests'] = requests;
-                                              }
-                                            });
-                                            _loadSubordinateRecords(provider, activeEmpId);
-                                            if (context.mounted) {
-                                              AppSnackBar.success(
-                                                  context, provider.translate('request_approved'));
-                                            }
-                                          }
-                                        : null,
-                                    onReject: canReject
-                                        ? () async {
-                                            final activeEmpId = _resolveActiveEmployeeId(
-                                                provider, _getSubordinates(provider));
-                                            final empId = req.employeeId ?? activeEmpId;
-                                            await provider.updateRequestStatus(
-                                                empId, req.id, 'Rejected');
-                                            setDialogState(() {
-                                              final idx = requests.indexWhere((r) => r.id == req.id);
-                                              if (idx != -1) {
-                                                requests[idx] = requests[idx].copyWith(status: 'Rejected');
-                                                rowData['requests'] = requests;
-                                              }
-                                            });
-                                            _loadSubordinateRecords(provider, activeEmpId);
-                                            if (context.mounted) {
-                                              AppSnackBar.error(
-                                                  context, provider.translate('request_rejected'));
-                                            }
-                                          }
-                                        : null,
-                                    onDelete: isReqClosed ? null : () async {
-                                      final confirm = await showDialog<bool>(
-                                        context: dialogCtx,
-                                        builder: (c) => AlertDialog(
-                                          backgroundColor: isDark
-                                              ? const Color(0xFF1E293B)
-                                              : Colors.white,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(16),
-                                          ),
-                                          title: Row(
-                                            children: [
-                                              const Icon(
-                                                Icons.delete_outline,
-                                                color: Colors.redAccent,
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                provider.translate('delete_request'),
-                                                style: TextStyle(
-                                                  color: textColor,
-                                                  fontSize: 18,
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          content: Text(
-                                            provider.translate(
-                                                'confirm_delete_request'),
-                                            style: TextStyle(
-                                              color: textColor
-                                                  .withValues(alpha: 0.8),
-                                              fontSize: 14,
-                                            ),
-                                          ),
-                                          actions: [
-                                            TextButton(
-                                              onPressed: () =>
-                                                  Navigator.of(c).pop(false),
-                                              child: Text(
-                                                provider.translate('cancel'),
-                                                style: TextStyle(
-                                                  color: textColor
-                                                      .withValues(alpha: 0.6),
-                                                ),
-                                              ),
-                                            ),
-                                            ElevatedButton(
-                                              onPressed: () =>
-                                                  Navigator.of(c).pop(true),
-                                              style: ElevatedButton.styleFrom(
-                                                backgroundColor:
-                                                    Colors.redAccent,
-                                                foregroundColor: Colors.white,
-                                                shape: RoundedRectangleBorder(
-                                                  borderRadius:
-                                                      BorderRadius.circular(8),
-                                                ),
-                                              ),
-                                              child: Text(
-                                                  provider.translate('delete')),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-
-                                      if (confirm != true) return;
-
-                                      final activeEmpId = _resolveActiveEmployeeId(provider, _getSubordinates(provider));
-                                      final empId = req.employeeId ?? activeEmpId;
-
-                                      await provider.deleteRequest(empId, req.id);
-
-                                      setDialogState(() {
-                                        requests.removeWhere((r) => r.id == req.id);
-                                        rowData['requests'] = requests;
-                                      });
-
-                                      _loadSubordinateRecords(provider, activeEmpId);
-
-                                      if (context.mounted) {
-                                        AppSnackBar.error(
-                                          context,
-                                          provider.translate('request_deleted'),
-                                        );
-                                      }
-                                    },
-                                  );
-                                },
-                              ),
-                      ),
-
-                      // Footer
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            TextButton(
-                              onPressed: () => Navigator.of(ctx).pop(),
-                              style: TextButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 10,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              child: Text(
-                                provider.translate('close'),
-                                style: TextStyle(
-                                  color: textColor.withValues(alpha: 0.8),
-                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ),
                           ],
                         ),
+                        const SizedBox(height: 10),
+                        _buildPairedPunchPills(
+                          row: rowData,
+                          provider: provider,
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  // Visual Horizontal Day Timeline Bar
+                  _DayTimelineBar(
+                    date: date,
+                    shiftStart: rowData['shiftStart'] as DateTime?,
+                    shiftEnd: rowData['shiftEnd'] as DateTime?,
+                    breakStartStr: (rowData['breakStart'] as String?) ?? '',
+                    breakEndStr: (rowData['breakEnd'] as String?) ?? '',
+                    records: (rowData['records'] as List<AttendanceRecord>?) ??
+                        const [],
+                    isDark: isDark,
+                    title: provider.translate('hist_day_timeline'),
+                    scheduledLabel: provider.translate('hist_scheduled'),
+                    actualLabel: provider.translate('hist_actual'),
+                    breakLabel: provider.translate('hist_break_window'),
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  // 3x3 Metrics Grid
+                  Text(
+                    provider.translate('hist_metrics_breakdown'),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: textColor,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: metrics.length,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 8,
+                      mainAxisExtent: 64,
+                    ),
+                    itemBuilder: (_, idx) {
+                      final m = metrics[idx];
+                      final isActive = m['active'] as bool;
+                      final color = m['color'] as Color;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isActive
+                              ? color.withValues(alpha: isDark ? 0.12 : 0.06)
+                              : (isDark
+                                  ? const Color(0xFF0F172A)
+                                  : const Color(0xFFF8FAFC)),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isActive
+                                ? color.withValues(alpha: 0.28)
+                                : borderColor,
+                            width: 1,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              m['label'] as String,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? Colors.white54
+                                    : const Color(0xFF64748B),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                m['value'] as String,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ],
+                                  color: isActive
+                                      ? color
+                                      : (isDark
+                                          ? Colors.white38
+                                          : const Color(0xFF94A3B8)),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+
+                  const SizedBox(height: 18),
+
+                  // Requests Section
+                  Row(
+                    children: [
+                      Text(
+                        provider.translate('hist_requests_for_date'),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: textColor,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF2E65FF)
+                              .withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(50),
+                        ),
+                        child: Text(
+                          '${requests.length}',
+                          style: const TextStyle(
+                            color: Color(0xFF2E65FF),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ),
                     ],
                   ),
+                  const SizedBox(height: 10),
+
+                  if (requests.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 26,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF0F172A)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: borderColor, width: 1),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.article_outlined,
+                            size: 28,
+                            color: isDark
+                                ? Colors.white30
+                                : const Color(0xFF94A3B8),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            provider.translate('no_requests'),
+                            style: TextStyle(
+                              color: textColor,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            provider.translate('no_requests_for_date'),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: isDark
+                                  ? Colors.white54
+                                  : const Color(0xFF64748B),
+                              fontSize: 12,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    for (int index = 0; index < requests.length; index++) ...[
+                      if (index > 0) const SizedBox(height: 10),
+                      Builder(
+                        builder: (_) {
+                          final req = requests[index];
+                          final isReqClosed = isDayMonthClosed ||
+                              provider.isDateStringInClosedMonth(req.date);
+                          final canManageThis = !isReqClosed &&
+                              (provider.isHRManager ||
+                                  AttendanceProvider.isEmployeeHROrAdmin(
+                                      provider.currentEmployee) ||
+                                  provider.canEditCompanyInfo ||
+                                  provider.isSuperAdmin ||
+                                  provider.currentEmployee?.role == 'hr' ||
+                                  provider.currentEmployee?.role == 'admin');
+                          final canApprove =
+                              canManageThis && req.status != 'Approved';
+                          final canReject =
+                              canManageThis && req.status != 'Rejected';
+
+                          return _buildRequestDetailCard(
+                            req,
+                            provider,
+                            isDark,
+                            textColor,
+                            onApprove: canApprove
+                                ? () async {
+                                    final activeEmpId =
+                                        _resolveActiveEmployeeId(
+                                            provider, _getSubordinates(provider));
+                                    final empId =
+                                        req.employeeId ?? activeEmpId;
+                                    await provider.updateRequestStatus(
+                                        empId, req.id, 'Approved');
+                                    setDialogState(() {
+                                      final idx = requests
+                                          .indexWhere((r) => r.id == req.id);
+                                      if (idx != -1) {
+                                        requests[idx] = requests[idx]
+                                            .copyWith(status: 'Approved');
+                                        rowData['requests'] = requests;
+                                      }
+                                    });
+                                    _loadSubordinateRecords(
+                                        provider, activeEmpId);
+                                    if (context.mounted) {
+                                      AppSnackBar.success(
+                                          context,
+                                          provider
+                                              .translate('request_approved'));
+                                    }
+                                  }
+                                : null,
+                            onReject: canReject
+                                ? () async {
+                                    final activeEmpId =
+                                        _resolveActiveEmployeeId(
+                                            provider, _getSubordinates(provider));
+                                    final empId =
+                                        req.employeeId ?? activeEmpId;
+                                    await provider.updateRequestStatus(
+                                        empId, req.id, 'Rejected');
+                                    setDialogState(() {
+                                      final idx = requests
+                                          .indexWhere((r) => r.id == req.id);
+                                      if (idx != -1) {
+                                        requests[idx] = requests[idx]
+                                            .copyWith(status: 'Rejected');
+                                        rowData['requests'] = requests;
+                                      }
+                                    });
+                                    _loadSubordinateRecords(
+                                        provider, activeEmpId);
+                                    if (context.mounted) {
+                                      AppSnackBar.error(
+                                          context,
+                                          provider
+                                              .translate('request_rejected'));
+                                    }
+                                  }
+                                : null,
+                            onDelete: isReqClosed
+                                ? null
+                                : () async {
+                                    final confirm = await showDialog<bool>(
+                                      context: ctx,
+                                      builder: (c) => AlertDialog(
+                                        backgroundColor: isDark
+                                            ? const Color(0xFF1E293B)
+                                            : Colors.white,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(18),
+                                        ),
+                                        title: Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.delete_outline,
+                                              color: Colors.redAccent,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Flexible(
+                                              child: Text(
+                                                provider.translate(
+                                                    'delete_request'),
+                                                style: TextStyle(
+                                                  color: textColor,
+                                                  fontSize: 17,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        content: Text(
+                                          provider.translate(
+                                              'confirm_delete_request'),
+                                          style: TextStyle(
+                                            color: textColor.withValues(
+                                                alpha: 0.8),
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.of(c).pop(false),
+                                            child: Text(
+                                              provider.translate('cancel'),
+                                              style: TextStyle(
+                                                color: textColor.withValues(
+                                                    alpha: 0.6),
+                                              ),
+                                            ),
+                                          ),
+                                          ElevatedButton(
+                                            onPressed: () =>
+                                                Navigator.of(c).pop(true),
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: Colors.redAccent,
+                                              foregroundColor: Colors.white,
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(50),
+                                              ),
+                                            ),
+                                            child: Text(
+                                                provider.translate('delete')),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+
+                                    if (confirm != true) return;
+
+                                    final activeEmpId =
+                                        _resolveActiveEmployeeId(
+                                            provider, _getSubordinates(provider));
+                                    final empId =
+                                        req.employeeId ?? activeEmpId;
+
+                                    await provider.deleteRequest(empId, req.id);
+
+                                    setDialogState(() {
+                                      requests
+                                          .removeWhere((r) => r.id == req.id);
+                                      rowData['requests'] = requests;
+                                    });
+
+                                    _loadSubordinateRecords(
+                                        provider, activeEmpId);
+
+                                    if (context.mounted) {
+                                      AppSnackBar.error(
+                                        context,
+                                        provider.translate('request_deleted'),
+                                      );
+                                    }
+                                  },
+                          );
+                        },
+                      ),
+                    ],
+                ],
+              ),
+            ),
+          ),
+
+          // Sticky Footer
+          Divider(height: 1, thickness: 1, color: borderColor),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+            child: Row(
+              children: [
+                if (!isDayMonthClosed)
+                  Expanded(
+                    child: NeuButton(
+                      height: 42,
+                      fontSize: 13,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: provider.translate('new_request'),
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        final activeEmpId = _resolveActiveEmployeeId(
+                            provider, _getSubordinates(provider));
+                        showNewRequestDialog(
+                          context: context,
+                          provider: provider,
+                          initialEmployeeId: activeEmpId,
+                          initialDate: date,
+                          onSubmitted: () {
+                            _loadSubordinateRecords(provider, activeEmpId);
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                if (!isDayMonthClosed) const SizedBox(width: 10),
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 11,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(50),
+                      side: BorderSide(color: borderColor, width: 1),
+                    ),
+                  ),
+                  child: Text(
+                    provider.translate('close'),
+                    style: TextStyle(
+                      color: textColor.withValues(alpha: 0.8),
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (isWide) {
+      // Desktop: Slide-over Drawer Panel aligned to directional end
+      showGeneralDialog(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: provider.translate('close'),
+        barrierColor: Colors.black.withValues(alpha: 0.42),
+        transitionDuration: const Duration(milliseconds: 240),
+        pageBuilder: (ctx, _, __) {
+          return Directionality(
+            textDirection: textDirection,
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  width: 470,
+                  height: double.infinity,
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                    borderRadius: const BorderRadiusDirectional.only(
+                      topStart: Radius.circular(24),
+                      bottomStart: Radius.circular(24),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color:
+                            Colors.black.withValues(alpha: isDark ? 0.45 : 0.16),
+                        blurRadius: 32,
+                        offset: const Offset(-6, 0),
+                      ),
+                    ],
+                  ),
+                  child: SafeArea(
+                    child: StatefulBuilder(
+                      builder: (dialogCtx, setDialogState) =>
+                          buildDrawerBody(ctx, setDialogState),
+                    ),
+                  ),
                 ),
               ),
-            );
-          },
-        );
-      },
-    );
+            ),
+          );
+        },
+        transitionBuilder: (ctx, anim, _, child) {
+          final isRtl = textDirection == TextDirection.rtl;
+          final begin = Offset(isRtl ? -1.0 : 1.0, 0);
+          final curved =
+              CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+          return SlideTransition(
+            position: Tween<Offset>(begin: begin, end: Offset.zero)
+                .animate(curved),
+            child: child,
+          );
+        },
+      );
+    } else {
+      // Mobile: Rounded Bottom Sheet
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (ctx) {
+          return Directionality(
+            textDirection: textDirection,
+            child: Container(
+              height: MediaQuery.of(ctx).size.height * 0.88,
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(26),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: StatefulBuilder(
+                  builder: (dialogCtx, setDialogState) =>
+                      buildDrawerBody(ctx, setDialogState, isSheet: true),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    }
   }
 
   Widget _buildRequestDetailCard(
@@ -3748,35 +5411,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
-  Widget _buildDialogDayStat({
-    required String label,
-    required String value,
-    required Color color,
-  }) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: color.withValues(alpha: 0.8),
-            fontSize: 11,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: TextStyle(
-            color: color,
-            fontSize: 13,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ],
-    );
-  }
-
   String _translateRequestType(String rawType, AttendanceProvider provider) {
     switch (rawType) {
       case 'Annual Leave':
@@ -3856,5 +5490,348 @@ class _HistoryScreenState extends State<HistoryScreen> {
       default:
         return rawStatus;
     }
+  }
+}
+
+/// Interactive row with smooth opaque hover highlight and horizontal divider only.
+class _HistoryTableRow extends StatefulWidget {
+  final Color baseColor;
+  final Color hoverColor;
+  final Color borderColor;
+  final bool isSelected;
+  final VoidCallback onTap;
+  final Widget child;
+
+  const _HistoryTableRow({
+    required this.baseColor,
+    required this.hoverColor,
+    required this.borderColor,
+    required this.isSelected,
+    required this.onTap,
+    required this.child,
+  });
+
+  @override
+  State<_HistoryTableRow> createState() => _HistoryTableRowState();
+}
+
+class _HistoryTableRowState extends State<_HistoryTableRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          decoration: BoxDecoration(
+            color: _hovered ? widget.hoverColor : widget.baseColor,
+            border: Border(
+              bottom: BorderSide(color: widget.borderColor, width: 0.8),
+            ),
+          ),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Visual horizontal timeline comparing scheduled shift window, break, and actual punches.
+class _DayTimelineBar extends StatelessWidget {
+  final DateTime date;
+  final DateTime? shiftStart;
+  final DateTime? shiftEnd;
+  final String breakStartStr;
+  final String breakEndStr;
+  final List<AttendanceRecord> records;
+  final bool isDark;
+  final String title;
+  final String scheduledLabel;
+  final String actualLabel;
+  final String breakLabel;
+
+  const _DayTimelineBar({
+    required this.date,
+    required this.shiftStart,
+    required this.shiftEnd,
+    required this.breakStartStr,
+    required this.breakEndStr,
+    required this.records,
+    required this.isDark,
+    required this.title,
+    required this.scheduledLabel,
+    required this.actualLabel,
+    required this.breakLabel,
+  });
+
+  DateTime? _parseBreak(String hhmm) {
+    final parts = hhmm.trim().split(':');
+    if (parts.length < 2) return null;
+    final h = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    if (h == null || m == null) return null;
+    return DateTime(date.year, date.month, date.day, h, m);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sStart = shiftStart ?? DateTime(date.year, date.month, date.day, 9);
+    final sEnd = shiftEnd ?? DateTime(date.year, date.month, date.day, 17);
+
+    // Anchor window with 1h padding around the earliest/latest events.
+    DateTime winStart = sStart.subtract(const Duration(hours: 1));
+    DateTime winEnd = sEnd.add(const Duration(hours: 1));
+    for (final rec in records) {
+      if (rec.checkIn.isBefore(winStart)) {
+        winStart = rec.checkIn.subtract(const Duration(minutes: 30));
+      }
+      final outT = rec.checkOut ?? rec.checkIn;
+      if (outT.isAfter(winEnd)) {
+        winEnd = outT.add(const Duration(minutes: 30));
+      }
+    }
+    final totalMins =
+        math.max(60, winEnd.difference(winStart).inMinutes).toDouble();
+
+    double fracOf(DateTime t) {
+      final diff = t.difference(winStart).inMinutes / totalMins;
+      return diff.clamp(0.0, 1.0);
+    }
+
+    DateTime? bStart = _parseBreak(breakStartStr);
+    DateTime? bEnd = _parseBreak(breakEndStr);
+    if (bStart != null && bEnd != null && bEnd.isBefore(bStart)) {
+      bEnd = bEnd.add(const Duration(days: 1));
+    }
+    if (bStart != null &&
+        bStart.isBefore(sStart) &&
+        sEnd.difference(sStart).inHours >= 12) {
+      bStart = bStart.add(const Duration(days: 1));
+      if (bEnd != null) bEnd = bEnd.add(const Duration(days: 1));
+    }
+
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFFE2E8F0);
+    final trackColor =
+        isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9);
+    final scheduledColor = isDark
+        ? Colors.white.withValues(alpha: 0.14)
+        : const Color(0xFFCBD5E1).withValues(alpha: 0.7);
+    final tealStart =
+        isDark ? const Color(0xFF00F0D8) : const Color(0xFF00E5CE);
+    final tealEnd =
+        isDark ? const Color(0xFF00CBB4) : const Color(0xFF00BFA5);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor, width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: isDark ? Colors.white : const Color(0xFF0A2342),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${DateFormat('HH:mm').format(sStart)} – ${DateFormat('HH:mm').format(sEnd)}',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Always lay out the time axis LTR left-to-right for chronological clarity.
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Column(
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final w = constraints.maxWidth;
+                    final schedL = fracOf(sStart) * w;
+                    final schedW =
+                        math.max(6.0, (fracOf(sEnd) - fracOf(sStart)) * w);
+
+                    return Container(
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: trackColor,
+                        borderRadius: BorderRadius.circular(50),
+                        border: Border.all(color: borderColor, width: 0.8),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Stack(
+                        children: [
+                          // Scheduled window bar
+                          Positioned(
+                            left: schedL,
+                            width: schedW,
+                            top: 4,
+                            bottom: 4,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: scheduledColor,
+                                borderRadius: BorderRadius.circular(50),
+                              ),
+                            ),
+                          ),
+                          // Break window overlay
+                          if (bStart != null && bEnd != null && bEnd.isAfter(bStart))
+                            Positioned(
+                              left: fracOf(bStart) * w,
+                              width: math.max(
+                                4.0,
+                                (fracOf(bEnd) - fracOf(bStart)) * w,
+                              ),
+                              top: 4,
+                              bottom: 4,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF59E0B)
+                                      .withValues(alpha: 0.45),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                            ),
+                          // Actual punch sessions
+                          for (final rec in records)
+                            Builder(
+                              builder: (_) {
+                                final isMissed = rec.checkOut == null ||
+                                    rec.checkIn == rec.checkOut;
+                                if (isMissed) {
+                                  final x = fracOf(rec.checkIn) * w;
+                                  return Positioned(
+                                    left: math.max(0.0, x - 5),
+                                    top: 7,
+                                    child: Container(
+                                      width: 10,
+                                      height: 10,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFEF4444),
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Colors.white,
+                                          width: 1.5,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+                                final l = fracOf(rec.checkIn) * w;
+                                final rw = math.max(
+                                  6.0,
+                                  (fracOf(rec.checkOut!) - fracOf(rec.checkIn)) *
+                                      w,
+                                );
+                                return Positioned(
+                                  left: l,
+                                  width: rw,
+                                  top: 7,
+                                  bottom: 7,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        colors: [tealStart, tealEnd],
+                                      ),
+                                      borderRadius: BorderRadius.circular(50),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      DateFormat('HH:mm').format(winStart),
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+                      ),
+                    ),
+                    Text(
+                      DateFormat('HH:mm').format(winEnd),
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 12,
+            runSpacing: 6,
+            children: [
+              _legendDot(scheduledColor, scheduledLabel),
+              _legendDot(tealEnd, actualLabel),
+              if (bStart != null && bEnd != null && bEnd.isAfter(bStart))
+                _legendDot(const Color(0xFFF59E0B), breakLabel),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _legendDot(Color color, String label) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 9,
+          height: 9,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            color: isDark ? Colors.white60 : const Color(0xFF64748B),
+          ),
+        ),
+      ],
+    );
   }
 }
