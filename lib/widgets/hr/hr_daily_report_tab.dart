@@ -661,6 +661,9 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     final query = _searchController.text.trim().toLowerCase();
 
     final filteredEmployees = allEmployees.where((emp) {
+      // 0. Employment period (hide before hire date and after resignation / last working day)
+      if (!emp.isActiveOnDate(_selectedDate)) return false;
+
       // 1. Structure filter
       if (!_matchesStructure(
         emp.structureId,
@@ -920,6 +923,7 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
               final query = _searchController.text.trim().toLowerCase();
 
               final filteredEmployees = allEmployees.where((emp) {
+                if (!emp.isActiveOnDate(_selectedDate)) return false;
                 if (!_matchesStructure(
                   emp.structureId,
                   _selectedStructureId,
@@ -2218,6 +2222,7 @@ class _HrDailyReportTabState extends State<HrDailyReportTab> {
     required bool isPdf,
   }) async {
     final rows = provider.employees
+        .where((emp) => emp.isActiveOnDate(_selectedDate))
         .map(
           (emp) => _compileEmployeeDayData(
             emp: emp,

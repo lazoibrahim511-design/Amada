@@ -190,6 +190,9 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
 
     // Filter employees
     final emps = provider.employees.where((e) {
+      if (!e.isActiveInRange(_startDate, _endDate)) {
+        return false;
+      }
       if (_selectedStructureId != null &&
           _selectedStructureId!.isNotEmpty &&
           e.structureId != _selectedStructureId) {
@@ -282,18 +285,8 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
 
       final dailyAuditLogs = <PeriodicDailyAudit>[];
 
-      DateTime? empStart;
-      if (emp.startDate.isNotEmpty) {
-        try {
-          empStart = DateTime.parse(emp.startDate);
-        } catch (_) {}
-      }
-      DateTime? empEnd;
-      if (emp.endDate != null && emp.endDate!.isNotEmpty) {
-        try {
-          empEnd = DateTime.parse(emp.endDate!);
-        } catch (_) {}
-      }
+      DateTime? empStart = CompanyEmployee.parseEmploymentDate(emp.startDate);
+      DateTime? empEnd = CompanyEmployee.parseEmploymentDate(emp.endDate);
 
       for (int i = 0; i < totalDaysCount; i++) {
         final date = cleanStart.add(Duration(days: i));

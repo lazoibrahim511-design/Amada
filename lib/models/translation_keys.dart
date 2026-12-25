@@ -1524,6 +1524,11 @@ class TranslationKeys {
       'hist_clear_filter': 'Clear filter',
       'hist_metrics_breakdown': 'Metrics Breakdown',
       'hist_exceptions_summary': 'Exceptions & Deductions',
+      'last_working_day': 'Last Working Day (Resignation)',
+      'last_working_day_hint': 'Hidden from daily, periodic & payroll reports after this date. Salary is calculated up to this day.',
+      'resigned_status': 'Resigned',
+      'resigned_on': 'Resigned: {date}',
+      'clear_resignation': 'Clear',
     },
     'ar': {
       'app_title': 'أمادا',
@@ -3049,6 +3054,11 @@ class TranslationKeys {
       'hist_clear_filter': 'مسح الفلتر',
       'hist_metrics_breakdown': 'تفاصيل المؤشرات',
       'hist_exceptions_summary': 'الاستثناءات والخصومات',
+      'last_working_day': 'آخر يوم عمل (الاستقالة)',
+      'last_working_day_hint': 'يُخفى من التقارير اليومية والشهرية والرواتب بعد هذا التاريخ. يُحتسب الراتب حتى هذا اليوم فقط.',
+      'resigned_status': 'مستقيل',
+      'resigned_on': 'استقالة: {date}',
+      'clear_resignation': 'مسح',
     },
     'ku': {
       'app_title': 'ئامادا',
@@ -4574,6 +4584,11 @@ class TranslationKeys {
       'hist_clear_filter': 'سڕینەوەی فلتەر',
       'hist_metrics_breakdown': 'شیکاری پێوەرەکان',
       'hist_exceptions_summary': 'دواکەوتن و کورتهێنان',
+      'last_working_day': 'کۆتا ڕۆژی دەوام (وازهێنان)',
+      'last_working_day_hint': 'لە دوای ئەم بەروارە لە ڕاپۆرتی ڕۆژانە و مانگانە و مووچە پیشان نادرێت. مووچە تەنها تا ئەم ڕۆژە ئەژمار دەکرێت.',
+      'resigned_status': 'وازهێنراو',
+      'resigned_on': 'وازهێنان: {date}',
+      'clear_resignation': 'لابردن',
     }
   };
 }

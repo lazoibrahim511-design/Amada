@@ -83,8 +83,10 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
           emp.role.toLowerCase() == _selectedRoleFilter.toLowerCase();
 
       // 3. Status Filter
+      final isResignedNow = emp.isResignedAsOf(DateTime.now());
       final matchesStatus = _selectedStatusFilter == 'all' ||
-          (_selectedStatusFilter == 'active' && !emp.disabled) ||
+          (_selectedStatusFilter == 'active' && !emp.disabled && !isResignedNow) ||
+          (_selectedStatusFilter == 'resigned' && emp.hasEndDate) ||
           (_selectedStatusFilter == 'disabled' && emp.disabled);
 
       // 4. Structure Filter
@@ -97,7 +99,9 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
 
     // System KPI Stats
     final totalCount = allEmployees.length;
-    final activeCount = allEmployees.where((e) => !e.disabled).length;
+    final activeCount = allEmployees
+        .where((e) => !e.disabled && !e.isResignedAsOf(DateTime.now()))
+        .length;
     final hrCount = allEmployees.where((e) => e.role == 'hr' || e.role == 'admin').length;
     final supervisorCount = allEmployees.where((e) => e.role == 'supervisor').length;
     final faceVerifiedCount = allEmployees.where((e) => e.faceEmbedding != null).length;
@@ -302,6 +306,7 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                       items: [
                         DropdownMenuItem(value: 'all', child: Text(provider.translate('all_status'))),
                         DropdownMenuItem(value: 'active', child: Text(provider.translate('active_only'))),
+                        DropdownMenuItem(value: 'resigned', child: Text(provider.translate('resigned_status'))),
                         DropdownMenuItem(value: 'disabled', child: Text(provider.translate('suspended_status'))),
                       ],
                       onChanged: (val) {
@@ -360,6 +365,7 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                   items: [
                     DropdownMenuItem(value: 'all', child: Text(provider.translate('all_status'))),
                     DropdownMenuItem(value: 'active', child: Text(provider.translate('active_only'))),
+                    DropdownMenuItem(value: 'resigned', child: Text(provider.translate('resigned_status'))),
                     DropdownMenuItem(value: 'disabled', child: Text(provider.translate('suspended_status'))),
                   ],
                   onChanged: (val) {
@@ -601,6 +607,26 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                                   ),
                                 ),
                               ),
+                              if (employee.hasEndDate) ...[
+                                const SizedBox(width: 5),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    provider
+                                        .translate('resigned_on')
+                                        .replaceAll('{date}', employee.endDate ?? ''),
+                                    style: const TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFFD97706),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                           const SizedBox(height: 2),
@@ -1096,9 +1122,28 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                                             ),
                                           ),
                                         ),
+                                        if (employee.hasEndDate)
+                                          Container(
+                                            margin: const EdgeInsetsDirectional.only(start: 6),
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                                              borderRadius: BorderRadius.circular(4),
+                                            ),
+                                            child: Text(
+                                              provider
+                                                  .translate('resigned_on')
+                                                  .replaceAll('{date}', employee.endDate ?? ''),
+                                              style: const TextStyle(
+                                                fontSize: 9,
+                                                fontWeight: FontWeight.bold,
+                                                color: Color(0xFFD97706),
+                                              ),
+                                            ),
+                                          ),
                                         if (isUserDisabled)
                                           Container(
-                                            margin: const EdgeInsets.only(left: 6),
+                                            margin: const EdgeInsetsDirectional.only(start: 6),
                                             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                                             decoration: BoxDecoration(
                                               color: Colors.red.withValues(alpha: 0.15),
@@ -1987,6 +2032,9 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
           ? employee!.startDate
           : nowStr,
     );
+    final endDateController = TextEditingController(
+      text: employee?.endDate ?? '',
+    );
     final groupStartDateController = TextEditingController(
       text: employee?.groupStartDate.isNotEmpty == true
           ? employee!.groupStartDate
@@ -2726,6 +2774,95 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                         ),
                       ),
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  // Employee Last Working Day (Resignation Date)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () async {
+                            final initial = CompanyEmployee.parseEmploymentDate(
+                                  endDateController.text,
+                                ) ??
+                                DateTime.now();
+                            final picked = await showCompactDatePicker(
+                              context: context,
+                              initialDate: initial,
+                              firstDate: DateTime(2000),
+                              lastDate: DateTime(2100),
+                            );
+                            if (picked != null) {
+                              final formatted =
+                                  DateFormat('yyyy-MM-dd').format(picked);
+                              final today = DateTime.now();
+                              final todayOnly =
+                                  DateTime(today.year, today.month, today.day);
+                              final pickedOnly =
+                                  DateTime(picked.year, picked.month, picked.day);
+                              setDialogState(() {
+                                endDateController.text = formatted;
+                                if (!pickedOnly.isAfter(todayOnly)) {
+                                  isDisabled = true;
+                                }
+                              });
+                            }
+                          },
+                          child: IgnorePointer(
+                            child: TextField(
+                              controller: endDateController,
+                              style: TextStyle(color: textColor),
+                              decoration: InputDecoration(
+                                labelText:
+                                    provider.translate('last_working_day'),
+                                labelStyle: TextStyle(
+                                  color: endDateController.text.trim().isNotEmpty
+                                      ? const Color(0xFFD97706)
+                                      : labelColor,
+                                ),
+                                prefixIcon: Icon(
+                                  Icons.event_busy_rounded,
+                                  size: 18,
+                                  color: endDateController.text.trim().isNotEmpty
+                                      ? const Color(0xFFD97706)
+                                      : iconColor,
+                                ),
+                                helperText:
+                                    provider.translate('last_working_day_hint'),
+                                helperMaxLines: 2,
+                                helperStyle: TextStyle(
+                                  color: subtextColor,
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (endDateController.text.trim().isNotEmpty) ...[
+                        const SizedBox(width: 6),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Tooltip(
+                            message: provider.translate('clear_resignation'),
+                            child: IconButton(
+                              icon: const Icon(
+                                Icons.close_rounded,
+                                size: 20,
+                                color: Color(0xFFEF4444),
+                              ),
+                              onPressed: () {
+                                setDialogState(() {
+                                  endDateController.clear();
+                                  isDisabled = false;
+                                });
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 12),
                   TextField(
@@ -3597,6 +3734,8 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                 role: selectedRole,
                 password: passwordController.text.trim().isNotEmpty ? passwordController.text.trim() : employee.password,
                 startDate: startDateController.text.trim().isNotEmpty ? startDateController.text.trim() : employee.startDate,
+                endDate: endDateController.text.trim().isNotEmpty ? endDateController.text.trim() : null,
+                overrideEndDate: true,
                 structureId: selectedStructure,
                 overrideStructureId: true,
                 groupId: finalGroupId,
@@ -3669,6 +3808,7 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                 phoneNumber: phoneController.text.trim(),
                 disabled: isDisabled,
                 startDate: startDateController.text.trim().isNotEmpty ? startDateController.text.trim() : nowStr,
+                endDate: endDateController.text.trim().isNotEmpty ? endDateController.text.trim() : null,
                 basicSalary: salaryVal,
                 workingHours: 160.0,
                 salaryHistory: initialHistory,

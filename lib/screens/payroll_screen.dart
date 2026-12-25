@@ -730,9 +730,15 @@ class _PayrollScreenState extends State<PayrollScreen> {
     }
 
     final payrollEmployees = visibleEmployees
-        .where((emp) => emp.basicSalary > 0 || emp.salaryHistory.isNotEmpty)
+        .where((emp) =>
+            emp.isActiveInMonth(provider.selectedMonth) &&
+            (emp.basicSalary > 0 || emp.salaryHistory.isNotEmpty))
         .toList();
-    final allPayrollEmployees = payrollEmployees.isNotEmpty ? payrollEmployees : visibleEmployees;
+    final activeVisibleEmployees = visibleEmployees
+        .where((emp) => emp.isActiveInMonth(provider.selectedMonth))
+        .toList();
+    final allPayrollEmployees =
+        payrollEmployees.isNotEmpty ? payrollEmployees : activeVisibleEmployees;
     final effectiveStructureId = isHrOrAdmin ? _selectedStructureId : null;
     final targetEmployees = allPayrollEmployees
         .where((emp) => _matchesStructure(emp.structureId, effectiveStructureId, provider.structures))
@@ -1432,10 +1438,13 @@ class _PayrollScreenState extends State<PayrollScreen> {
       return DateFormat('yyyy-MM').format(r.checkIn) == ym;
     }).toList();
 
-    // Calculate total net payroll
+    // Calculate total net payroll (only employees active in the selected month)
+    final activeMonthEmployees = provider.employees
+        .where((emp) => emp.isActiveInMonth(provider.selectedMonth))
+        .toList();
     double totalPayout = 0.0;
     String currency = 'USD';
-    for (var emp in provider.employees) {
+    for (var emp in activeMonthEmployees) {
       final rep = provider.generatePayrollReport(emp, provider.selectedMonth, bypassSnapshot: true);
       totalPayout += rep.netEarnings;
       currency = rep.currency;
@@ -1532,7 +1541,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                               ),
                             ),
                             Text(
-                              '${provider.employees.length}',
+                              '${activeMonthEmployees.length}',
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
@@ -1872,9 +1881,15 @@ class _PayrollScreenState extends State<PayrollScreen> {
             }
           }
           final payrollEmployees = visibleEmployees
-              .where((emp) => emp.basicSalary > 0 || emp.salaryHistory.isNotEmpty)
+              .where((emp) =>
+                  emp.isActiveInMonth(provider.selectedMonth) &&
+                  (emp.basicSalary > 0 || emp.salaryHistory.isNotEmpty))
               .toList();
-          final allPayrollEmployees = payrollEmployees.isNotEmpty ? payrollEmployees : visibleEmployees;
+          final activeVisibleEmployees = visibleEmployees
+              .where((emp) => emp.isActiveInMonth(provider.selectedMonth))
+              .toList();
+          final allPayrollEmployees =
+              payrollEmployees.isNotEmpty ? payrollEmployees : activeVisibleEmployees;
           final effectiveStructureId = isHrOrAdmin ? _selectedStructureId : null;
           final targetEmployees = allPayrollEmployees
               .where((emp) => _matchesStructure(emp.structureId, effectiveStructureId, provider.structures))
@@ -2274,7 +2289,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
             ),
             ...structures.map((s) {
               final count = provider.employees
-                  .where((e) => _matchesStructure(e.structureId, s.id, structures))
+                  .where((e) =>
+                      e.isActiveInMonth(provider.selectedMonth) &&
+                      _matchesStructure(e.structureId, s.id, structures))
                   .length;
               return DropdownMenuItem<String>(
                 value: s.id,

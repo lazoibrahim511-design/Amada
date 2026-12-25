@@ -1493,6 +1493,67 @@ class CompanyEmployee {
     );
   }
 
+  /// Parses flexible date strings stored in [startDate] / [endDate] (e.g. yyyy-MM-dd, ISO, dd/MM/yyyy).
+  static DateTime? parseEmploymentDate(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final iso = DateTime.tryParse(trimmed);
+    if (iso != null) return DateTime(iso.year, iso.month, iso.day);
+    final slashParts = trimmed.split('/');
+    if (slashParts.length == 3) {
+      final a = int.tryParse(slashParts[0]);
+      final b = int.tryParse(slashParts[1]);
+      final c = int.tryParse(slashParts[2]);
+      if (a != null && b != null && c != null) {
+        if (slashParts[0].length == 4) {
+          return DateTime(a, b, c);
+        }
+        return DateTime(c, b, a);
+      }
+    }
+    return null;
+  }
+
+  /// True when an employment [endDate] has been recorded.
+  bool get hasEndDate => parseEmploymentDate(endDate) != null;
+
+  /// True when the employee's last working day is strictly before [date].
+  bool isResignedAsOf(DateTime date) {
+    final end = parseEmploymentDate(endDate);
+    if (end == null) return false;
+    final day = DateTime(date.year, date.month, date.day);
+    return day.isAfter(end);
+  }
+
+  /// True when the employee is employed on [date] (inclusive of [startDate] and [endDate]).
+  bool isActiveOnDate(DateTime date) {
+    final day = DateTime(date.year, date.month, date.day);
+    final start = parseEmploymentDate(startDate);
+    if (start != null && day.isBefore(start)) return false;
+    final end = parseEmploymentDate(endDate);
+    if (end != null && day.isAfter(end)) return false;
+    return true;
+  }
+
+  /// True when the employee's employment overlaps [rangeStart]..[rangeEnd] (inclusive).
+  bool isActiveInRange(DateTime rangeStart, DateTime rangeEnd) {
+    final cleanStart = DateTime(rangeStart.year, rangeStart.month, rangeStart.day);
+    final cleanEnd = DateTime(rangeEnd.year, rangeEnd.month, rangeEnd.day);
+    final start = parseEmploymentDate(startDate);
+    if (start != null && start.isAfter(cleanEnd)) return false;
+    final end = parseEmploymentDate(endDate);
+    if (end != null && end.isBefore(cleanStart)) return false;
+    return true;
+  }
+
+  /// True when the employee is employed on at least one day of [month].
+  bool isActiveInMonth(DateTime month) {
+    final monthStart = DateTime(month.year, month.month, 1);
+    final monthEnd = DateTime(month.year, month.month + 1, 0);
+    return isActiveInRange(monthStart, monthEnd);
+  }
+
   Map<String, dynamic> toMap() {
     return {
       'id': id,

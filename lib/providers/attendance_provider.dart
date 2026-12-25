@@ -3730,19 +3730,9 @@ class AttendanceProvider with ChangeNotifier {
     int earlyExitTier2Occurrences = 0;
     int earlyExitTier3Occurrences = 0;
 
-    // Respect Employee Start Date (Hire Date) and End Date
-    DateTime? empStart;
-    if (emp.startDate.isNotEmpty) {
-      try {
-        empStart = DateTime.parse(emp.startDate);
-      } catch (_) {}
-    }
-    DateTime? empEnd;
-    if (emp.endDate != null && emp.endDate!.isNotEmpty) {
-      try {
-        empEnd = DateTime.parse(emp.endDate!);
-      } catch (_) {}
-    }
+    // Respect Employee Start Date (Hire Date) and End Date (Resignation / Last Working Day)
+    DateTime? empStart = CompanyEmployee.parseEmploymentDate(emp.startDate);
+    DateTime? empEnd = CompanyEmployee.parseEmploymentDate(emp.endDate);
 
     for (int day = 1; day <= daysInMonth; day++) {
       final date = DateTime(targetMonth.year, targetMonth.month, day);
@@ -4313,46 +4303,36 @@ class AttendanceProvider with ChangeNotifier {
     double effectiveTransportationAllowance = transportationAllowance;
     double effectiveOtherAllowance = otherAllowance;
 
-    if (empStart != null) {
-      final cleanStart = DateTime(empStart.year, empStart.month, empStart.day);
-      final monthStart = DateTime(targetMonth.year, targetMonth.month, 1);
-      final monthEnd = DateTime(
-        targetMonth.year,
-        targetMonth.month,
-        daysInMonth,
-      );
+    final monthStart = DateTime(targetMonth.year, targetMonth.month, 1);
+    final monthEnd = DateTime(targetMonth.year, targetMonth.month, daysInMonth);
+    final cleanStart = empStart != null
+        ? DateTime(empStart.year, empStart.month, empStart.day)
+        : null;
+    final cleanEnd = empEnd != null
+        ? DateTime(empEnd.year, empEnd.month, empEnd.day)
+        : null;
 
-      if (cleanStart.isAfter(monthEnd)) {
-        effectiveFoodAllowance = 0.0;
-        effectiveTransportationAllowance = 0.0;
-        effectiveOtherAllowance = 0.0;
-      } else if (cleanStart.isAfter(monthStart)) {
-        final activeDays = daysInMonth - (cleanStart.day - 1);
+    if ((cleanStart != null && cleanStart.isAfter(monthEnd)) ||
+        (cleanEnd != null && cleanEnd.isBefore(monthStart))) {
+      effectiveFoodAllowance = 0.0;
+      effectiveTransportationAllowance = 0.0;
+      effectiveOtherAllowance = 0.0;
+    } else {
+      final effectiveStartDay =
+          (cleanStart != null && cleanStart.isAfter(monthStart))
+              ? cleanStart.day
+              : 1;
+      final effectiveEndDay =
+          (cleanEnd != null && cleanEnd.isBefore(monthEnd))
+              ? cleanEnd.day
+              : daysInMonth;
+      final activeDays = (effectiveEndDay - effectiveStartDay + 1)
+          .clamp(0, daysInMonth);
+      if (activeDays < daysInMonth) {
         final factor = (activeDays / daysInMonth).clamp(0.0, 1.0);
         effectiveFoodAllowance = foodAllowance * factor;
         effectiveTransportationAllowance = transportationAllowance * factor;
         effectiveOtherAllowance = otherAllowance * factor;
-      }
-    }
-    if (empEnd != null) {
-      final cleanEnd = DateTime(empEnd.year, empEnd.month, empEnd.day);
-      final monthStart = DateTime(targetMonth.year, targetMonth.month, 1);
-      final monthEnd = DateTime(
-        targetMonth.year,
-        targetMonth.month,
-        daysInMonth,
-      );
-
-      if (cleanEnd.isBefore(monthStart)) {
-        effectiveFoodAllowance = 0.0;
-        effectiveTransportationAllowance = 0.0;
-        effectiveOtherAllowance = 0.0;
-      } else if (cleanEnd.isBefore(monthEnd)) {
-        final factor = (cleanEnd.day / daysInMonth).clamp(0.0, 1.0);
-        effectiveFoodAllowance = effectiveFoodAllowance * factor;
-        effectiveTransportationAllowance =
-            effectiveTransportationAllowance * factor;
-        effectiveOtherAllowance = effectiveOtherAllowance * factor;
       }
     }
     final effectiveTotalAllowances =
