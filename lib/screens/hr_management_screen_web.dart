@@ -82,9 +82,17 @@ class _HrManagementScreenWebState extends State<HrManagementScreenWeb> {
       (HrTab.device, Icons.fingerprint_outlined, provider.translate('device')),
     ].where((t) => provider.hasModule(moduleKeyForHrTab(t.$1))).toList();
 
+    final borderColor = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0);
+    final tealGradient = LinearGradient(
+      colors: isDark
+          ? const [Color(0xFF00F0D8), Color(0xFF00CBB4)]
+          : const [Color(0xFF00E5CE), Color(0xFF00BFA5)],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    );
+
     return Container(
-      height: 46,
-      margin: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 8.0),
+      margin: const EdgeInsets.fromLTRB(20.0, 10.0, 20.0, 6.0),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -93,84 +101,91 @@ class _HrManagementScreenWebState extends State<HrManagementScreenWeb> {
             const SizedBox(width: 12),
           ],
           Expanded(
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              itemCount: tabs.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final (tab, icon, label) = tabs[index];
-                final isActive = _activeTab == tab;
-
-                return InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () {
-                    setState(() {
-                      if (_activeTab != tab) {
-                        _activeTab = tab;
-                        _searchQuery = '';
-                        _searchController.clear();
-                      }
-                    });
-                    if (tab == HrTab.dailyReport) {
-                      _loadDailyReportData();
-                    }
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: isActive
-                          ? const Color(0xFF3B82F6)
-                          : (isDark ? const Color(0xFF1E293B) : Colors.white),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: isActive
-                            ? const Color(0xFF3B82F6)
-                            : (isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0)),
-                        width: 1,
-                      ),
-                      boxShadow: [
-                        if (isActive)
-                          BoxShadow(
-                            color: const Color(0xFF3B82F6).withValues(alpha: 0.3),
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
-                          )
-                        else if (!isDark)
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.03),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          icon,
-                          size: 18,
-                          color: isActive
-                              ? Colors.white
-                              : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.06)
+                      : const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(50),
+                  border: Border.all(color: borderColor),
+                ),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (tab, icon, label) in tabs)
+                        Builder(
+                          builder: (_) {
+                            final isActive = _activeTab == tab;
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(50),
+                              onTap: () {
+                                setState(() {
+                                  if (_activeTab != tab) {
+                                    _activeTab = tab;
+                                    _searchQuery = '';
+                                    _searchController.clear();
+                                  }
+                                });
+                                if (tab == HrTab.dailyReport) {
+                                  _loadDailyReportData();
+                                }
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: isActive ? 16 : 13,
+                                  vertical: 8,
+                                ),
+                                decoration: isActive
+                                    ? BoxDecoration(
+                                        gradient: tealGradient,
+                                        borderRadius: BorderRadius.circular(50),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: const Color(0xFF00BFA5).withValues(alpha: 0.3),
+                                            blurRadius: 10,
+                                            offset: const Offset(0, 3),
+                                          ),
+                                        ],
+                                      )
+                                    : null,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      icon,
+                                      size: 16,
+                                      color: isActive
+                                          ? const Color(0xFF0A2342)
+                                          : (isDark ? Colors.white60 : const Color(0xFF64748B)),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      label,
+                                      style: TextStyle(
+                                        color: isActive
+                                            ? const Color(0xFF0A2342)
+                                            : (isDark ? Colors.white70 : const Color(0xFF475569)),
+                                        fontSize: 13,
+                                        fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          label,
-                          style: TextStyle(
-                            color: isActive
-                                ? Colors.white
-                                : (isDark ? Colors.white : const Color(0xFF0F172A)),
-                            fontSize: 13.5,
-                            fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
+                    ],
                   ),
-                );
-              },
+                ),
+              ),
             ),
           ),
         ],
