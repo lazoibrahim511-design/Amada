@@ -40,272 +40,421 @@ Future<bool> showKpiEvaluationDialog({
           final overallPct = KpiEvaluation.computeOverallPercent(ratings);
           final grade = KpiCalculator.gradeForScore(overallPct);
           final gradeColor = _kpiGradeColor(grade);
+          final bodyBg = isDark ? const Color(0xFF141E30) : Colors.white;
+          final headerBg =
+              isDark ? const Color(0xFF0F172A) : const Color(0xFF1E293B);
+          final cardBg = isDark
+              ? Colors.white.withValues(alpha: 0.04)
+              : const Color(0xFFF8FAFC);
+          final borderColor = isDark
+              ? Colors.white.withValues(alpha: 0.09)
+              : const Color(0xFFE2E8F0);
           final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
           final subColor = isDark ? Colors.white60 : const Color(0xFF64748B);
-          final cardBg = isDark
-              ? const Color(0xFF1E293B)
-              : const Color(0xFFF8FAFC);
+          final avatarImg = getAvatarProvider(employee.avatarUrl);
 
-          return AlertDialog(
-            backgroundColor:
-                isDark ? const Color(0xFF0F172A) : Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
+          InputDecoration fieldDeco(String label, IconData icon) =>
+              InputDecoration(
+                labelText: label,
+                labelStyle: TextStyle(fontSize: 12.5, color: subColor),
+                prefixIcon: Icon(icon, size: 17, color: subColor),
+                filled: true,
+                fillColor: cardBg,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 11,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(9),
+                  borderSide: BorderSide(color: borderColor),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(9),
+                  borderSide: BorderSide(color: borderColor),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(9),
+                  borderSide:
+                      const BorderSide(color: Color(0xFF2563EB), width: 1.4),
+                ),
+              );
+
+          return Dialog(
+            backgroundColor: bodyBg,
+            elevation: 16,
             insetPadding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-            titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-            contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            title: Row(
-              children: [
-                CircleAvatar(
-                  radius: 22,
-                  backgroundColor: const Color(0xFF0EA5E9).withValues(alpha: 0.15),
-                  backgroundImage: getAvatarProvider(employee.avatarUrl),
-                  child: getAvatarProvider(employee.avatarUrl) == null
-                      ? Text(
-                          employee.name.isNotEmpty
-                              ? employee.name.characters.first.toUpperCase()
-                              : '?',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF0EA5E9),
-                          ),
-                        )
-                      : null,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        employee.name,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: textColor,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        '${employee.position.isNotEmpty ? "${employee.position} • " : ""}${KpiConfig.periodLabelFor(month, config.evaluationCycle)}',
-                        style: TextStyle(fontSize: 12, color: subColor),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: gradeColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: gradeColor.withValues(alpha: 0.4),
-                    ),
-                  ),
-                  child: Text(
-                    '${overallPct.toStringAsFixed(0)}%',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
-                      color: gradeColor,
-                    ),
-                  ),
-                ),
-              ],
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: borderColor, width: 1.1),
             ),
-            content: SizedBox(
-              width: 520,
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ...config.criteria.map((c) {
-                      final currentVal = ratings[c.id] ?? 4;
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: cardBg,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: isDark
-                                ? Colors.white12
-                                : const Color(0xFFE2E8F0),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    c.labelFor(lang),
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: textColor,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  '$currentVal / 5',
+            clipBehavior: Clip.antiAlias,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Executive Dark Header Bar (matching HR tables & dialogs)
+                  Container(
+                    color: headerBg,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 21,
+                          backgroundColor:
+                              const Color(0xFF2563EB).withValues(alpha: 0.25),
+                          backgroundImage: avatarImg,
+                          child: avatarImg == null
+                              ? Text(
+                                  employee.name.isNotEmpty
+                                      ? employee.name.characters.first
+                                          .toUpperCase()
+                                      : '?',
                                   style: const TextStyle(
-                                    fontSize: 12,
                                     fontWeight: FontWeight.bold,
-                                    color: Color(0xFF0EA5E9),
+                                    fontSize: 15,
+                                    color: Colors.white,
                                   ),
+                                )
+                              : null,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                employee.name,
+                                style: const TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
                                 ),
-                              ],
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${employee.position.isNotEmpty ? "${employee.position} • " : ""}${KpiConfig.periodLabelFor(month, config.evaluationCycle)}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.white70,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: gradeColor.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: gradeColor.withValues(alpha: 0.55),
                             ),
-                            const SizedBox(height: 6),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: List.generate(5, (idx) {
-                                final score = idx + 1;
-                                final selected = score <= currentVal;
-                                return Expanded(
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(8),
-                                    onTap: () => setModalState(
-                                      () => ratings[c.id] = score,
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 4,
-                                      ),
-                                      child: Icon(
-                                        selected
-                                            ? Icons.star_rounded
-                                            : Icons.star_outline_rounded,
-                                        color: selected
-                                            ? const Color(0xFFF59E0B)
-                                            : (isDark
-                                                ? Colors.white24
-                                                : const Color(0xFFCBD5E1)),
-                                        size: 30,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              }),
+                          ),
+                          child: Text(
+                            '${overallPct.toStringAsFixed(0)}% • $grade',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12.5,
+                              color: gradeColor == const Color(0xFF2563EB)
+                                  ? const Color(0xFF93C5FD)
+                                  : gradeColor,
                             ),
-                          ],
+                          ),
                         ),
-                      );
-                    }),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: strengthsCtrl,
-                      maxLines: 2,
-                      style: TextStyle(fontSize: 13, color: textColor),
-                      decoration: InputDecoration(
-                        labelText: provider.translate('kpi_strengths'),
-                        labelStyle: TextStyle(fontSize: 12, color: subColor),
-                        filled: true,
-                        fillColor: cardBg,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
+                        const SizedBox(width: 4),
+                        IconButton(
+                          onPressed: saving
+                              ? null
+                              : () => Navigator.pop(dialogCtx, false),
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: Colors.white70,
+                            size: 20,
+                          ),
+                          constraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 32,
+                          ),
+                          padding: EdgeInsets.zero,
                         ),
-                        contentPadding: const EdgeInsets.all(12),
+                      ],
+                    ),
+                  ),
+
+                  // Compact Scrollable Body
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Criteria Rating Card (clean horizontal rows, no clutter)
+                          Container(
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(11),
+                              border: Border.all(color: borderColor),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Column(
+                              children: List.generate(
+                                config.criteria.length,
+                                (ci) {
+                                  final c = config.criteria[ci];
+                                  final currentVal = ratings[c.id] ?? 4;
+                                  final isLast =
+                                      ci == config.criteria.length - 1;
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 9,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      border: isLast
+                                          ? null
+                                          : Border(
+                                              bottom: BorderSide(
+                                                color: borderColor,
+                                                width: 0.7,
+                                              ),
+                                            ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            c.labelFor(lang),
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: textColor,
+                                            ),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: List.generate(5, (idx) {
+                                            final score = idx + 1;
+                                            final selected =
+                                                score <= currentVal;
+                                            return InkWell(
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                              onTap: () => setModalState(
+                                                () => ratings[c.id] = score,
+                                              ),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 2,
+                                                  vertical: 3,
+                                                ),
+                                                child: Icon(
+                                                  selected
+                                                      ? Icons.star_rounded
+                                                      : Icons
+                                                          .star_outline_rounded,
+                                                  color: selected
+                                                      ? const Color(0xFFF59E0B)
+                                                      : (isDark
+                                                          ? Colors.white24
+                                                          : const Color(
+                                                              0xFFCBD5E1)),
+                                                  size: 24,
+                                                ),
+                                              ),
+                                            );
+                                          }),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          width: 40,
+                                          alignment: Alignment.center,
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF2563EB)
+                                                .withValues(alpha: 0.12),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            '$currentVal/5',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: isDark
+                                                  ? const Color(0xFF93C5FD)
+                                                  : const Color(0xFF1D4ED8),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+
+                          // Compact Feedback Fields
+                          TextField(
+                            controller: strengthsCtrl,
+                            maxLines: 2,
+                            minLines: 1,
+                            style: TextStyle(fontSize: 13, color: textColor),
+                            decoration: fieldDeco(
+                              provider.translate('kpi_strengths'),
+                              Icons.thumb_up_alt_outlined,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: improvementsCtrl,
+                            maxLines: 2,
+                            minLines: 1,
+                            style: TextStyle(fontSize: 13, color: textColor),
+                            decoration: fieldDeco(
+                              provider.translate('kpi_improvements'),
+                              Icons.trending_up_rounded,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: commentCtrl,
+                            maxLines: 2,
+                            minLines: 1,
+                            style: TextStyle(fontSize: 13, color: textColor),
+                            decoration: fieldDeco(
+                              provider.translate('kpi_comment'),
+                              Icons.notes_rounded,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: improvementsCtrl,
-                      maxLines: 2,
-                      style: TextStyle(fontSize: 13, color: textColor),
-                      decoration: InputDecoration(
-                        labelText: provider.translate('kpi_improvements'),
-                        labelStyle: TextStyle(fontSize: 12, color: subColor),
-                        filled: true,
-                        fillColor: cardBg,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                        contentPadding: const EdgeInsets.all(12),
-                      ),
+                  ),
+
+                  // Footer Actions Bar (matching HR modal styling)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 12,
                     ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: commentCtrl,
-                      maxLines: 2,
-                      style: TextStyle(fontSize: 13, color: textColor),
-                      decoration: InputDecoration(
-                        labelText: provider.translate('kpi_comment'),
-                        labelStyle: TextStyle(fontSize: 12, color: subColor),
-                        filled: true,
-                        fillColor: cardBg,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                        contentPadding: const EdgeInsets.all(12),
-                      ),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF0F172A).withValues(alpha: 0.6)
+                          : const Color(0xFFF8FAFC),
+                      border: Border(top: BorderSide(color: borderColor)),
                     ),
-                  ],
-                ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        OutlinedButton(
+                          onPressed: saving
+                              ? null
+                              : () => Navigator.pop(dialogCtx, false),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: subColor,
+                            side: BorderSide(color: borderColor),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                            minimumSize: const Size(0, 40),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                          ),
+                          child: Text(
+                            provider.translate('cancel'),
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        ElevatedButton.icon(
+                          onPressed: saving
+                              ? null
+                              : () async {
+                                  setModalState(() => saving = true);
+                                  final evaluator = provider.currentEmployee;
+                                  final eval = KpiEvaluation(
+                                    id: KpiEvaluation.buildDocId(
+                                      provider.currentCompanyCode,
+                                      yearMonth,
+                                      employee.id,
+                                    ),
+                                    companyCode: provider.currentCompanyCode,
+                                    yearMonth: yearMonth,
+                                    employeeId: employee.id,
+                                    structureId: employee.structureId ?? '',
+                                    evaluatorId:
+                                        evaluator?.id ?? provider.employeeId,
+                                    evaluatorName:
+                                        evaluator?.name ?? provider.userName,
+                                    ratings: Map<String, int>.from(ratings),
+                                    overallRating:
+                                        KpiEvaluation.computeOverallPercent(
+                                      ratings,
+                                    ),
+                                    strengths: strengthsCtrl.text.trim(),
+                                    improvements: improvementsCtrl.text.trim(),
+                                    comment: commentCtrl.text.trim(),
+                                  );
+                                  await provider.saveKpiEvaluation(eval);
+                                  if (dialogCtx.mounted) {
+                                    Navigator.pop(dialogCtx, true);
+                                  }
+                                },
+                          icon: const Icon(Icons.check_rounded, size: 17),
+                          label: Text(
+                            provider.translate('kpi_save_eval'),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF2563EB),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 10,
+                            ),
+                            minimumSize: const Size(0, 40),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-            actions: [
-              TextButton(
-                onPressed: saving ? null : () => Navigator.pop(dialogCtx, false),
-                child: Text(provider.translate('cancel')),
-              ),
-              ElevatedButton.icon(
-                onPressed: saving
-                    ? null
-                    : () async {
-                        setModalState(() => saving = true);
-                        final evaluator = provider.currentEmployee;
-                        final eval = KpiEvaluation(
-                          id: KpiEvaluation.buildDocId(
-                            provider.currentCompanyCode,
-                            yearMonth,
-                            employee.id,
-                          ),
-                          companyCode: provider.currentCompanyCode,
-                          yearMonth: yearMonth,
-                          employeeId: employee.id,
-                          structureId: employee.structureId ?? '',
-                          evaluatorId: evaluator?.id ?? provider.employeeId,
-                          evaluatorName: evaluator?.name ?? provider.userName,
-                          ratings: Map<String, int>.from(ratings),
-                          overallRating:
-                              KpiEvaluation.computeOverallPercent(ratings),
-                          strengths: strengthsCtrl.text.trim(),
-                          improvements: improvementsCtrl.text.trim(),
-                          comment: commentCtrl.text.trim(),
-                        );
-                        await provider.saveKpiEvaluation(eval);
-                        if (dialogCtx.mounted) {
-                          Navigator.pop(dialogCtx, true);
-                        }
-                      },
-                icon: const Icon(Icons.check_rounded, size: 18),
-                label: Text(provider.translate('kpi_save_eval')),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0EA5E9),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-            ],
           );
         },
       );
@@ -331,7 +480,7 @@ Color _kpiGradeColor(String grade) {
     case 'A+':
       return const Color(0xFF10B981);
     case 'A':
-      return const Color(0xFF0EA5E9);
+      return const Color(0xFF2563EB);
     case 'B':
       return const Color(0xFF6366F1);
     case 'C':
