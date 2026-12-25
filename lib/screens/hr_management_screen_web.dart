@@ -80,7 +80,7 @@ class _HrManagementScreenWebState extends State<HrManagementScreenWeb> {
       (HrTab.employeeInfoReport, Icons.badge_outlined, provider.translate('employee_info_report')),
       (HrTab.kpiDashboard, Icons.speed_outlined, provider.translate('kpi_dashboard')),
       (HrTab.device, Icons.fingerprint_outlined, provider.translate('device')),
-    ];
+    ].where((t) => provider.hasModule(moduleKeyForHrTab(t.$1))).toList();
 
     return Container(
       height: 46,
@@ -182,6 +182,53 @@ class _HrManagementScreenWebState extends State<HrManagementScreenWeb> {
   Widget build(BuildContext context) {
     final provider = Provider.of<AttendanceProvider>(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (!provider.hasModule(moduleKeyForHrTab(_activeTab))) {
+      final firstAllowed = HrTab.values
+          .where((t) => provider.hasModule(moduleKeyForHrTab(t)))
+          .firstOrNull;
+      if (firstAllowed != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _activeTab != firstAllowed) {
+            setState(() {
+              _activeTab = firstAllowed;
+              _searchQuery = '';
+              _searchController.clear();
+            });
+          }
+        });
+      } else {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.lock_outline_rounded, size: 44, color: Color(0xFFF59E0B)),
+                const SizedBox(height: 12),
+                Text(
+                  provider.translate('module_disabled_title'),
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  provider.translate('module_disabled_msg'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: isDark ? Colors.white70 : const Color(0xFF64748B),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+    }
 
     final content = Directionality(
       textDirection: provider.currentLanguageDirection,

@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../providers/attendance_provider.dart';
+import '../models/company_license.dart';
 import '../models/hr_models.dart';
 import '../widgets/dashboard_widgets.dart';
 import '../widgets/order_management_widgets.dart';
@@ -98,8 +99,10 @@ class _HomeScreenWebState extends State<HomeScreenWeb> {
                 child: Column(
                   children: [
                     _buildMyWeeklyHoursChart(context, provider, isDark),
-                    const SizedBox(height: 24),
-                    _buildMyRecentAttendance(context, provider, isDark),
+                    if (provider.hasModule(AppModules.history)) ...[
+                      const SizedBox(height: 24),
+                      _buildMyRecentAttendance(context, provider, isDark),
+                    ],
                   ],
                 ),
               ),
@@ -109,9 +112,14 @@ class _HomeScreenWebState extends State<HomeScreenWeb> {
                 flex: 3,
                 child: Column(
                   children: [
-                    _buildEmployeeQuickActions(context, provider, isDark),
-                    const SizedBox(height: 24),
-                    _buildMyRecentRequests(context, provider, isDark),
+                    if (provider.hasModule(AppModules.requests) ||
+                        provider.hasModule(AppModules.payroll) ||
+                        provider.hasModule(AppModules.history)) ...[
+                      _buildEmployeeQuickActions(context, provider, isDark),
+                      if (provider.hasModule(AppModules.requests)) const SizedBox(height: 24),
+                    ],
+                    if (provider.hasModule(AppModules.requests))
+                      _buildMyRecentRequests(context, provider, isDark),
                   ],
                 ),
               ),
@@ -121,12 +129,20 @@ class _HomeScreenWebState extends State<HomeScreenWeb> {
           Column(
             children: [
               _buildMyWeeklyHoursChart(context, provider, isDark),
-              const SizedBox(height: 24),
-              _buildEmployeeQuickActions(context, provider, isDark),
-              const SizedBox(height: 24),
-              _buildMyRecentAttendance(context, provider, isDark),
-              const SizedBox(height: 24),
-              _buildMyRecentRequests(context, provider, isDark),
+              if (provider.hasModule(AppModules.requests) ||
+                  provider.hasModule(AppModules.payroll) ||
+                  provider.hasModule(AppModules.history)) ...[
+                const SizedBox(height: 24),
+                _buildEmployeeQuickActions(context, provider, isDark),
+              ],
+              if (provider.hasModule(AppModules.history)) ...[
+                const SizedBox(height: 24),
+                _buildMyRecentAttendance(context, provider, isDark),
+              ],
+              if (provider.hasModule(AppModules.requests)) ...[
+                const SizedBox(height: 24),
+                _buildMyRecentRequests(context, provider, isDark),
+              ],
             ],
           ),
 
@@ -971,59 +987,65 @@ class _HomeScreenWebState extends State<HomeScreenWeb> {
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
       child: Column(
         children: [
-          _buildQuickActionTile(
-            title: provider.translate('new_request'),
-            subtitle: 'Apply for Leave, Permission, Overtime',
-            icon: Icons.post_add_rounded,
-            color: const Color(0xFF10B981),
-            isDark: isDark,
-            onTap: () {
-              showNewRequestDialog(context: context, provider: provider);
-            },
-          ),
-          const SizedBox(height: 10),
-          _buildQuickActionTile(
-            title: 'My Payslip',
-            subtitle: 'View your latest monthly salary breakdown',
-            icon: Icons.receipt_long_rounded,
-            color: const Color(0xFF10B981),
-            isDark: isDark,
-            onTap: () {
-              if (provider.currentEmployee != null) {
-                final emp = provider.currentEmployee!;
-                final report = provider.generatePayrollReport(emp, provider.selectedMonth);
-                final structName = provider.structures
-                    .cast<OrgStructure?>()
-                    .firstWhere((s) => s?.id == emp.structureId, orElse: () => null)
-                    ?.name;
-                final grpName = provider.groups
-                    .cast<EmployeeGroup?>()
-                    .firstWhere((g) => g?.id == emp.groupId, orElse: () => null)
-                    ?.name;
-                showPayslipDialog(
-                  context: context,
-                  report: report,
-                  month: provider.selectedMonth,
-                  structureName: structName,
-                  groupName: grpName,
+          if (provider.hasModule(AppModules.requests)) ...[
+            _buildQuickActionTile(
+              title: provider.translate('new_request'),
+              subtitle: 'Apply for Leave, Permission, Overtime',
+              icon: Icons.post_add_rounded,
+              color: const Color(0xFF10B981),
+              isDark: isDark,
+              onTap: () {
+                showNewRequestDialog(context: context, provider: provider);
+              },
+            ),
+            if (provider.hasModule(AppModules.payroll) || provider.hasModule(AppModules.history))
+              const SizedBox(height: 10),
+          ],
+          if (provider.hasModule(AppModules.payroll)) ...[
+            _buildQuickActionTile(
+              title: 'My Payslip',
+              subtitle: 'View your latest monthly salary breakdown',
+              icon: Icons.receipt_long_rounded,
+              color: const Color(0xFF10B981),
+              isDark: isDark,
+              onTap: () {
+                if (provider.currentEmployee != null) {
+                  final emp = provider.currentEmployee!;
+                  final report = provider.generatePayrollReport(emp, provider.selectedMonth);
+                  final structName = provider.structures
+                      .cast<OrgStructure?>()
+                      .firstWhere((s) => s?.id == emp.structureId, orElse: () => null)
+                      ?.name;
+                  final grpName = provider.groups
+                      .cast<EmployeeGroup?>()
+                      .firstWhere((g) => g?.id == emp.groupId, orElse: () => null)
+                      ?.name;
+                  showPayslipDialog(
+                    context: context,
+                    report: report,
+                    month: provider.selectedMonth,
+                    structureName: structName,
+                    groupName: grpName,
+                  );
+                }
+              },
+            ),
+            if (provider.hasModule(AppModules.history)) const SizedBox(height: 10),
+          ],
+          if (provider.hasModule(AppModules.history))
+            _buildQuickActionTile(
+              title: provider.translate('my_history'),
+              subtitle: 'View detailed attendance logs and punches',
+              icon: Icons.history_rounded,
+              color: const Color(0xFFF59E0B),
+              isDark: isDark,
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const HistoryScreen()),
                 );
-              }
-            },
-          ),
-          const SizedBox(height: 10),
-          _buildQuickActionTile(
-            title: provider.translate('my_history'),
-            subtitle: 'View detailed attendance logs and punches',
-            icon: Icons.history_rounded,
-            color: const Color(0xFFF59E0B),
-            isDark: isDark,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const HistoryScreen()),
-              );
-            },
-          ),
+              },
+            ),
         ],
       ),
     );

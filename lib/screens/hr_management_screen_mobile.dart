@@ -102,6 +102,54 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
   Widget build(BuildContext context) {
     final provider = Provider.of<AttendanceProvider>(context);
 
+    if (!provider.hasModule(moduleKeyForHrTab(_activeTab))) {
+      final firstAllowed = HrTab.values
+          .where((t) => t != HrTab.kpiDashboard && provider.hasModule(moduleKeyForHrTab(t)))
+          .firstOrNull;
+      if (firstAllowed != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _activeTab != firstAllowed) {
+            setState(() {
+              _activeTab = firstAllowed;
+              _searchQuery = '';
+              _searchController.clear();
+            });
+          }
+        });
+      } else {
+        final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.lock_outline_rounded, size: 44, color: Color(0xFFF59E0B)),
+                const SizedBox(height: 12),
+                Text(
+                  provider.translate('module_disabled_title'),
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: isDarkMode ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  provider.translate('module_disabled_msg'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: isDarkMode ? Colors.white70 : const Color(0xFF64748B),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+    }
+
     if (widget.isEmbedded) {
       return Container(
         color: Colors.transparent, // Let parent handle background
@@ -205,31 +253,56 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
                       physics: const BouncingScrollPhysics(),
                       padding: const EdgeInsets.symmetric(horizontal: 20),
                       children: [
-                        _buildPillTab(tab: HrTab.structures, icon: Icons.business_rounded, label: provider.translate('structures'), isDark: isDark),
-                        const SizedBox(width: 8),
-                        _buildPillTab(tab: HrTab.shifts, icon: Icons.access_time_rounded, label: provider.translate('shifts'), isDark: isDark),
-                        const SizedBox(width: 8),
-                        _buildPillTab(tab: HrTab.groups, icon: Icons.people_outline_rounded, label: provider.translate('groups'), isDark: isDark),
-                        const SizedBox(width: 8),
-                        _buildPillTab(tab: HrTab.employees, icon: Icons.badge_outlined, label: provider.translate('employees'), isDark: isDark),
-                        const SizedBox(width: 8),
-                        _buildPillTab(tab: HrTab.systemUsers, icon: Icons.manage_accounts_rounded, label: provider.translate('user_management'), isDark: isDark),
-                        const SizedBox(width: 8),
-                        _buildPillTab(tab: HrTab.approvals, icon: Icons.how_to_reg_rounded, label: provider.translate('approvals'), isDark: isDark),
-                        const SizedBox(width: 8),
-                        _buildPillTab(tab: HrTab.holidays, icon: Icons.event_available_rounded, label: provider.translate('holidays'), isDark: isDark),
-                        const SizedBox(width: 8),
-                        _buildPillTab(tab: HrTab.locations, icon: Icons.location_on_outlined, label: provider.translate('locations'), isDark: isDark),
-                        const SizedBox(width: 8),
-                        _buildPillTab(tab: HrTab.payroll, icon: Icons.attach_money_rounded, label: provider.translate('payroll'), isDark: isDark),
-                        const SizedBox(width: 8),
-                        _buildPillTab(tab: HrTab.dailyReport, icon: Icons.bar_chart_rounded, label: provider.translate('daily_report'), isDark: isDark),
-                        const SizedBox(width: 8),
-                        _buildPillTab(tab: HrTab.periodicReport, icon: Icons.assessment_rounded, label: provider.translate('periodic_report'), isDark: isDark),
-                        const SizedBox(width: 8),
-                        _buildPillTab(tab: HrTab.employeeInfoReport, icon: Icons.badge_rounded, label: provider.translate('employee_info_report'), isDark: isDark),
-                        const SizedBox(width: 8),
-                        _buildPillTab(tab: HrTab.device, icon: Icons.fingerprint_rounded, label: provider.translate('device'), isDark: isDark),
+                        if (provider.hasModule(moduleKeyForHrTab(HrTab.structures))) ...[
+                          _buildPillTab(tab: HrTab.structures, icon: Icons.business_rounded, label: provider.translate('structures'), isDark: isDark),
+                          const SizedBox(width: 8),
+                        ],
+                        if (provider.hasModule(moduleKeyForHrTab(HrTab.shifts))) ...[
+                          _buildPillTab(tab: HrTab.shifts, icon: Icons.access_time_rounded, label: provider.translate('shifts'), isDark: isDark),
+                          const SizedBox(width: 8),
+                        ],
+                        if (provider.hasModule(moduleKeyForHrTab(HrTab.groups))) ...[
+                          _buildPillTab(tab: HrTab.groups, icon: Icons.people_outline_rounded, label: provider.translate('groups'), isDark: isDark),
+                          const SizedBox(width: 8),
+                        ],
+                        if (provider.hasModule(moduleKeyForHrTab(HrTab.employees))) ...[
+                          _buildPillTab(tab: HrTab.employees, icon: Icons.badge_outlined, label: provider.translate('employees'), isDark: isDark),
+                          const SizedBox(width: 8),
+                        ],
+                        if (provider.hasModule(moduleKeyForHrTab(HrTab.systemUsers))) ...[
+                          _buildPillTab(tab: HrTab.systemUsers, icon: Icons.manage_accounts_rounded, label: provider.translate('user_management'), isDark: isDark),
+                          const SizedBox(width: 8),
+                        ],
+                        if (provider.hasModule(moduleKeyForHrTab(HrTab.approvals))) ...[
+                          _buildPillTab(tab: HrTab.approvals, icon: Icons.how_to_reg_rounded, label: provider.translate('approvals'), isDark: isDark),
+                          const SizedBox(width: 8),
+                        ],
+                        if (provider.hasModule(moduleKeyForHrTab(HrTab.holidays))) ...[
+                          _buildPillTab(tab: HrTab.holidays, icon: Icons.event_available_rounded, label: provider.translate('holidays'), isDark: isDark),
+                          const SizedBox(width: 8),
+                        ],
+                        if (provider.hasModule(moduleKeyForHrTab(HrTab.locations))) ...[
+                          _buildPillTab(tab: HrTab.locations, icon: Icons.location_on_outlined, label: provider.translate('locations'), isDark: isDark),
+                          const SizedBox(width: 8),
+                        ],
+                        if (provider.hasModule(moduleKeyForHrTab(HrTab.payroll))) ...[
+                          _buildPillTab(tab: HrTab.payroll, icon: Icons.attach_money_rounded, label: provider.translate('payroll'), isDark: isDark),
+                          const SizedBox(width: 8),
+                        ],
+                        if (provider.hasModule(moduleKeyForHrTab(HrTab.dailyReport))) ...[
+                          _buildPillTab(tab: HrTab.dailyReport, icon: Icons.bar_chart_rounded, label: provider.translate('daily_report'), isDark: isDark),
+                          const SizedBox(width: 8),
+                        ],
+                        if (provider.hasModule(moduleKeyForHrTab(HrTab.periodicReport))) ...[
+                          _buildPillTab(tab: HrTab.periodicReport, icon: Icons.assessment_rounded, label: provider.translate('periodic_report'), isDark: isDark),
+                          const SizedBox(width: 8),
+                        ],
+                        if (provider.hasModule(moduleKeyForHrTab(HrTab.employeeInfoReport))) ...[
+                          _buildPillTab(tab: HrTab.employeeInfoReport, icon: Icons.badge_rounded, label: provider.translate('employee_info_report'), isDark: isDark),
+                          const SizedBox(width: 8),
+                        ],
+                        if (provider.hasModule(moduleKeyForHrTab(HrTab.device)))
+                          _buildPillTab(tab: HrTab.device, icon: Icons.fingerprint_rounded, label: provider.translate('device'), isDark: isDark),
                       ],
                     ),
                   ),
@@ -288,7 +361,7 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
       (HrTab.periodicReport, Icons.assessment_rounded, provider.translate('periodic_report'), const Color(0xFFF97316)),
       (HrTab.employeeInfoReport, Icons.badge_rounded, provider.translate('employee_info_report'), const Color(0xFF0EA5E9)),
       (HrTab.device, Icons.fingerprint_rounded, provider.translate('device'), const Color(0xFF06B6D4)),
-    ];
+    ].where((s) => provider.hasModule(moduleKeyForHrTab(s.$1))).toList();
 
     showModalBottomSheet(
       context: context,

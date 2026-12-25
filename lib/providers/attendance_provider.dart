@@ -679,6 +679,32 @@ class AttendanceProvider with ChangeNotifier {
   bool get isCompanySubscriptionValid =>
       _currentLicense == null || !_currentLicense!.isHardLocked;
 
+  /// Returns true when the given [AppModules] key is allowed for the active company.
+  /// Master view (`all`), missing license, or legacy `enabledModules == null` allow all modules.
+  bool hasModule(String moduleKey) {
+    if (_currentCompanyCode == 'all') return true;
+    if (_currentLicense == null) return true;
+    return _currentLicense!.isModuleEnabled(moduleKey);
+  }
+
+  /// Returns true if at least one HR Management tab module is enabled for the active company.
+  bool get hasAnyHrModule => const [
+    AppModules.structures,
+    AppModules.shifts,
+    AppModules.groups,
+    AppModules.employees,
+    AppModules.userManagement,
+    AppModules.approvals,
+    AppModules.holidays,
+    AppModules.locations,
+    AppModules.payroll,
+    AppModules.dailyReport,
+    AppModules.periodicReport,
+    AppModules.employeeInfoReport,
+    AppModules.kpi,
+    AppModules.device,
+  ].any(hasModule);
+
   // Getters
   List<PayrollAdjustment> get payrollAdjustments => _payrollAdjustments;
   List<PayrollMonthClosure> get payrollClosures => List.unmodifiable(

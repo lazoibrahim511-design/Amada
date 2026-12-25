@@ -1,4 +1,5 @@
 import '../utils/app_snackbar.dart';
+import '../models/company_license.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -103,17 +104,21 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
   }
 
   void onTabSelected(int index) async {
+    final provider = Provider.of<AttendanceProvider>(context, listen: false);
+    final safeIndex = _isTabAllowed(index, provider) ? index : 0;
     setState(() {
-      _selectedIndex = index;
-      _loadedTabIndices.add(index);
+      _selectedIndex = safeIndex;
+      _loadedTabIndices.add(safeIndex);
     });
 
-    if (!isWebOrDesktopPlatform && _pageController.hasClients && index < 5) {
-      if ((_pageController.page?.round() ?? _selectedIndex) != index) {
+    if (!isWebOrDesktopPlatform && _pageController.hasClients && safeIndex < 5) {
+      final visible = _visibleMobileTabs(provider);
+      final targetPage = visible.indexOf(safeIndex);
+      if (targetPage >= 0 && (_pageController.page?.round() ?? targetPage) != targetPage) {
         _isPageAnimating = true;
         try {
           await _pageController.animateToPage(
-            index,
+            targetPage,
             duration: const Duration(milliseconds: 320),
             curve: Curves.easeOutCubic,
           );
@@ -124,10 +129,123 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
     }
   }
 
+  bool _isTabAllowed(int index, AttendanceProvider provider) {
+    switch (index) {
+      case 0:
+      case 1:
+        return true;
+      case 2:
+        return provider.hasModule(AppModules.history);
+      case 3:
+        return provider.hasModule(AppModules.payroll);
+      case 4:
+        return provider.hasModule(AppModules.requests);
+      case 5:
+        return provider.hasModule(AppModules.structures);
+      case 6:
+        return provider.hasModule(AppModules.shifts);
+      case 7:
+        return provider.hasModule(AppModules.groups);
+      case 8:
+        return provider.hasModule(AppModules.userManagement);
+      case 9:
+        return provider.hasModule(AppModules.holidays);
+      case 10:
+        return provider.hasModule(AppModules.locations);
+      case 11:
+        return provider.hasModule(AppModules.payroll);
+      case 12:
+        return provider.hasModule(AppModules.dailyReport);
+      case 13:
+        return provider.hasModule(AppModules.approvals);
+      case 14:
+        return provider.hasModule(AppModules.device);
+      case 15:
+        return provider.hasModule(AppModules.periodicReport);
+      case 16:
+        return provider.hasModule(AppModules.aiAssistant);
+      case 17:
+        return provider.hasModule(AppModules.employeeInfoReport);
+      case 18:
+        return provider.hasModule(AppModules.kpi);
+      case 19:
+        return provider.hasModule(AppModules.employees);
+      default:
+        return false;
+    }
+  }
+
+  List<int> _visibleMobileTabs(AttendanceProvider provider) {
+    return [
+      0,
+      if (!kIsWeb) 1,
+      if (provider.hasModule(AppModules.history)) 2,
+      if (provider.hasModule(AppModules.payroll)) 3,
+      if (provider.hasModule(AppModules.requests)) 4,
+    ];
+  }
+
+  Widget _buildModuleDisabledView(AttendanceProvider provider, bool isDark) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.lock_outline_rounded, size: 40, color: Color(0xFFF59E0B)),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              provider.translate('module_disabled_title'),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+              ),
+            ),
+            const SizedBox(height: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Text(
+                provider.translate('module_disabled_msg'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: isDark ? Colors.white70 : const Color(0xFF64748B),
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            ElevatedButton.icon(
+              onPressed: () => onTabSelected(0),
+              icon: const Icon(Icons.home_rounded, size: 18),
+              label: Text(provider.translate('back_to_home')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<AttendanceProvider>(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final visibleMobileTabs = _visibleMobileTabs(provider);
+
+    if (!_isTabAllowed(_selectedIndex, provider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_isTabAllowed(_selectedIndex, provider)) {
+          onTabSelected(0);
+        }
+      });
+    }
 
     return Directionality(
       textDirection: provider.currentLanguageDirection,
@@ -151,13 +269,16 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
 
               // Ensure PageView stays synchronized if returning from embedded desktop tabs
               if (isMobileApp && _selectedIndex < 5) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted && _pageController.hasClients && !_isPageAnimating) {
-                    if (_pageController.page?.round() != _selectedIndex) {
-                      _pageController.jumpToPage(_selectedIndex);
+                final targetPage = visibleMobileTabs.indexOf(_selectedIndex);
+                if (targetPage >= 0) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && _pageController.hasClients && !_isPageAnimating) {
+                      if (_pageController.page?.round() != targetPage) {
+                        _pageController.jumpToPage(targetPage);
+                      }
                     }
-                  }
-                });
+                  });
+                }
               }
 
               return Stack(
@@ -169,43 +290,49 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                         children: [
                           _buildWebHeader(provider, isDark),
                           Expanded(
-                            child: IndexedStack(
-                              index: _selectedIndex,
-                              children: _buildLazyIndexedChildren(),
-                            ),
+                            child: _isTabAllowed(_selectedIndex, provider)
+                                ? IndexedStack(
+                                    index: _selectedIndex,
+                                    children: _buildLazyIndexedChildren(),
+                                  )
+                                : _buildModuleDisabledView(provider, isDark),
                           ),
                         ],
                       ),
                     )
-                  else if (isMobileApp && _selectedIndex < 5)
+                  else if (isMobileApp && _selectedIndex < 5 && visibleMobileTabs.contains(_selectedIndex))
                     // Fluid, interactive swipable PageView only in mobile app
                     SafeArea(
                       bottom: false,
                       child: PageView(
                         controller: _pageController,
                         physics: const BouncingScrollPhysics(),
-                        onPageChanged: (pageIndex) {
-                          if (!_isPageAnimating && _selectedIndex != pageIndex) {
-                            setState(() {
-                              _selectedIndex = pageIndex;
-                              _loadedTabIndices.add(pageIndex);
-                            });
+                        onPageChanged: (pagePos) {
+                          if (!_isPageAnimating && pagePos >= 0 && pagePos < visibleMobileTabs.length) {
+                            final tabIndex = visibleMobileTabs[pagePos];
+                            if (_selectedIndex != tabIndex) {
+                              setState(() {
+                                _selectedIndex = tabIndex;
+                                _loadedTabIndices.add(tabIndex);
+                              });
+                            }
                           }
                         },
-                        children: List<Widget>.generate(
-                          5,
-                          (i) => _KeepAlivePage(child: _getOrCreatePage(i)),
-                        ),
+                        children: visibleMobileTabs
+                            .map((tabIdx) => _KeepAlivePage(child: _getOrCreatePage(tabIdx)))
+                            .toList(),
                       ),
                     )
                   else
                     // Fallback / Web mobile / Embedded HR tabs
                     SafeArea(
                       bottom: false,
-                      child: IndexedStack(
-                        index: _selectedIndex,
-                        children: _buildLazyIndexedChildren(),
-                      ),
+                      child: _isTabAllowed(_selectedIndex, provider)
+                          ? IndexedStack(
+                              index: _selectedIndex,
+                              children: _buildLazyIndexedChildren(),
+                            )
+                          : _buildModuleDisabledView(provider, isDark),
                     ),
 
                   // Custom Glassmorphic Bottom Navigation Bar
@@ -319,12 +446,16 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       _buildTopNavItem(0, provider.translate('home'), Icons.home_filled),
-                      _buildTopNavItem(2, provider.translate('history'), Icons.history),
-                      _buildTopNavItem(3, provider.translate('payroll'), Icons.attach_money),
-                      _buildTopNavItem(4, provider.translate('requests'), Icons.description),
+                      if (provider.hasModule(AppModules.history))
+                        _buildTopNavItem(2, provider.translate('history'), Icons.history),
+                      if (provider.hasModule(AppModules.payroll))
+                        _buildTopNavItem(3, provider.translate('payroll'), Icons.attach_money),
+                      if (provider.hasModule(AppModules.requests))
+                        _buildTopNavItem(4, provider.translate('requests'), Icons.description),
                       
                       // Dropdown for HR Admin if they have access
-                      if (provider.currentEmployee?.role == 'hr' || provider.currentEmployee?.role == 'admin' || provider.canEditCompanyInfo)
+                      if ((provider.currentEmployee?.role == 'hr' || provider.currentEmployee?.role == 'admin' || provider.canEditCompanyInfo) &&
+                          (provider.hasAnyHrModule || provider.hasModule(AppModules.aiAssistant)))
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: Theme(
@@ -350,21 +481,36 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                                 ),
                               ),
                               itemBuilder: (context) => [
-                                _buildPopupMenuItem(8, provider.translate('user_management'), Icons.manage_accounts),
-                                _buildPopupMenuItem(13, provider.translate('approvals'), Icons.how_to_reg),
-                                _buildPopupMenuItem(5, provider.translate('structures'), Icons.business),
-                                _buildPopupMenuItem(6, provider.translate('shifts'), Icons.access_time),
-                                _buildPopupMenuItem(7, provider.translate('groups'), Icons.people),
-                                _buildPopupMenuItem(19, provider.translate('employees'), Icons.badge_outlined),
-                                _buildPopupMenuItem(9, provider.translate('holidays'), Icons.event_available),
-                                _buildPopupMenuItem(10, provider.translate('locations'), Icons.location_on),
-                                _buildPopupMenuItem(11, provider.translate('hr_payroll'), Icons.attach_money),
-                                _buildPopupMenuItem(12, provider.translate('daily_report'), Icons.bar_chart),
-                                _buildPopupMenuItem(15, provider.translate('periodic_report'), Icons.assessment_outlined),
-                                _buildPopupMenuItem(17, provider.translate('employee_info_report'), Icons.badge_outlined),
-                                _buildPopupMenuItem(18, provider.translate('kpi_dashboard'), Icons.speed_outlined),
-                                _buildPopupMenuItem(14, provider.translate('device'), Icons.fingerprint),
-                                _buildPopupMenuItem(16, provider.translate('ai_assistant'), Icons.auto_awesome),
+                                if (provider.hasModule(AppModules.userManagement))
+                                  _buildPopupMenuItem(8, provider.translate('user_management'), Icons.manage_accounts),
+                                if (provider.hasModule(AppModules.approvals))
+                                  _buildPopupMenuItem(13, provider.translate('approvals'), Icons.how_to_reg),
+                                if (provider.hasModule(AppModules.structures))
+                                  _buildPopupMenuItem(5, provider.translate('structures'), Icons.business),
+                                if (provider.hasModule(AppModules.shifts))
+                                  _buildPopupMenuItem(6, provider.translate('shifts'), Icons.access_time),
+                                if (provider.hasModule(AppModules.groups))
+                                  _buildPopupMenuItem(7, provider.translate('groups'), Icons.people),
+                                if (provider.hasModule(AppModules.employees))
+                                  _buildPopupMenuItem(19, provider.translate('employees'), Icons.badge_outlined),
+                                if (provider.hasModule(AppModules.holidays))
+                                  _buildPopupMenuItem(9, provider.translate('holidays'), Icons.event_available),
+                                if (provider.hasModule(AppModules.locations))
+                                  _buildPopupMenuItem(10, provider.translate('locations'), Icons.location_on),
+                                if (provider.hasModule(AppModules.payroll))
+                                  _buildPopupMenuItem(11, provider.translate('hr_payroll'), Icons.attach_money),
+                                if (provider.hasModule(AppModules.dailyReport))
+                                  _buildPopupMenuItem(12, provider.translate('daily_report'), Icons.bar_chart),
+                                if (provider.hasModule(AppModules.periodicReport))
+                                  _buildPopupMenuItem(15, provider.translate('periodic_report'), Icons.assessment_outlined),
+                                if (provider.hasModule(AppModules.employeeInfoReport))
+                                  _buildPopupMenuItem(17, provider.translate('employee_info_report'), Icons.badge_outlined),
+                                if (provider.hasModule(AppModules.kpi))
+                                  _buildPopupMenuItem(18, provider.translate('kpi_dashboard'), Icons.speed_outlined),
+                                if (provider.hasModule(AppModules.device))
+                                  _buildPopupMenuItem(14, provider.translate('device'), Icons.fingerprint),
+                                if (provider.hasModule(AppModules.aiAssistant))
+                                  _buildPopupMenuItem(16, provider.translate('ai_assistant'), Icons.auto_awesome),
                               ],
                             ),
                           ),
@@ -377,7 +523,8 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
               const SizedBox(width: 16),
 
               // AI Advisor Quick Button
-              if (provider.currentEmployee?.role == 'hr' || provider.currentEmployee?.role == 'admin' || provider.canEditCompanyInfo) ...[
+              if (provider.hasModule(AppModules.aiAssistant) &&
+                  (provider.currentEmployee?.role == 'hr' || provider.currentEmployee?.role == 'admin' || provider.canEditCompanyInfo)) ...[
                 Tooltip(
                   message: provider.translate('ai_assistant'),
                   child: InkWell(
@@ -415,6 +562,7 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
               ],
               
               // Chat Button
+              if (provider.hasModule(AppModules.chat)) ...[
               InkWell(
                 onTap: () {
                   showDialog(
@@ -470,6 +618,7 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                 ),
               ),
               const SizedBox(width: 12),
+              ],
               
               // Notification
               InkWell(
@@ -715,24 +864,27 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                   Icons.access_time_filled,
                   provider.translate('clock'),
                 ),
-              _buildNavItem(
-                2,
-                Icons.history_outlined,
-                Icons.history_rounded,
-                provider.translate('history'),
-              ),
-              _buildNavItem(
-                3,
-                Icons.attach_money_outlined,
-                Icons.attach_money,
-                provider.translate('payroll'),
-              ),
-              _buildNavItem(
-                4,
-                Icons.description_outlined,
-                Icons.description,
-                provider.translate('requests'),
-              ),
+              if (provider.hasModule(AppModules.history))
+                _buildNavItem(
+                  2,
+                  Icons.history_outlined,
+                  Icons.history_rounded,
+                  provider.translate('history'),
+                ),
+              if (provider.hasModule(AppModules.payroll))
+                _buildNavItem(
+                  3,
+                  Icons.attach_money_outlined,
+                  Icons.attach_money,
+                  provider.translate('payroll'),
+                ),
+              if (provider.hasModule(AppModules.requests))
+                _buildNavItem(
+                  4,
+                  Icons.description_outlined,
+                  Icons.description,
+                  provider.translate('requests'),
+                ),
             ],
           ),
         ),

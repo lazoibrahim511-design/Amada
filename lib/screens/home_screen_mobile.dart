@@ -13,6 +13,7 @@ import 'hr_management_screen.dart';
 import 'chat_list_screen.dart';
 import 'face_auth_screen.dart';
 import '../widgets/company_settings_dialog.dart';
+import '../models/company_license.dart';
 import 'super_admin_screen.dart';
 import 'ai_assistant_screen.dart';
 import 'supervisor_evaluation_screen.dart';
@@ -97,21 +98,24 @@ class HomeScreenMobile extends StatelessWidget {
                           },
                         ),
                         const SizedBox(width: 8),
-                        _buildHeaderButton(context, 
-                          icon: Icons.admin_panel_settings_outlined,
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    const HrManagementScreen(),
-                              ),
-                            );
-                          },
-                        ),
-                        const SizedBox(width: 8),
+                        if (provider.hasAnyHrModule) ...[
+                          _buildHeaderButton(context, 
+                            icon: Icons.admin_panel_settings_outlined,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) =>
+                                      const HrManagementScreen(),
+                                ),
+                              );
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                        ],
                       ],
-                      if (provider.currentEmployee?.role == 'hr' || provider.currentEmployee?.role == 'admin' || provider.canEditCompanyInfo) ...[
+                      if (provider.hasModule(AppModules.aiAssistant) &&
+                          (provider.currentEmployee?.role == 'hr' || provider.currentEmployee?.role == 'admin' || provider.canEditCompanyInfo)) ...[
                         _buildHeaderButton(context, 
                           icon: Icons.auto_awesome,
                           onTap: () {
@@ -125,19 +129,21 @@ class HomeScreenMobile extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                       ],
-                      _buildHeaderButton(context, 
-                        icon: Icons.chat_bubble_outline_rounded,
-                        hasBadge: provider.hasUnreadMessages,
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => const ChatListScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(width: 8),
+                      if (provider.hasModule(AppModules.chat)) ...[
+                        _buildHeaderButton(context, 
+                          icon: Icons.chat_bubble_outline_rounded,
+                          hasBadge: provider.hasUnreadMessages,
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => const ChatListScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       _buildHeaderButton(context, 
                         icon: Icons.person_outline,
                         onTap: () {
@@ -193,13 +199,14 @@ class HomeScreenMobile extends StatelessWidget {
                     label: provider.translate('weekly_hours'),
                     accentColor: const Color(0xFF38BDF8), // Sky blue
                   ),
-                  StatCard(
-                    icon: Icons.attach_money_outlined,
-                    value:
-                        '\$${NumberFormat('#,##0').format(provider.monthlyEarnings)}',
-                    label: provider.translate('monthly_earnings'),
-                    accentColor: const Color(0xFF10B981), // Emerald green
-                  ),
+                  if (provider.hasModule(AppModules.payroll))
+                    StatCard(
+                      icon: Icons.attach_money_outlined,
+                      value:
+                          '\$${NumberFormat('#,##0').format(provider.monthlyEarnings)}',
+                      label: provider.translate('monthly_earnings'),
+                      accentColor: const Color(0xFF10B981), // Emerald green
+                    ),
                   StatCard(
                     icon: Icons.calendar_today_outlined,
                     value: '${provider.daysWorked}',
@@ -220,7 +227,7 @@ class HomeScreenMobile extends StatelessWidget {
                   ),
                 ],
               ),
-              if (provider.canEvaluateTeam) ...[
+              if (provider.canEvaluateTeam && provider.hasModule(AppModules.kpi)) ...[
                 const SizedBox(height: 16),
                 InkWell(
                   borderRadius: BorderRadius.circular(18),
