@@ -149,6 +149,18 @@ class _PayrollAdjustmentDialogContentState
     'Other Deduction',
   ];
 
+  String _resolveEmployeeCurrency(
+    AttendanceProvider provider,
+    CompanyEmployee? emp,
+    DateTime date,
+  ) {
+    if (emp == null) return 'USD';
+    final cfgCur = provider.getActiveSalaryConfig(emp, date).currency.trim().toUpperCase();
+    if (cfgCur.isNotEmpty) return cfgCur;
+    final empCur = emp.salaryCurrency.trim().toUpperCase();
+    return empCur.isNotEmpty ? empCur : 'USD';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -172,8 +184,6 @@ class _PayrollAdjustmentDialogContentState
       _selectedEmployee = availableEmps.first;
     }
 
-    _currency = _selectedEmployee?.salaryCurrency ?? 'USD';
-
     // Default date within target month
     final now = DateTime.now();
     if (widget.initialMonth.year == now.year &&
@@ -182,6 +192,8 @@ class _PayrollAdjustmentDialogContentState
     } else {
       _selectedDate = DateTime(widget.initialMonth.year, widget.initialMonth.month, 1);
     }
+
+    _currency = _resolveEmployeeCurrency(provider, _selectedEmployee, _selectedDate);
   }
 
   @override
@@ -208,9 +220,11 @@ class _PayrollAdjustmentDialogContentState
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
+      final provider = Provider.of<AttendanceProvider>(context, listen: false);
       setState(() {
         _selectedDate = picked;
+        _currency = _resolveEmployeeCurrency(provider, _selectedEmployee, picked);
       });
     }
   }
@@ -248,13 +262,14 @@ class _PayrollAdjustmentDialogContentState
       return;
     }
 
+    final enforcedCurrency = _resolveEmployeeCurrency(provider, _selectedEmployee, _selectedDate);
     final adjustment = PayrollAdjustment(
       id: 'adj_${DateTime.now().millisecondsSinceEpoch}',
       employeeId: _selectedEmployee!.id,
       type: _type,
       category: _category,
       amount: amount,
-      currency: _currency,
+      currency: enforcedCurrency,
       date: dateStr,
       month: monthStr,
       reason: _reasonController.text.trim(),
@@ -638,9 +653,11 @@ class _PayrollAdjustmentDialogContentState
                                   );
                                   setState(() {
                                     _selectedEmployee = matchingEmp;
-                                    _currency = matchingEmp.salaryCurrency.isNotEmpty
-                                        ? matchingEmp.salaryCurrency
-                                        : 'USD';
+                                    _currency = _resolveEmployeeCurrency(
+                                      provider,
+                                      matchingEmp,
+                                      _selectedDate,
+                                    );
                                   });
                                 }
                               },
@@ -806,35 +823,44 @@ class _PayrollAdjustmentDialogContentState
                                     ),
                                   ),
                                   const SizedBox(height: 6),
-                                  Container(
-                                    height: 48,
-                                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? Colors.white.withValues(alpha: 0.05)
-                                          : const Color(0xFFF8FAFC),
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
+                                  Tooltip(
+                                    message: provider
+                                        .translate('pr_currency_locked_hint')
+                                        .replaceAll('{cur}', _currency),
+                                    child: Container(
+                                      height: 48,
+                                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                                      decoration: BoxDecoration(
                                         color: isDark
-                                            ? Colors.white.withValues(alpha: 0.1)
-                                            : const Color(0xFFCBD5E1),
+                                            ? const Color(0xFF0F172A)
+                                            : const Color(0xFFF1F5F9),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: isDark
+                                              ? Colors.white.withValues(alpha: 0.1)
+                                              : const Color(0xFFCBD5E1),
+                                        ),
                                       ),
-                                    ),
-                                    child: DropdownButtonHideUnderline(
-                                      child: DropdownButton<String>(
-                                        value: _currency,
-                                        isExpanded: true,
-                                        dropdownColor:
-                                            isDark ? const Color(0xFF1E293B) : Colors.white,
-                                        items: const [
-                                          DropdownMenuItem(value: 'USD', child: Text('USD (\$)')),
-                                          DropdownMenuItem(value: 'IQD', child: Text('IQD')),
+                                      child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.lock_outline_rounded,
+                                            size: 15,
+                                            color: isDark
+                                                ? const Color(0xFF00F0D8)
+                                                : const Color(0xFF00897B),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            _currency == 'USD' ? 'USD (\$)' : _currency,
+                                            style: TextStyle(
+                                              color: isDark ? Colors.white : const Color(0xFF0A2342),
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
                                         ],
-                                        onChanged: (curr) {
-                                          if (curr != null) {
-                                            setState(() => _currency = curr);
-                                          }
-                                        },
                                       ),
                                     ),
                                   ),
@@ -1205,21 +1231,33 @@ class _ManageAdjustmentsDialogContent extends StatelessWidget {
                   ),
                   const Divider(height: 1),
 
-                  // Compact Totals Strip (Additions vs Deductions)
+                  // Compact Totals Strip (Separated per currency — never mixes USD & IQD!)
                   Builder(
                     builder: (context) {
-                      final totalAdd = monthAdjustments
-                          .where((a) => a.type == 'addition')
-                          .fold<double>(0.0, (s, a) => s + a.amount);
-                      final totalDed = monthAdjustments
-                          .where((a) => a.type != 'addition')
-                          .fold<double>(0.0, (s, a) => s + a.amount);
-                      final cur = monthAdjustments.isNotEmpty
-                          ? monthAdjustments.first.currency
-                          : (filterEmployee?.salaryCurrency ?? 'USD');
-                      String fmt(double v) => cur == 'USD'
+                      final addByCur = <String, double>{};
+                      final dedByCur = <String, double>{};
+                      for (final a in monthAdjustments) {
+                        final cur = a.currency.trim().isNotEmpty
+                            ? a.currency.trim().toUpperCase()
+                            : 'USD';
+                        if (a.type == 'addition') {
+                          addByCur[cur] = (addByCur[cur] ?? 0.0) + a.amount;
+                        } else {
+                          dedByCur[cur] = (dedByCur[cur] ?? 0.0) + a.amount;
+                        }
+                      }
+                      String fmtCur(double v, String cur) => cur == 'USD'
                           ? '\$${v.toStringAsFixed(2)}'
                           : '${v.toStringAsFixed(0)} $cur';
+                      String formatMap(Map<String, double> map, String sign) {
+                        if (map.isEmpty) {
+                          final fallback = filterEmployee?.salaryCurrency ?? 'USD';
+                          return '$sign${fmtCur(0, fallback)}';
+                        }
+                        return map.entries
+                            .map((e) => '$sign${fmtCur(e.value, e.key)}')
+                            .join('  •  ');
+                      }
                       final isClosed = provider.isMonthClosed(targetMonth);
 
                       return Container(
@@ -1245,24 +1283,29 @@ class _ManageAdjustmentsDialogContent extends StatelessWidget {
                                   color: const Color(0xFF10B981).withValues(alpha: isDark ? 0.14 : 0.1),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: Row(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(Icons.add_circle_outline_rounded, size: 15, color: Color(0xFF10B981)),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        provider.translate('addition'),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: isDark ? Colors.white70 : const Color(0xFF475569),
+                                    Row(
+                                      children: [
+                                        const Icon(Icons.add_circle_outline_rounded, size: 14, color: Color(0xFF10B981)),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          provider.translate('addition'),
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: isDark ? Colors.white70 : const Color(0xFF475569),
+                                          ),
                                         ),
-                                      ),
+                                      ],
                                     ),
+                                    const SizedBox(height: 2),
                                     Text(
-                                      '+${fmt(totalAdd)}',
+                                      formatMap(addByCur, '+'),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w800,
@@ -1282,24 +1325,29 @@ class _ManageAdjustmentsDialogContent extends StatelessWidget {
                                   color: const Color(0xFFEF4444).withValues(alpha: isDark ? 0.14 : 0.1),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: Row(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(Icons.remove_circle_outline_rounded, size: 15, color: Color(0xFFEF4444)),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        provider.translate('deduction'),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: isDark ? Colors.white70 : const Color(0xFF475569),
+                                    Row(
+                                      children: [
+                                        const Icon(Icons.remove_circle_outline_rounded, size: 14, color: Color(0xFFEF4444)),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          provider.translate('deduction'),
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: isDark ? Colors.white70 : const Color(0xFF475569),
+                                          ),
                                         ),
-                                      ),
+                                      ],
                                     ),
+                                    const SizedBox(height: 2),
                                     Text(
-                                      '-${fmt(totalDed)}',
+                                      formatMap(dedByCur, '-'),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w800,

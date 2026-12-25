@@ -21,6 +21,7 @@ class PayrollScreen extends StatefulWidget {
 
 class _PayrollScreenState extends State<PayrollScreen> {
   String? _selectedStructureId;
+  String _selectedCurrencyFilter = 'all'; // 'all', 'USD', 'IQD'
   final ScrollController _tableHorizontalScrollController = ScrollController();
   final ScrollController _tableVerticalScrollController = ScrollController();
 
@@ -227,6 +228,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
                               child: Row(
                                 children: [
                                   _buildAdjustmentButtons(context, provider),
+                                  const Spacer(),
+                                  _buildCurrencyFilter(context, provider),
                                 ],
                               ),
                             ),
@@ -277,6 +280,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                               children: [
                                 _buildCloseMonthButton(context, provider),
                                 _buildStructureFilter(context, provider),
+                                _buildCurrencyFilter(context, provider),
                                 _buildAdjustmentButtons(context, provider),
                               ],
                             ),
@@ -804,9 +808,18 @@ class _PayrollScreenState extends State<PayrollScreen> {
     final targetEmployees = allPayrollEmployees
         .where((emp) => _matchesStructure(emp.structureId, effectiveStructureId, provider.structures))
         .toList();
-    final reports = targetEmployees
+    final allReports = targetEmployees
         .map((emp) => provider.generatePayrollReport(emp, provider.selectedMonth))
         .toList();
+    final reports = _selectedCurrencyFilter == 'all'
+        ? allReports
+        : allReports
+            .where((r) =>
+                (r.currency.trim().isNotEmpty
+                        ? r.currency.trim().toUpperCase()
+                        : 'USD') ==
+                _selectedCurrencyFilter.toUpperCase())
+            .toList();
 
     if (reports.isEmpty) {
       final selectedStruct = provider.structures
@@ -884,31 +897,18 @@ class _PayrollScreenState extends State<PayrollScreen> {
     final tealAccent =
         isDark ? const Color(0xFF00F0D8) : const Color(0xFF00897B);
 
-    final String defaultCurrency = reports.isNotEmpty ? reports.first.currency : 'USD';
-    final double totalBasicSalary = reports.fold(0.0, (sum, r) => sum + r.basicSalary);
-    final double totalSalaryCalcByDay = reports.fold(0.0, (sum, r) => sum + r.salaryCalcByDay);
-    final int totalDaysWorked = reports.fold(0, (sum, r) => sum + r.daysWorked);
-    final double totalWorkingHours = reports.fold(0.0, (sum, r) => sum + r.workingHours);
-    final double totalOvertimeHours = reports.fold(0.0, (sum, r) => sum + r.overtimeHours);
-    final double totalOvertimeValue = reports.fold(0.0, (sum, r) => sum + r.overtimeValue);
-    final double totalDeficitHours = reports.fold(0.0, (sum, r) => sum + r.attendanceDeficitHours);
-    final double totalDeficitValue = reports.fold(0.0, (sum, r) => sum + r.attendanceDeficit);
-    final double totalUnpaidLeaveHours = reports.fold(0.0, (sum, r) => sum + r.unpaidLeaveHours);
     final double totalUnpaidLeaveValue = reports.fold(0.0, (sum, r) => sum + r.unpaidLeaveDeduction);
     final double totalMonthlyAdditions = reports.fold(0.0, (sum, r) => sum + r.monthlyAdditions);
-    final double totalMonthlyDeductions = reports.fold(0.0, (sum, r) => sum + r.monthlyDeductions);
-    final double totalFoodAllowance = reports.fold(0.0, (sum, r) => sum + r.foodAllowance);
-    final double totalTransportationAllowance = reports.fold(0.0, (sum, r) => sum + r.transportationAllowance);
-    final double totalOtherAllowance = reports.fold(0.0, (sum, r) => sum + r.otherAllowance);
-    final double totalAllAllowances =
-        totalFoodAllowance + totalTransportationAllowance + totalOtherAllowance;
-    final double totalInsuranceSalary = reports.where((r) => r.hasInsurance).fold(0.0, (sum, r) => sum + r.insuranceSalary);
+    final double totalAllAllowances = reports.fold(
+      0.0,
+      (sum, r) =>
+          sum +
+          r.foodAllowance +
+          r.transportationAllowance +
+          r.otherAllowance,
+    );
     final double totalInsurance5 = reports.fold(0.0, (sum, r) => sum + r.insuranceEmployee);
-    final double totalInsurance12 = reports.fold(0.0, (sum, r) => sum + r.insuranceCompany);
     final double totalPenalties = reports.fold(0.0, (sum, r) => sum + r.monthlyPenalties);
-    final double totalGrossSalary = reports.fold(0.0, (sum, r) => sum + r.incrementalSalary);
-    final double totalDeductions = reports.fold(0.0, (sum, r) => sum + r.decrementalSalary);
-    final double totalNetEarnings = reports.fold(0.0, (sum, r) => sum + r.netEarnings);
 
     const List<double> colWidths = [
       245.0, // 0: Employee (+ ID + Position + Resigned badge)
@@ -1483,10 +1483,27 @@ class _PayrollScreenState extends State<PayrollScreen> {
       );
     }
 
+    // Group reports by currency so USD and IQD totals NEVER mix!
+    final Map<String, List<PayrollReport>> groupedByCurrency = {};
+    for (final r in reports) {
+      final cur = r.currency.trim().isNotEmpty
+          ? r.currency.trim().toUpperCase()
+          : 'USD';
+      groupedByCurrency.putIfAbsent(cur, () => []).add(r);
+    }
+    final currencyEntries = groupedByCurrency.entries.toList();
+
+    String formatMultiCurrency(double Function(List<PayrollReport>) selector) {
+      if (currencyEntries.isEmpty) return formatEmpAmount(0, 'USD');
+      return currencyEntries
+          .map((e) => formatEmpAmount(selector(e.value), e.key))
+          .join('\n');
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Two-Tier Compact KPI Summary Strip
+        // Two-Tier Compact KPI Summary Strip (split cleanly by currency!)
         LayoutBuilder(
           builder: (context, kpiConstraints) {
             if (kpiConstraints.maxWidth >= 900) {
@@ -1498,7 +1515,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
                       Expanded(
                         child: buildPrimaryKpiCard(
                           label: provider.translate('total_payroll_payout'),
-                          value: formatEmpAmount(totalNetEarnings, defaultCurrency),
+                          value: formatMultiCurrency(
+                            (list) => list.fold(0.0, (s, r) => s + r.netEarnings),
+                          ),
                           icon: Icons.account_balance_wallet_outlined,
                           accent: tealAccent,
                         ),
@@ -1507,7 +1526,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
                       Expanded(
                         child: buildPrimaryKpiCard(
                           label: provider.translate('employees'),
-                          value: '${reports.length}',
+                          value: currencyEntries.length > 1
+                              ? currencyEntries
+                                  .map((e) => '${e.value.length} ${e.key}')
+                                  .join('  •  ')
+                              : '${reports.length}',
                           icon: Icons.groups_outlined,
                           accent: const Color(0xFF2E65FF),
                         ),
@@ -1516,7 +1539,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
                       Expanded(
                         child: buildPrimaryKpiCard(
                           label: provider.translate('overtime'),
-                          value: formatEmpAmount(totalOvertimeValue, defaultCurrency),
+                          value: formatMultiCurrency(
+                            (list) => list.fold(0.0, (s, r) => s + r.overtimeValue),
+                          ),
                           icon: Icons.more_time_rounded,
                           accent: const Color(0xFF10B981),
                         ),
@@ -1525,7 +1550,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
                       Expanded(
                         child: buildPrimaryKpiCard(
                           label: provider.translate('deductions'),
-                          value: formatEmpAmount(totalDeductions, defaultCurrency),
+                          value: formatMultiCurrency(
+                            (list) => list.fold(0.0, (s, r) => s + r.decrementalSalary),
+                          ),
                           icon: Icons.trending_down_rounded,
                           accent: const Color(0xFFEF4444),
                         ),
@@ -1544,35 +1571,52 @@ class _PayrollScreenState extends State<PayrollScreen> {
                       children: [
                         buildSecondaryChip(
                           provider.translate('pr_allowances_total'),
-                          formatEmpAmount(totalAllAllowances, defaultCurrency),
+                          formatMultiCurrency(
+                            (list) => list.fold(
+                              0.0,
+                              (s, r) =>
+                                  s +
+                                  r.foodAllowance +
+                                  r.transportationAllowance +
+                                  r.otherAllowance,
+                            ),
+                          ),
                           const Color(0xFF2E65FF),
                           totalAllAllowances > 0,
                         ),
                         Container(width: 1, height: 22, margin: const EdgeInsets.symmetric(horizontal: 10), color: borderColor),
                         buildSecondaryChip(
                           provider.translate('additions'),
-                          formatEmpAmount(totalMonthlyAdditions, defaultCurrency),
+                          formatMultiCurrency(
+                            (list) => list.fold(0.0, (s, r) => s + r.monthlyAdditions),
+                          ),
                           const Color(0xFF10B981),
                           totalMonthlyAdditions > 0,
                         ),
                         Container(width: 1, height: 22, margin: const EdgeInsets.symmetric(horizontal: 10), color: borderColor),
                         buildSecondaryChip(
                           provider.translate('unpaid_leave'),
-                          formatEmpAmount(totalUnpaidLeaveValue, defaultCurrency),
+                          formatMultiCurrency(
+                            (list) => list.fold(0.0, (s, r) => s + r.unpaidLeaveDeduction),
+                          ),
                           const Color(0xFFF59E0B),
                           totalUnpaidLeaveValue > 0,
                         ),
                         Container(width: 1, height: 22, margin: const EdgeInsets.symmetric(horizontal: 10), color: borderColor),
                         buildSecondaryChip(
                           provider.translate('ins_5_short'),
-                          formatEmpAmount(totalInsurance5, defaultCurrency),
+                          formatMultiCurrency(
+                            (list) => list.fold(0.0, (s, r) => s + r.insuranceEmployee),
+                          ),
                           const Color(0xFFEF4444),
                           totalInsurance5 > 0,
                         ),
                         Container(width: 1, height: 22, margin: const EdgeInsets.symmetric(horizontal: 10), color: borderColor),
                         buildSecondaryChip(
                           provider.translate('penalties'),
-                          formatEmpAmount(totalPenalties, defaultCurrency),
+                          formatMultiCurrency(
+                            (list) => list.fold(0.0, (s, r) => s + r.monthlyPenalties),
+                          ),
                           const Color(0xFFE11D48),
                           totalPenalties > 0,
                         ),
@@ -1724,47 +1768,99 @@ class _PayrollScreenState extends State<PayrollScreen> {
                                 ),
                               ),
 
-                              // 3. LOCKED TOTAL SUMMARY ROW (Sticky at bottom!)
-                              Container(
-                                height: 50,
-                                decoration: BoxDecoration(
-                                  color: isDark ? const Color(0xFF0E3A3C) : const Color(0xFFE6FCF8),
-                                  border: Border(
-                                    top: BorderSide(
-                                      color: tealAccent.withValues(alpha: 0.45),
-                                      width: 1.5,
+                              // 3. LOCKED TOTAL SUMMARY ROW(S) — one row PER currency so USD & IQD never mix!
+                              for (int cIdx = 0; cIdx < currencyEntries.length; cIdx++)
+                                () {
+                                  final cur = currencyEntries[cIdx].key;
+                                  final list = currencyEntries[cIdx].value;
+                                  final cBasic = list.fold(0.0, (s, r) => s + r.basicSalary);
+                                  final cByDay = list.fold(0.0, (s, r) => s + r.salaryCalcByDay);
+                                  final cDays = list.fold(0, (s, r) => s + r.daysWorked);
+                                  final cWorkH = list.fold(0.0, (s, r) => s + r.workingHours);
+                                  final cOtH = list.fold(0.0, (s, r) => s + r.overtimeHours);
+                                  final cOtV = list.fold(0.0, (s, r) => s + r.overtimeValue);
+                                  final cDefH = list.fold(0.0, (s, r) => s + r.attendanceDeficitHours);
+                                  final cDefV = list.fold(0.0, (s, r) => s + r.attendanceDeficit);
+                                  final cUnpH = list.fold(0.0, (s, r) => s + r.unpaidLeaveHours);
+                                  final cUnpV = list.fold(0.0, (s, r) => s + r.unpaidLeaveDeduction);
+                                  final cFood = list.fold(0.0, (s, r) => s + r.foodAllowance);
+                                  final cTrans = list.fold(0.0, (s, r) => s + r.transportationAllowance);
+                                  final cOther = list.fold(0.0, (s, r) => s + r.otherAllowance);
+                                  final cInsSal = list.where((r) => r.hasInsurance).fold(0.0, (s, r) => s + r.insuranceSalary);
+                                  final cIns5 = list.fold(0.0, (s, r) => s + r.insuranceEmployee);
+                                  final cIns12 = list.fold(0.0, (s, r) => s + r.insuranceCompany);
+                                  final cAdd = list.fold(0.0, (s, r) => s + r.monthlyAdditions);
+                                  final cPen = list.fold(0.0, (s, r) => s + r.monthlyPenalties);
+                                  final cDed = list.fold(0.0, (s, r) => s + r.monthlyDeductions);
+                                  final cGross = list.fold(0.0, (s, r) => s + r.incrementalSalary);
+                                  final cTotDed = list.fold(0.0, (s, r) => s + r.decrementalSalary);
+                                  final cNet = list.fold(0.0, (s, r) => s + r.netEarnings);
+
+                                  final isIqd = cur == 'IQD';
+                                  final rowBg = isIqd
+                                      ? (isDark ? const Color(0xFF172554) : const Color(0xFFEFF6FF))
+                                      : (isDark ? const Color(0xFF0E3A3C) : const Color(0xFFE6FCF8));
+                                  final topBorderColor = isIqd
+                                      ? const Color(0xFF2E65FF).withValues(alpha: 0.4)
+                                      : tealAccent.withValues(alpha: 0.45);
+
+                                  return Container(
+                                    height: currencyEntries.length > 1 ? 42 : 50,
+                                    decoration: BoxDecoration(
+                                      color: rowBg,
+                                      border: Border(
+                                        top: BorderSide(
+                                          color: topBorderColor,
+                                          width: cIdx == 0 ? 1.5 : 0.8,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    buildTotalTextCell(0, provider.translate('total'), isBold: true),
-                                    buildTotalTextCell(1, formatEmpAmount(totalBasicSalary, defaultCurrency)),
-                                    buildTotalTextCell(2, formatEmpAmount(totalSalaryCalcByDay, defaultCurrency), color: const Color(0xFF2E65FF)),
-                                    buildTotalTextCell(3, '$totalDaysWorked ${provider.translate('unit_days')}'),
-                                    buildTotalTextCell(4, '${totalWorkingHours.toStringAsFixed(1)} ${provider.translate('unit_hrs')}'),
-                                    buildTotalTextCell(5, '${totalOvertimeHours.toStringAsFixed(1)} ${provider.translate('unit_hrs')}', color: const Color(0xFF059669)),
-                                    buildTotalTextCell(6, formatEmpAmount(totalOvertimeValue, defaultCurrency), color: const Color(0xFF059669)),
-                                    buildTotalTextCell(7, '${totalDeficitHours.toStringAsFixed(1)} ${provider.translate('unit_hrs')}', color: const Color(0xFFEF4444)),
-                                    buildTotalTextCell(8, formatEmpAmount(totalDeficitValue, defaultCurrency), color: const Color(0xFFEF4444)),
-                                    buildTotalTextCell(9, '${totalUnpaidLeaveHours.toStringAsFixed(1)} ${provider.translate('unit_hrs')}', color: const Color(0xFFF59E0B)),
-                                    buildTotalTextCell(10, formatEmpAmount(totalUnpaidLeaveValue, defaultCurrency), color: const Color(0xFFF59E0B)),
-                                    buildTotalTextCell(11, formatEmpAmount(totalFoodAllowance, defaultCurrency)),
-                                    buildTotalTextCell(12, formatEmpAmount(totalTransportationAllowance, defaultCurrency)),
-                                    buildTotalTextCell(13, formatEmpAmount(totalOtherAllowance, defaultCurrency)),
-                                    buildTotalTextCell(14, formatEmpAmount(totalInsuranceSalary, defaultCurrency), color: const Color(0xFF2E65FF)),
-                                    buildTotalTextCell(15, '-${formatEmpAmount(totalInsurance5, defaultCurrency)}', color: const Color(0xFFEF4444)),
-                                    buildTotalTextCell(16, formatEmpAmount(totalInsurance12, defaultCurrency), color: tealAccent),
-                                    buildTotalTextCell(17, formatEmpAmount(totalMonthlyAdditions, defaultCurrency), color: const Color(0xFF10B981)),
-                                    buildTotalTextCell(18, formatEmpAmount(totalPenalties, defaultCurrency), color: const Color(0xFFEF4444)),
-                                    buildTotalTextCell(19, formatEmpAmount(totalMonthlyDeductions, defaultCurrency), color: const Color(0xFFE11D48)),
-                                    buildTotalTextCell(20, formatEmpAmount(totalGrossSalary, defaultCurrency), color: tealAccent),
-                                    buildTotalTextCell(21, formatEmpAmount(totalDeductions, defaultCurrency), color: const Color(0xFFEF4444)),
-                                    buildTotalTextCell(22, formatEmpAmount(totalNetEarnings, defaultCurrency), color: isDark ? const Color(0xFF00F0D8) : const Color(0xFF00695C), isBold: true),
-                                    SizedBox(width: colWidths[23]),
-                                  ],
-                                ),
-                              ),
+                                    child: Row(
+                                      children: [
+                                        buildTotalTextCell(
+                                          0,
+                                          provider
+                                              .translate('pr_total_currency')
+                                              .replaceAll('{cur}', cur),
+                                          isBold: true,
+                                          color: isIqd
+                                              ? (isDark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8))
+                                              : textColor,
+                                        ),
+                                        buildTotalTextCell(1, formatEmpAmount(cBasic, cur)),
+                                        buildTotalTextCell(2, formatEmpAmount(cByDay, cur), color: const Color(0xFF2E65FF)),
+                                        buildTotalTextCell(3, '$cDays ${provider.translate('unit_days')}'),
+                                        buildTotalTextCell(4, '${cWorkH.toStringAsFixed(1)} ${provider.translate('unit_hrs')}'),
+                                        buildTotalTextCell(5, '${cOtH.toStringAsFixed(1)} ${provider.translate('unit_hrs')}', color: const Color(0xFF059669)),
+                                        buildTotalTextCell(6, formatEmpAmount(cOtV, cur), color: const Color(0xFF059669)),
+                                        buildTotalTextCell(7, '${cDefH.toStringAsFixed(1)} ${provider.translate('unit_hrs')}', color: const Color(0xFFEF4444)),
+                                        buildTotalTextCell(8, formatEmpAmount(cDefV, cur), color: const Color(0xFFEF4444)),
+                                        buildTotalTextCell(9, '${cUnpH.toStringAsFixed(1)} ${provider.translate('unit_hrs')}', color: const Color(0xFFF59E0B)),
+                                        buildTotalTextCell(10, formatEmpAmount(cUnpV, cur), color: const Color(0xFFF59E0B)),
+                                        buildTotalTextCell(11, formatEmpAmount(cFood, cur)),
+                                        buildTotalTextCell(12, formatEmpAmount(cTrans, cur)),
+                                        buildTotalTextCell(13, formatEmpAmount(cOther, cur)),
+                                        buildTotalTextCell(14, formatEmpAmount(cInsSal, cur), color: const Color(0xFF2E65FF)),
+                                        buildTotalTextCell(15, '-${formatEmpAmount(cIns5, cur)}', color: const Color(0xFFEF4444)),
+                                        buildTotalTextCell(16, formatEmpAmount(cIns12, cur), color: tealAccent),
+                                        buildTotalTextCell(17, formatEmpAmount(cAdd, cur), color: const Color(0xFF10B981)),
+                                        buildTotalTextCell(18, formatEmpAmount(cPen, cur), color: const Color(0xFFEF4444)),
+                                        buildTotalTextCell(19, formatEmpAmount(cDed, cur), color: const Color(0xFFE11D48)),
+                                        buildTotalTextCell(20, formatEmpAmount(cGross, cur), color: tealAccent),
+                                        buildTotalTextCell(21, formatEmpAmount(cTotDed, cur), color: const Color(0xFFEF4444)),
+                                        buildTotalTextCell(
+                                          22,
+                                          formatEmpAmount(cNet, cur),
+                                          color: isIqd
+                                              ? (isDark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8))
+                                              : (isDark ? const Color(0xFF00F0D8) : const Color(0xFF00695C)),
+                                          isBold: true,
+                                        ),
+                                        SizedBox(width: colWidths[23]),
+                                      ],
+                                    ),
+                                  );
+                                }(),
                             ],
                           ),
                         ),
@@ -1923,16 +2019,15 @@ class _PayrollScreenState extends State<PayrollScreen> {
       return DateFormat('yyyy-MM').format(r.checkIn) == ym;
     }).toList();
 
-    // Calculate total net payroll (only employees active in the selected month)
+    // Calculate total net payroll grouped cleanly by currency (never mix USD & IQD!)
     final activeMonthEmployees = provider.employees
         .where((emp) => emp.isActiveInMonth(provider.selectedMonth))
         .toList();
-    double totalPayout = 0.0;
-    String currency = 'USD';
+    final payoutByCurrency = <String, double>{};
     for (var emp in activeMonthEmployees) {
       final rep = provider.generatePayrollReport(emp, provider.selectedMonth, bypassSnapshot: true);
-      totalPayout += rep.netEarnings;
-      currency = rep.currency;
+      final cur = rep.currency.trim().isNotEmpty ? rep.currency.trim().toUpperCase() : 'USD';
+      payoutByCurrency[cur] = (payoutByCurrency[cur] ?? 0.0) + rep.netEarnings;
     }
 
     final confirmed = await showDialog<bool>(
@@ -1993,6 +2088,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                     child: Column(
                       children: [
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
@@ -2002,15 +2098,32 @@ class _PayrollScreenState extends State<PayrollScreen> {
                                 color: isDark ? Colors.white70 : const Color(0xFF64748B),
                               ),
                             ),
-                            Text(
-                              currency == 'USD'
-                                  ? '\$${totalPayout.toStringAsFixed(2)}'
-                                  : '${totalPayout.toStringAsFixed(0)} $currency',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF10B981),
-                              ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: payoutByCurrency.isEmpty
+                                  ? const [
+                                      Text(
+                                        '\$0.00',
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF10B981),
+                                        ),
+                                      ),
+                                    ]
+                                  : payoutByCurrency.entries.map((e) {
+                                      final formatted = e.key == 'USD'
+                                          ? '\$${NumberFormat('#,##0.00').format(e.value)}'
+                                          : '${NumberFormat('#,##0').format(e.value)} ${e.key}';
+                                      return Text(
+                                        formatted,
+                                        style: const TextStyle(
+                                          fontSize: 15.5,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF10B981),
+                                        ),
+                                      );
+                                    }).toList(),
                             ),
                           ],
                         ),
@@ -2381,9 +2494,18 @@ class _PayrollScreenState extends State<PayrollScreen> {
           final targetEmployees = allPayrollEmployees
               .where((emp) => _matchesStructure(emp.structureId, effectiveStructureId, provider.structures))
               .toList();
-          final reports = targetEmployees
+          final allReports = targetEmployees
               .map((emp) => provider.generatePayrollReport(emp, provider.selectedMonth))
               .toList();
+          final reports = _selectedCurrencyFilter == 'all'
+              ? allReports
+              : allReports
+                  .where((r) =>
+                      (r.currency.trim().isNotEmpty
+                              ? r.currency.trim().toUpperCase()
+                              : 'USD') ==
+                      _selectedCurrencyFilter.toUpperCase())
+                  .toList();
           if (reports.isEmpty) {
             AppSnackBar.warning(
               context,
@@ -2401,6 +2523,34 @@ class _PayrollScreenState extends State<PayrollScreen> {
             } else if (value == 'pdf') {
               await ExportService.exportPayrollToPdf(
                 reports,
+                provider.selectedMonth,
+                provider.companyProfile,
+                provider.currentLanguage,
+              );
+            } else if (value == 'pdf_usd') {
+              final usdOnly = allReports
+                  .where((r) => r.currency.trim().toUpperCase() == 'USD')
+                  .toList();
+              if (usdOnly.isEmpty) {
+                AppSnackBar.warning(context, provider.translate('no_payroll_export'));
+                return;
+              }
+              await ExportService.exportPayrollToPdf(
+                usdOnly,
+                provider.selectedMonth,
+                provider.companyProfile,
+                provider.currentLanguage,
+              );
+            } else if (value == 'pdf_iqd') {
+              final iqdOnly = allReports
+                  .where((r) => r.currency.trim().toUpperCase() == 'IQD')
+                  .toList();
+              if (iqdOnly.isEmpty) {
+                AppSnackBar.warning(context, provider.translate('no_payroll_export'));
+                return;
+              }
+              await ExportService.exportPayrollToPdf(
+                iqdOnly,
                 provider.selectedMonth,
                 provider.companyProfile,
                 provider.currentLanguage,
@@ -2444,7 +2594,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 ),
                 const SizedBox(width: 10),
                 Text(
-                  provider.translate('export_to_excel'),
+                  provider.translate('pr_export_excel_all'),
                   style: TextStyle(
                     color: textColor,
                     fontSize: 13,
@@ -2465,7 +2615,49 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 ),
                 const SizedBox(width: 10),
                 Text(
-                  provider.translate('export_to_pdf'),
+                  provider.translate('pr_export_pdf_all'),
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          PopupMenuItem<String>(
+            value: 'pdf_usd',
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.attach_money_rounded,
+                  size: 18,
+                  color: Color(0xFF10B981),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  provider.translate('pr_export_pdf_cur').replaceAll('{cur}', 'USD'),
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          PopupMenuItem<String>(
+            value: 'pdf_iqd',
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.payments_outlined,
+                  size: 18,
+                  color: Color(0xFF2E65FF),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  provider.translate('pr_export_pdf_cur').replaceAll('{cur}', 'IQD'),
                   style: TextStyle(
                     color: textColor,
                     fontSize: 13,
@@ -2702,6 +2894,69 @@ class _PayrollScreenState extends State<PayrollScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildCurrencyFilter(BuildContext context, AttendanceProvider provider) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.1)
+        : const Color(0xFFE2E8F0);
+    final options = <({String id, String label})>[
+      (id: 'all', label: provider.translate('pr_currency_all')),
+      (id: 'USD', label: provider.translate('pr_currency_usd')),
+      (id: 'IQD', label: provider.translate('pr_currency_iqd')),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(50),
+        border: Border.all(color: borderColor, width: 1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: options.map((opt) {
+          final isActive = _selectedCurrencyFilter == opt.id;
+          final activeBg = opt.id == 'IQD'
+              ? const Color(0xFF2E65FF)
+              : null;
+          return InkWell(
+            borderRadius: BorderRadius.circular(50),
+            onTap: () => setState(() => _selectedCurrencyFilter = opt.id),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                gradient: isActive && opt.id != 'IQD'
+                    ? LinearGradient(
+                        colors: isDark
+                            ? const [Color(0xFF00F0D8), Color(0xFF00CBB4)]
+                            : const [Color(0xFF00E5CE), Color(0xFF00BFA5)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      )
+                    : null,
+                color: isActive ? activeBg : Colors.transparent,
+                borderRadius: BorderRadius.circular(50),
+              ),
+              child: Text(
+                opt.label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: isActive
+                      ? (opt.id == 'IQD'
+                          ? Colors.white
+                          : const Color(0xFF0A2342))
+                      : (isDark ? Colors.white60 : const Color(0xFF475569)),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 
