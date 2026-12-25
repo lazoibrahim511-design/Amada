@@ -257,12 +257,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               ),
               child: SafeArea(
                 bottom: false,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1360),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                      child: Row(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  child: Row(
                         children: [
                           _buildSquareIconBtn(
                             icon: Icons.arrow_back_rounded,
@@ -331,8 +328,6 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                         ],
                       ),
                     ),
-                  ),
-                ),
               ),
             ),
 
@@ -345,11 +340,8 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                       onRefresh: _loadCompanies,
                       child: SingleChildScrollView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1360),
-                            child: LayoutBuilder(
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                        child: LayoutBuilder(
                               builder: (context, constraints) {
                                 final isWide = constraints.maxWidth >= 900;
                                 final showTable = isWide && _isTableView;
@@ -395,8 +387,6 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                                 );
                               },
                             ),
-                          ),
-                        ),
                       ),
                     ),
             ),

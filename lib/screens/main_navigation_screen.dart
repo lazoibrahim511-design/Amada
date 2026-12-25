@@ -427,12 +427,9 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
             ),
         ],
       ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1480),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Row(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Row(
               children: [
                 // Brand Logo
                 Row(
@@ -748,8 +745,6 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                 ),
               ],
             ),
-          ),
-        ),
       ),
     );
   }

@@ -43,21 +43,15 @@ class _HomeScreenWebState extends State<HomeScreenWeb> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1550),
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 32.0,
-                vertical: 24.0,
-              ),
-              child: isHRorAdmin
-                  ? _buildCompanyDashboard(context, provider, isDark)
-                  : _buildEmployeeDashboard(context, provider, isDark),
-            ),
+        child: SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 24.0,
+            vertical: 20.0,
           ),
+          child: isHRorAdmin
+              ? _buildCompanyDashboard(context, provider, isDark)
+              : _buildEmployeeDashboard(context, provider, isDark),
         ),
       ),
     );
