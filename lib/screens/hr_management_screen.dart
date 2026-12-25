@@ -17,6 +17,7 @@ enum HrTab {
   dailyReport,
   periodicReport,
   employeeInfoReport,
+  kpiDashboard,
   device,
 }
 

@@ -8,6 +8,7 @@ import '../models/request_model.dart';
 import '../models/chat_message.dart';
 import '../models/deleted_punch_model.dart';
 import '../models/company_license.dart';
+import '../models/kpi_models.dart';
 import 'zkteco/zkteco_models.dart';
 
 class FirebaseService {
@@ -2070,6 +2071,78 @@ class FirebaseService {
           .set(closure.toMap());
     } catch (e) {
       debugPrint('Error saving payroll closure: $e');
+    }
+  }
+
+  // --- KPI Configuration & Supervisor Evaluations (company-scoped) ---
+  Stream<KpiConfig?> streamKpiConfig({String? companyCode}) {
+    if (!isAvailable) return Stream.value(null);
+    final clean = (companyCode ?? 'amada').trim().toLowerCase();
+    if (clean.isEmpty || clean == 'all') return Stream.value(null);
+    return _firestore
+        .collection('kpi_configs')
+        .doc(clean)
+        .snapshots()
+        .map((doc) {
+      if (doc.exists && doc.data() != null) {
+        return KpiConfig.fromMap(doc.data()!, doc.id);
+      }
+      return null;
+    });
+  }
+
+  Future<void> saveKpiConfig(KpiConfig config) async {
+    if (!isAvailable) return;
+    final clean = config.companyCode.trim().toLowerCase();
+    if (clean.isEmpty || clean == 'all') return;
+    try {
+      await _firestore
+          .collection('kpi_configs')
+          .doc(clean)
+          .set(config.toMap());
+    } catch (e) {
+      debugPrint('Error saving KPI config: $e');
+    }
+  }
+
+  Stream<List<KpiEvaluation>> streamKpiEvaluations({String? companyCode}) {
+    if (!isAvailable) return Stream.value([]);
+    final cleanFilter = companyCode?.trim().toLowerCase();
+    return _firestore.collection('kpi_evaluations').snapshots().map((snapshot) {
+      final list = <KpiEvaluation>[];
+      for (var doc in snapshot.docs) {
+        try {
+          final ev = KpiEvaluation.fromMap(doc.data(), doc.id);
+          if (cleanFilter == null ||
+              cleanFilter.isEmpty ||
+              cleanFilter == 'all' ||
+              ev.companyCode.toLowerCase() == cleanFilter) {
+            list.add(ev);
+          }
+        } catch (e) {
+          debugPrint('Error parsing KpiEvaluation ${doc.id}: $e');
+        }
+      }
+      return list;
+    });
+  }
+
+  Future<void> saveKpiEvaluation(KpiEvaluation evaluation) async {
+    if (!isAvailable) return;
+    try {
+      final docId = evaluation.id.isNotEmpty
+          ? evaluation.id
+          : KpiEvaluation.buildDocId(
+              evaluation.companyCode,
+              evaluation.yearMonth,
+              evaluation.employeeId,
+            );
+      await _firestore
+          .collection('kpi_evaluations')
+          .doc(docId)
+          .set(evaluation.toMap());
+    } catch (e) {
+      debugPrint('Error saving KPI evaluation: $e');
     }
   }
 

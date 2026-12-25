@@ -15,6 +15,7 @@ import 'face_auth_screen.dart';
 import '../widgets/company_settings_dialog.dart';
 import 'super_admin_screen.dart';
 import 'ai_assistant_screen.dart';
+import 'supervisor_evaluation_screen.dart';
 
 class HomeScreenMobile extends StatelessWidget {
   const HomeScreenMobile({super.key});
@@ -219,6 +220,67 @@ class HomeScreenMobile extends StatelessWidget {
                   ),
                 ],
               ),
+              if (provider.canEvaluateTeam) ...[
+                const SizedBox(height: 16),
+                InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const SupervisorEvaluationScreen(),
+                      ),
+                    );
+                  },
+                  child: GlassContainer(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0EA5E9).withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.rate_review_outlined,
+                            color: Color(0xFF0EA5E9),
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                provider.translate('supervisor_evaluation'),
+                                style: TextStyle(
+                                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                provider.translate('supervisor_eval_subtitle'),
+                                style: TextStyle(
+                                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               // Extra padding to scroll above bottom nav bar
               const SizedBox(height: 100),
             ],

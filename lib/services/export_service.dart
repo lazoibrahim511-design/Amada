@@ -11,6 +11,7 @@ import 'package:syncfusion_flutter_xlsio/xlsio.dart' as xlsio;
 import '../providers/attendance_provider.dart';
 import '../models/hr_models.dart';
 import '../models/employee_info_report_columns.dart';
+import '../models/kpi_models.dart';
 import '../models/translation_keys.dart';
 
 class ExportService {
@@ -4805,6 +4806,553 @@ class ExportService {
     final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
     await FileSaver.instance.saveFile(
       name: 'Employee_Info_Report_$stamp',
+      bytes: Uint8List.fromList(bytes),
+      fileExtension: 'xlsx',
+      mimeType: MimeType.microsoftExcel,
+    );
+  }
+
+  // --- KPI Summary & Individual Employee Scorecard Exports (Web/Windows HR) ---
+  static Future<Uint8List> buildKpiSummaryPdfBytes({
+    required List<EmployeeKpiScorecard> scorecards,
+    required DateTime month,
+    required KpiConfig config,
+    required CompanyProfile? profile,
+    String? languageCode,
+  }) async {
+    final lang = languageCode ?? 'en';
+    final bool isRtl = lang == 'ar' || lang == 'ku';
+    final bool isKurdish = lang == 'ku';
+    final dict =
+        TranslationKeys.translations[lang] ??
+        TranslationKeys.translations['en']!;
+    String t(String key, [String fallback = '']) => dict[key] ?? fallback;
+
+    final fontMap = await _loadPdfFonts(lang);
+    final pw.Font? baseFont = fontMap['base'];
+    final pw.Font? boldFont = fontMap['bold'];
+    final List<pw.Font> fallbacks = List<pw.Font>.from(fontMap['fallbacks'] ?? []);
+
+    final pdfTheme = pw.ThemeData.withFont(
+      base: baseFont ?? pw.Font.helvetica(),
+      bold: boldFont ?? baseFont ?? pw.Font.helveticaBold(),
+      fontFallback: fallbacks,
+    );
+    final pdf = pw.Document(theme: pdfTheme);
+
+    pw.Widget st(
+      String text, {
+      pw.TextStyle? style,
+      pw.TextAlign? textAlign,
+      pw.TextDirection? textDirection,
+      int? maxLines,
+    }) =>
+        _pdfSmartText(
+          text,
+          isRtl: isRtl,
+          preferUniQaidar: isKurdish,
+          style: style,
+          textAlign: textAlign,
+          textDirection: textDirection,
+          maxLines: maxLines,
+        );
+
+    final localizedMonth =
+        t('month_${month.month}', DateFormat('MMMM').format(month));
+    final monthDisplay = '$localizedMonth ${month.year}';
+    final genDateStr = DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
+    final genLabel = t(
+      'generated_date',
+      isRtl ? (isKurdish ? 'بەرواری دەرچوون' : 'تاريخ الإنشاء') : 'Generated',
+    );
+    final logoWidget = _decodePdfLogo(profile, size: 40);
+
+    final count = scorecards.length;
+    final avgFinal = count == 0
+        ? 0.0
+        : scorecards.fold(0.0, (a, b) => a + b.finalScore) / count;
+    final avgAtt = count == 0
+        ? 0.0
+        : scorecards.fold(0.0, (a, b) => a + b.attendanceRate) / count;
+    final evalCount = scorecards.where((s) => s.hasEvaluation).length;
+    final attnCount = scorecards
+        .where((s) => s.finalScore < config.alertLowScoreThreshold)
+        .length;
+
+    final kpiStrip = _buildPdfKpiStrip(
+      [
+        (label: t('workforce_kpi', 'Employees'), value: '$count', accent: PdfColors.blueGrey800, bg: const PdfColor.fromInt(0xFFF8FAFC)),
+        (label: t('kpi_avg_score', 'Avg KPI'), value: '${avgFinal.toStringAsFixed(1)}%', accent: PdfColors.teal800, bg: const PdfColor.fromInt(0xFFF0FDFA)),
+        (label: t('kpi_attendance_rate', 'Attendance'), value: '${avgAtt.toStringAsFixed(1)}%', accent: PdfColors.blue800, bg: const PdfColor.fromInt(0xFFEFF6FF)),
+        (label: t('kpi_evaluated', 'Evaluated'), value: '$evalCount / $count', accent: PdfColors.indigo800, bg: const PdfColor.fromInt(0xFFEEF2FF)),
+        (label: t('kpi_needs_attention', 'Attention'), value: '$attnCount', accent: PdfColors.red800, bg: const PdfColor.fromInt(0xFFFEF2F2)),
+      ],
+      isRtl: isRtl,
+      isKurdish: isKurdish,
+      compact: true,
+    );
+
+    final colDefs = <({String header, double flex})>[
+      (header: '#', flex: 0.42),
+      (header: t('employee_col', 'Employee'), flex: 1.9),
+      (header: t('dept_col', 'Department'), flex: 1.2),
+      (header: t('kpi_attendance_rate', 'Att %'), flex: 0.78),
+      (header: t('kpi_hours_score', 'Hours'), flex: 0.78),
+      (header: t('kpi_discipline_score', 'Disc.'), flex: 0.78),
+      (header: t('kpi_compliance_score', 'Comp.'), flex: 0.78),
+      (header: t('kpi_supervisor_score', 'Sup.'), flex: 0.8),
+      (header: t('kpi_final_score', 'Final'), flex: 0.85),
+      (header: t('kpi_grade', 'Grade'), flex: 0.65),
+    ];
+
+    List<T> orderCols<T>(List<T> list) => isRtl ? list.reversed.toList() : list;
+    final orderedDefs = orderCols(colDefs);
+    final columnWidths = <int, pw.TableColumnWidth>{
+      for (int i = 0; i < orderedDefs.length; i++)
+        i: pw.FlexColumnWidth(orderedDefs[i].flex),
+    };
+
+    const headerBg = PdfColor.fromInt(0xFF0F172A);
+    const zebraBg = PdfColor.fromInt(0xFFF8FAFC);
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4.landscape.copyWith(
+          marginLeft: 14,
+          marginRight: 14,
+          marginTop: 14,
+          marginBottom: 14,
+        ),
+        textDirection: pw.TextDirection.ltr,
+        theme: pdfTheme,
+        footer: (ctx) => _buildExecutivePdfFooter(
+          ctx,
+          dict: dict,
+          isRtl: isRtl,
+          isKurdish: isKurdish,
+        ),
+        build: (_) => [
+          _buildExecutivePdfHeader(
+            profile: profile,
+            logoWidget: logoWidget,
+            reportTitle: t('kpi_dashboard', 'KPI & Performance Report'),
+            subtitleWidget: st(
+              monthDisplay,
+              textAlign: isRtl ? pw.TextAlign.left : pw.TextAlign.right,
+              style: const pw.TextStyle(fontSize: 9, color: PdfColors.blueGrey700),
+            ),
+            genLabel: genLabel,
+            genDateStr: genDateStr,
+            isRtl: isRtl,
+            isKurdish: isKurdish,
+          ),
+          pw.SizedBox(height: 6),
+          kpiStrip,
+          pw.SizedBox(height: 6),
+          pw.Table(
+            columnWidths: columnWidths,
+            defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+            border: const pw.TableBorder(
+              top: pw.BorderSide(color: PdfColors.grey400, width: 0.7),
+              bottom: pw.BorderSide(color: PdfColors.grey400, width: 0.7),
+              horizontalInside: pw.BorderSide(color: PdfColors.grey300, width: 0.4),
+            ),
+            children: [
+              pw.TableRow(
+                repeat: true,
+                decoration: const pw.BoxDecoration(color: headerBg),
+                children: orderedDefs
+                    .map(
+                      (d) => pw.Padding(
+                        padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                        child: st(
+                          d.header,
+                          textAlign: pw.TextAlign.center,
+                          style: pw.TextStyle(
+                            fontSize: 7.5,
+                            fontWeight: pw.FontWeight.bold,
+                            color: PdfColors.white,
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+              ...scorecards.asMap().entries.map((entry) {
+                final i = entry.key;
+                final sc = entry.value;
+                final rowValues = <String>[
+                  '${i + 1}',
+                  sc.employee.name,
+                  sc.structureName,
+                  '${sc.attendanceScore.toStringAsFixed(0)}%',
+                  '${sc.hoursScore.toStringAsFixed(0)}%',
+                  '${sc.disciplineScore.toStringAsFixed(0)}%',
+                  '${sc.complianceScore.toStringAsFixed(0)}%',
+                  sc.hasEvaluation
+                      ? '${sc.supervisorScore!.toStringAsFixed(0)}%'
+                      : '-',
+                  '${sc.finalScore.toStringAsFixed(1)}%',
+                  sc.grade,
+                ];
+                final orderedVals = orderCols(rowValues);
+                return pw.TableRow(
+                  decoration: i.isOdd ? const pw.BoxDecoration(color: zebraBg) : null,
+                  children: orderedVals.asMap().entries.map((ce) {
+                    final isName = (isRtl ? ce.key == rowValues.length - 2 : ce.key == 1);
+                    final isFinal = (isRtl ? ce.key == 1 : ce.key == rowValues.length - 2);
+                    return pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                      child: st(
+                        ce.value,
+                        textAlign: isName
+                            ? (isRtl ? pw.TextAlign.right : pw.TextAlign.left)
+                            : pw.TextAlign.center,
+                        textDirection: isName ? null : pw.TextDirection.ltr,
+                        style: pw.TextStyle(
+                          fontSize: 7.2,
+                          fontWeight: (isName || isFinal)
+                              ? pw.FontWeight.bold
+                              : pw.FontWeight.normal,
+                          color: PdfColors.grey900,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                );
+              }),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    return Uint8List.fromList(await pdf.save());
+  }
+
+  static Future<void> exportKpiSummaryToPdf({
+    required List<EmployeeKpiScorecard> scorecards,
+    required DateTime month,
+    required KpiConfig config,
+    required CompanyProfile? profile,
+    String? languageCode,
+  }) async {
+    final bytes = await buildKpiSummaryPdfBytes(
+      scorecards: scorecards,
+      month: month,
+      config: config,
+      profile: profile,
+      languageCode: languageCode,
+    );
+    final stamp = DateFormat('yyyyMM').format(month);
+    await FileSaver.instance.saveFile(
+      name: 'KPI_Summary_$stamp',
+      bytes: bytes,
+      fileExtension: 'pdf',
+      mimeType: MimeType.pdf,
+    );
+  }
+
+  static Future<Uint8List> buildEmployeeKpiScorecardPdfBytes({
+    required EmployeeKpiScorecard scorecard,
+    required DateTime month,
+    required KpiConfig config,
+    required CompanyProfile? profile,
+    String? languageCode,
+  }) async {
+    final lang = languageCode ?? 'en';
+    final bool isRtl = lang == 'ar' || lang == 'ku';
+    final bool isKurdish = lang == 'ku';
+    final dict =
+        TranslationKeys.translations[lang] ??
+        TranslationKeys.translations['en']!;
+    String t(String key, [String fallback = '']) => dict[key] ?? fallback;
+
+    final fontMap = await _loadPdfFonts(lang);
+    final pw.Font? baseFont = fontMap['base'];
+    final pw.Font? boldFont = fontMap['bold'];
+    final List<pw.Font> fallbacks = List<pw.Font>.from(fontMap['fallbacks'] ?? []);
+
+    final pdfTheme = pw.ThemeData.withFont(
+      base: baseFont ?? pw.Font.helvetica(),
+      bold: boldFont ?? baseFont ?? pw.Font.helveticaBold(),
+      fontFallback: fallbacks,
+    );
+    final pdf = pw.Document(theme: pdfTheme);
+
+    pw.Widget st(
+      String text, {
+      pw.TextStyle? style,
+      pw.TextAlign? textAlign,
+      pw.TextDirection? textDirection,
+    }) =>
+        _pdfSmartText(
+          text,
+          isRtl: isRtl,
+          preferUniQaidar: isKurdish,
+          style: style,
+          textAlign: textAlign,
+          textDirection: textDirection,
+        );
+
+    final logoWidget = _decodePdfLogo(profile, size: 42);
+    final localizedMonth =
+        t('month_${month.month}', DateFormat('MMMM').format(month));
+    final genDateStr = DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
+    final genLabel = t(
+      'generated_date',
+      isRtl ? (isKurdish ? 'بەرواری دەرچوون' : 'تاريخ الإنشاء') : 'Generated',
+    );
+
+    final eval = scorecard.evaluation;
+    final kpiStrip = _buildPdfKpiStrip(
+      [
+        (label: t('kpi_final_score', 'Final KPI'), value: '${scorecard.finalScore.toStringAsFixed(1)}%', accent: PdfColors.teal900, bg: const PdfColor.fromInt(0xFFE6FFFA)),
+        (label: t('kpi_grade', 'Grade'), value: scorecard.grade, accent: PdfColors.indigo900, bg: const PdfColor.fromInt(0xFFEEF2FF)),
+        (label: t('kpi_auto_score', 'Auto'), value: '${scorecard.autoCompositeScore.toStringAsFixed(1)}%', accent: PdfColors.blue900, bg: const PdfColor.fromInt(0xFFEFF6FF)),
+        (label: t('kpi_supervisor_score', 'Supervisor'), value: eval != null ? '${eval.overallRating.toStringAsFixed(1)}%' : '-', accent: PdfColors.amber900, bg: const PdfColor.fromInt(0xFFFFFBEB)),
+      ],
+      isRtl: isRtl,
+      isKurdish: isKurdish,
+    );
+
+    pw.TableRow metricRow(String label, String val) {
+      final cells = [
+        pw.Padding(
+          padding: const pw.EdgeInsets.all(6),
+          child: st(
+            label,
+            textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left,
+            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey800),
+          ),
+        ),
+        pw.Padding(
+          padding: const pw.EdgeInsets.all(6),
+          child: st(
+            val,
+            textAlign: pw.TextAlign.center,
+            textDirection: pw.TextDirection.ltr,
+            style: pw.TextStyle(
+              fontSize: 9,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.blueGrey900,
+            ),
+          ),
+        ),
+      ];
+      return pw.TableRow(children: isRtl ? cells.reversed.toList() : cells);
+    }
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4.copyWith(
+          marginLeft: 20,
+          marginRight: 20,
+          marginTop: 20,
+          marginBottom: 20,
+        ),
+        textDirection: pw.TextDirection.ltr,
+        theme: pdfTheme,
+        footer: (ctx) => _buildExecutivePdfFooter(
+          ctx,
+          dict: dict,
+          isRtl: isRtl,
+          isKurdish: isKurdish,
+        ),
+        build: (_) => [
+          _buildExecutivePdfHeader(
+            profile: profile,
+            logoWidget: logoWidget,
+            reportTitle: t('kpi_scorecard_pdf', 'Employee KPI Scorecard'),
+            subtitleWidget: st(
+              '${scorecard.employee.name} (${scorecard.structureName}) • $localizedMonth ${month.year}',
+              textAlign: isRtl ? pw.TextAlign.left : pw.TextAlign.right,
+              style: const pw.TextStyle(fontSize: 9, color: PdfColors.blueGrey700),
+            ),
+            genLabel: genLabel,
+            genDateStr: genDateStr,
+            isRtl: isRtl,
+            isKurdish: isKurdish,
+          ),
+          pw.SizedBox(height: 10),
+          kpiStrip,
+          pw.SizedBox(height: 12),
+          pw.Table(
+            border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.6),
+            columnWidths: isRtl
+                ? const {0: pw.FlexColumnWidth(1.2), 1: pw.FlexColumnWidth(2.8)}
+                : const {0: pw.FlexColumnWidth(2.8), 1: pw.FlexColumnWidth(1.2)},
+            children: [
+              metricRow('${t('kpi_attendance_rate', 'Attendance & Punctuality')} (${config.attendanceWeight.toStringAsFixed(0)}%)', '${scorecard.attendanceScore.toStringAsFixed(1)}%  (${scorecard.presentDays}/${scorecard.scheduledDays} d, ${scorecard.delayCount} late)'),
+              metricRow('${t('kpi_hours_score', 'Hours Fulfillment')} (${config.hoursWeight.toStringAsFixed(0)}%)', '${scorecard.hoursScore.toStringAsFixed(1)}%  (${scorecard.actualHours.toStringAsFixed(1)}h / ${scorecard.requiredHours.toStringAsFixed(1)}h)'),
+              metricRow('${t('kpi_discipline_score', 'Discipline')} (${config.disciplineWeight.toStringAsFixed(0)}%)', '${scorecard.disciplineScore.toStringAsFixed(1)}%  (${scorecard.absentDays} absent, ${scorecard.penaltyDays.toStringAsFixed(1)} pen. d)'),
+              metricRow('${t('kpi_compliance_score', 'Compliance & Documents')} (${config.complianceWeight.toStringAsFixed(0)}%)', '${scorecard.complianceScore.toStringAsFixed(1)}%  (Docs ${scorecard.attachedDocsCount}/3, Ins: ${scorecard.hasInsurance ? 'Yes' : 'No'}, Face: ${scorecard.hasFaceId ? 'Yes' : 'No'})'),
+            ],
+          ),
+          if (eval != null) ...[
+            pw.SizedBox(height: 14),
+            st(
+              '${t('kpi_supervisor_score', 'Supervisor Evaluation')} (${config.supervisorWeight.toStringAsFixed(0)}%) — ${eval.evaluatorName}',
+              textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left,
+              style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold, color: const PdfColor.fromInt(0xFF0F172A)),
+            ),
+            pw.SizedBox(height: 6),
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.6),
+              columnWidths: isRtl
+                  ? const {0: pw.FlexColumnWidth(1.0), 1: pw.FlexColumnWidth(3.0)}
+                  : const {0: pw.FlexColumnWidth(3.0), 1: pw.FlexColumnWidth(1.0)},
+              children: config.criteria.map((c) {
+                final r = eval.ratings[c.id] ?? 0;
+                return metricRow(c.labelFor(lang), '$r / 5');
+              }).toList(),
+            ),
+            if (eval.strengths.isNotEmpty || eval.improvements.isNotEmpty || eval.comment.isNotEmpty) ...[
+              pw.SizedBox(height: 10),
+              if (eval.strengths.isNotEmpty)
+                st('${t('kpi_strengths', 'Strengths')}: ${eval.strengths}', textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left, style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey800)),
+              if (eval.improvements.isNotEmpty)
+                st('${t('kpi_improvements', 'Improvements')}: ${eval.improvements}', textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left, style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey800)),
+              if (eval.comment.isNotEmpty)
+                st('${t('kpi_comment', 'Notes')}: ${eval.comment}', textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left, style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey800)),
+            ],
+          ],
+        ],
+      ),
+    );
+
+    return Uint8List.fromList(await pdf.save());
+  }
+
+  static Future<void> exportEmployeeKpiScorecardToPdf({
+    required EmployeeKpiScorecard scorecard,
+    required DateTime month,
+    required KpiConfig config,
+    required CompanyProfile? profile,
+    String? languageCode,
+  }) async {
+    final bytes = await buildEmployeeKpiScorecardPdfBytes(
+      scorecard: scorecard,
+      month: month,
+      config: config,
+      profile: profile,
+      languageCode: languageCode,
+    );
+    final stamp = DateFormat('yyyyMM').format(month);
+    final safeName = scorecard.employee.name.replaceAll(RegExp(r'[^\w\-]+'), '_');
+    await FileSaver.instance.saveFile(
+      name: 'KPI_Scorecard_${safeName}_$stamp',
+      bytes: bytes,
+      fileExtension: 'pdf',
+      mimeType: MimeType.pdf,
+    );
+  }
+
+  static Future<void> exportKpiReportToExcel({
+    required List<EmployeeKpiScorecard> scorecards,
+    required DateTime month,
+    required CompanyProfile? profile,
+    String? languageCode,
+  }) async {
+    final lang = languageCode ?? 'en';
+    final bool isRtl = lang == 'ar' || lang == 'ku';
+    final dict =
+        TranslationKeys.translations[lang] ??
+        TranslationKeys.translations['en']!;
+    String t(String key, [String fallback = '']) => dict[key] ?? fallback;
+
+    final workbook = xlsio.Workbook();
+    final sheet = workbook.worksheets[0];
+    sheet.name = 'KPI ${DateFormat('MMM_yyyy').format(month)}';
+    sheet.isRightToLeft = isRtl;
+
+    int row = 1;
+    final logoBytes = _decodeLogoBytes(profile?.logoBase64);
+    if (logoBytes != null) {
+      try {
+        final pic = sheet.pictures.addStream(row, 1, logoBytes);
+        pic.height = 54;
+        pic.width = 54;
+        row += 3;
+      } catch (e) {
+        debugPrint('Could not add logo to KPI excel: $e');
+      }
+    }
+    if (profile != null && profile.name.isNotEmpty) {
+      sheet.getRangeByIndex(row, 1).setText(profile.name);
+      sheet.getRangeByIndex(row, 1).cellStyle.bold = true;
+      sheet.getRangeByIndex(row, 1).cellStyle.fontSize = 14;
+      row++;
+    }
+    sheet
+        .getRangeByIndex(row, 1)
+        .setText('${t('kpi_dashboard', 'KPI & Performance')} - ${DateFormat('MMMM yyyy').format(month)}');
+    sheet.getRangeByIndex(row, 1).cellStyle.bold = true;
+    row += 2;
+
+    final headers = [
+      '#',
+      t('employee_col', 'Employee'),
+      t('dept_col', 'Department'),
+      t('kpi_attendance_rate', 'Attendance Score %'),
+      t('kpi_hours_score', 'Hours Score %'),
+      t('kpi_discipline_score', 'Discipline Score %'),
+      t('kpi_compliance_score', 'Compliance Score %'),
+      t('kpi_auto_score', 'Auto Score %'),
+      t('kpi_supervisor_score', 'Supervisor %'),
+      t('kpi_final_score', 'Final KPI %'),
+      t('kpi_grade', 'Grade'),
+      t('present', 'Present Days'),
+      t('absent', 'Absent Days'),
+      t('delay_col', 'Delay Mins'),
+      t('overtime_col', 'OT Hours'),
+      t('kpi_suggest_bonus', 'Suggested Bonus'),
+    ];
+    for (int c = 0; c < headers.length; c++) {
+      final cell = sheet.getRangeByIndex(row, c + 1);
+      cell.setText(headers[c]);
+      cell.cellStyle.bold = true;
+      cell.cellStyle.backColor = '#0F172A';
+      cell.cellStyle.fontColor = '#FFFFFF';
+      cell.cellStyle.hAlign = xlsio.HAlignType.center;
+      cell.columnWidth = c == 1 ? 26 : (c == 2 ? 20 : 14);
+    }
+    row++;
+
+    for (int i = 0; i < scorecards.length; i++) {
+      final sc = scorecards[i];
+      sheet.getRangeByIndex(row, 1).setNumber((i + 1).toDouble());
+      sheet.getRangeByIndex(row, 2).setText(sc.employee.name);
+      sheet.getRangeByIndex(row, 3).setText(sc.structureName);
+      sheet.getRangeByIndex(row, 4).setNumber(double.parse(sc.attendanceScore.toStringAsFixed(1)));
+      sheet.getRangeByIndex(row, 5).setNumber(double.parse(sc.hoursScore.toStringAsFixed(1)));
+      sheet.getRangeByIndex(row, 6).setNumber(double.parse(sc.disciplineScore.toStringAsFixed(1)));
+      sheet.getRangeByIndex(row, 7).setNumber(double.parse(sc.complianceScore.toStringAsFixed(1)));
+      sheet.getRangeByIndex(row, 8).setNumber(double.parse(sc.autoCompositeScore.toStringAsFixed(1)));
+      if (sc.hasEvaluation) {
+        sheet.getRangeByIndex(row, 9).setNumber(double.parse(sc.supervisorScore!.toStringAsFixed(1)));
+      } else {
+        sheet.getRangeByIndex(row, 9).setText('-');
+      }
+      sheet.getRangeByIndex(row, 10).setNumber(double.parse(sc.finalScore.toStringAsFixed(1)));
+      sheet.getRangeByIndex(row, 11).setText(sc.grade);
+      sheet.getRangeByIndex(row, 12).setNumber(sc.presentDays.toDouble());
+      sheet.getRangeByIndex(row, 13).setNumber(sc.absentDays.toDouble());
+      sheet.getRangeByIndex(row, 14).setNumber(sc.delayMinutes.toDouble());
+      sheet.getRangeByIndex(row, 15).setNumber(double.parse(sc.overtimeHours.toStringAsFixed(1)));
+      sheet.getRangeByIndex(row, 16).setText(
+            sc.suggestedBonusAmount > 0
+                ? '${NumberFormat('#,##0').format(sc.suggestedBonusAmount.round())} ${sc.suggestedBonusCurrency}'
+                : '-',
+          );
+      row++;
+    }
+
+    final bytes = workbook.saveAsStream();
+    workbook.dispose();
+    final stamp = DateFormat('yyyyMM').format(month);
+    await FileSaver.instance.saveFile(
+      name: 'KPI_Report_$stamp',
       bytes: Uint8List.fromList(bytes),
       fileExtension: 'xlsx',
       mimeType: MimeType.microsoftExcel,

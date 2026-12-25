@@ -25,6 +25,7 @@ import '../widgets/hr/hr_employee_info_report_tab.dart';
 import '../widgets/hr/hr_device_tab.dart';
 import '../widgets/hr/system_users_tab.dart';
 import 'requests_screen.dart';
+import 'supervisor_evaluation_screen.dart';
 
 
 class HrManagementScreenMobile extends StatefulWidget {
@@ -90,6 +91,8 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
         return provider.translate('periodic_report');
       case HrTab.employeeInfoReport:
         return provider.translate('employee_info_report');
+      case HrTab.kpiDashboard:
+        return provider.translate('supervisor_evaluation');
       case HrTab.device:
         return provider.translate('device');
     }
@@ -513,6 +516,7 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
         _activeTab == HrTab.dailyReport ||
         _activeTab == HrTab.periodicReport ||
         _activeTab == HrTab.employeeInfoReport ||
+        _activeTab == HrTab.kpiDashboard ||
         _activeTab == HrTab.device ||
         _activeTab == HrTab.systemUsers ||
         _activeTab == HrTab.approvals) {
@@ -542,6 +546,7 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
       case HrTab.dailyReport:
       case HrTab.periodicReport:
       case HrTab.employeeInfoReport:
+      case HrTab.kpiDashboard:
       case HrTab.device:
       case HrTab.systemUsers:
       case HrTab.approvals:
@@ -770,6 +775,9 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
         return HrPeriodicReportTab(searchQuery: _searchQuery);
       case HrTab.employeeInfoReport:
         return HrEmployeeInfoReportTab(searchQuery: _searchQuery);
+      case HrTab.kpiDashboard:
+        // Mobile intentionally stays lean: show Supervisor Evaluation instead of heavy HR KPI dashboard.
+        return const SupervisorEvaluationScreen();
       case HrTab.device:
         return const HrDeviceTab();
       case HrTab.systemUsers:

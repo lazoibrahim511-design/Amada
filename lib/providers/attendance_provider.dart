@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/foundation.dart'
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:geolocator/geolocator.dart';
@@ -14,6 +15,7 @@ import '../models/request_model.dart';
 import '../models/translation_keys.dart';
 import '../services/firebase_service.dart';
 import '../models/company_license.dart';
+import '../models/kpi_models.dart';
 import '../models/chat_message.dart';
 import '../models/app_notification.dart';
 import '../services/web_notification_helper.dart';
@@ -180,7 +182,9 @@ class AttendanceProvider with ChangeNotifier {
         _themePreference = savedTheme;
       }
       final savedCompany = prefs.getString('app_company_code');
-      if (savedCompany != null && savedCompany.trim().isNotEmpty && savedCompany.trim().toLowerCase() != 'all') {
+      if (savedCompany != null &&
+          savedCompany.trim().isNotEmpty &&
+          savedCompany.trim().toLowerCase() != 'all') {
         _currentCompanyCode = savedCompany.trim().toLowerCase();
       }
       if (_isLoggedIn) {
@@ -188,7 +192,9 @@ class AttendanceProvider with ChangeNotifier {
         unawaited(loadCompanyLicense(_currentCompanyCode));
       } else {
         await loadCompanyLicense(_currentCompanyCode);
-        if (_currentLicense == null && _currentCompanyCode != 'amada' && _currentCompanyCode != 'all') {
+        if (_currentLicense == null &&
+            _currentCompanyCode != 'amada' &&
+            _currentCompanyCode != 'all') {
           _currentCompanyCode = 'amada';
           await loadCompanyLicense('amada');
         }
@@ -228,7 +234,8 @@ class AttendanceProvider with ChangeNotifier {
         }
         _syncCurrentEmployeeInfo();
         notifyListeners();
-      } else if ((savedLang != null && savedLang.isNotEmpty) || (savedTheme != null && savedTheme.isNotEmpty)) {
+      } else if ((savedLang != null && savedLang.isNotEmpty) ||
+          (savedTheme != null && savedTheme.isNotEmpty)) {
         notifyListeners();
       }
     } catch (e) {
@@ -261,7 +268,10 @@ class AttendanceProvider with ChangeNotifier {
       final code = (companyCode ?? _currentCompanyCode).trim().toLowerCase();
 
       // If logging into a specific client company, verify that it actually exists first!
-      if (_firebaseService.isAvailable && code.isNotEmpty && code != 'all' && code != 'amada') {
+      if (_firebaseService.isAvailable &&
+          code.isNotEmpty &&
+          code != 'all' &&
+          code != 'amada') {
         final lic = await _firebaseService.getCompanyLicense(code);
         if (lic == null) {
           _isLoading = false;
@@ -282,7 +292,9 @@ class AttendanceProvider with ChangeNotifier {
           return translate('account_suspended');
         }
         if (_currentLicense!.isHardLocked) {
-          final expStr = DateFormat('yyyy-MM-dd').format(_currentLicense!.subscriptionExpiresAt);
+          final expStr = DateFormat(
+            'yyyy-MM-dd',
+          ).format(_currentLicense!.subscriptionExpiresAt);
           _isLoading = false;
           notifyListeners();
           return translate('subscription_expired').replaceAll('{date}', expStr);
@@ -338,7 +350,8 @@ class AttendanceProvider with ChangeNotifier {
           return translate('prevent_login_clocking');
         }
 
-        if (match.companyCode.isNotEmpty && match.companyCode.toLowerCase() != 'all') {
+        if (match.companyCode.isNotEmpty &&
+            match.companyCode.toLowerCase() != 'all') {
           final empComp = match.companyCode.trim().toLowerCase();
           if (_currentCompanyCode != empComp) {
             await setCompanyCode(empComp);
@@ -430,7 +443,10 @@ class AttendanceProvider with ChangeNotifier {
     );
 
     _records.clear();
-    final localRecs = getRecordsForEmployee(employeeId: _employeeId, companyCode: _currentCompanyCode);
+    final localRecs = getRecordsForEmployee(
+      employeeId: _employeeId,
+      companyCode: _currentCompanyCode,
+    );
     _records.addAll(localRecs);
     _restoreActiveRecordFromRecords();
     await _setupFirestoreListeners();
@@ -440,7 +456,9 @@ class AttendanceProvider with ChangeNotifier {
 
   Future<void> logout() async {
     final current = currentEmployee;
-    if (current != null && current.fcmToken != null && current.fcmToken!.isNotEmpty) {
+    if (current != null &&
+        current.fcmToken != null &&
+        current.fcmToken!.isNotEmpty) {
       try {
         final clearedEmp = current.copyWith(
           fcmToken: '',
@@ -493,7 +511,9 @@ class AttendanceProvider with ChangeNotifier {
     final myId = _employeeId.trim().toLowerCase();
     if (myId.isNotEmpty) {
       for (var messages in _chatMessagesMap.values) {
-        if (messages.any((m) => m.receiverId.trim().toLowerCase() == myId && !m.isRead)) {
+        if (messages.any(
+          (m) => m.receiverId.trim().toLowerCase() == myId && !m.isRead,
+        )) {
           count++;
         }
       }
@@ -522,7 +542,9 @@ class AttendanceProvider with ChangeNotifier {
     final myId = _employeeId.trim().toLowerCase();
     if (myId.isEmpty) return false;
     for (var messages in _chatMessagesMap.values) {
-      if (messages.any((m) => m.receiverId.trim().toLowerCase() == myId && !m.isRead)) {
+      if (messages.any(
+        (m) => m.receiverId.trim().toLowerCase() == myId && !m.isRead,
+      )) {
         return true;
       }
     }
@@ -533,7 +555,7 @@ class AttendanceProvider with ChangeNotifier {
     final cId = contactId.toString().trim().toLowerCase();
     final myId = _employeeId.trim().toLowerCase();
     if (cId.isEmpty || myId.isEmpty) return 0;
-    
+
     // Look up in chat messages map by exact key or case-insensitive match
     List<ChatMessage>? messages = _chatMessagesMap[contactId.toString()];
     if (messages == null) {
@@ -545,7 +567,9 @@ class AttendanceProvider with ChangeNotifier {
       }
     }
     if (messages == null) return 0;
-    return messages.where((m) => m.receiverId.trim().toLowerCase() == myId && !m.isRead).length;
+    return messages
+        .where((m) => m.receiverId.trim().toLowerCase() == myId && !m.isRead)
+        .length;
   }
 
   // Clock State
@@ -557,22 +581,34 @@ class AttendanceProvider with ChangeNotifier {
   final List<Request> _allCompanyRequests = [];
   final Set<String> _deletedPunchSignatures = {};
 
-  bool isPunchDeleted(String employeeId, DateTime punchTime, {String? companyCode}) {
+  bool isPunchDeleted(
+    String employeeId,
+    DateTime punchTime, {
+    String? companyCode,
+  }) {
     final cleanEmp = employeeId.trim().toLowerCase();
     final cleanComp = (companyCode ?? '').trim().toLowerCase();
-    final timeStr = '${punchTime.year}_${punchTime.month}_${punchTime.day}_${punchTime.hour}_${punchTime.minute}';
+    final timeStr =
+        '${punchTime.year}_${punchTime.month}_${punchTime.day}_${punchTime.hour}_${punchTime.minute}';
     if (cleanComp.isNotEmpty && cleanComp != 'all') {
-      if (_deletedPunchSignatures.contains('${cleanComp}_${cleanEmp}_$timeStr')) {
+      if (_deletedPunchSignatures.contains(
+        '${cleanComp}_${cleanEmp}_$timeStr',
+      )) {
         return true;
       }
     }
     return _deletedPunchSignatures.contains('${cleanEmp}_$timeStr');
   }
 
-  void recordDeletedPunchSignature(String employeeId, DateTime punchTime, {String? companyCode}) {
+  void recordDeletedPunchSignature(
+    String employeeId,
+    DateTime punchTime, {
+    String? companyCode,
+  }) {
     final cleanEmp = employeeId.trim().toLowerCase();
     final cleanComp = (companyCode ?? '').trim().toLowerCase();
-    final timeStr = '${punchTime.year}_${punchTime.month}_${punchTime.day}_${punchTime.hour}_${punchTime.minute}';
+    final timeStr =
+        '${punchTime.year}_${punchTime.month}_${punchTime.day}_${punchTime.hour}_${punchTime.minute}';
     if (cleanComp.isNotEmpty && cleanComp != 'all') {
       _deletedPunchSignatures.add('${cleanComp}_${cleanEmp}_$timeStr');
     }
@@ -615,6 +651,8 @@ class AttendanceProvider with ChangeNotifier {
   final List<WorkLocation> _locations = [];
   final List<PayrollAdjustment> _payrollAdjustments = [];
   final List<PayrollMonthClosure> _payrollClosures = [];
+  KpiConfig? _kpiConfig;
+  final List<KpiEvaluation> _kpiEvaluations = [];
   CompanyProfile? _companyProfile;
   CompanyProfile? _settingsProfile;
 
@@ -644,19 +682,24 @@ class AttendanceProvider with ChangeNotifier {
   // Getters
   List<PayrollAdjustment> get payrollAdjustments => _payrollAdjustments;
   List<PayrollMonthClosure> get payrollClosures => List.unmodifiable(
-        _payrollClosures.where((c) =>
-            _currentCompanyCode == 'all' ||
-            c.companyCode.isEmpty ||
-            c.companyCode.toLowerCase() == _currentCompanyCode.toLowerCase()),
-      );
+    _payrollClosures.where(
+      (c) =>
+          _currentCompanyCode == 'all' ||
+          c.companyCode.isEmpty ||
+          c.companyCode.toLowerCase() == _currentCompanyCode.toLowerCase(),
+    ),
+  );
 
   PayrollMonthClosure? getClosureForMonthStr(String yearMonth) {
     return _payrollClosures
-        .where((c) =>
-            c.yearMonth == yearMonth &&
-            (_currentCompanyCode == 'all' ||
-                c.companyCode.isEmpty ||
-                c.companyCode.toLowerCase() == _currentCompanyCode.toLowerCase()))
+        .where(
+          (c) =>
+              c.yearMonth == yearMonth &&
+              (_currentCompanyCode == 'all' ||
+                  c.companyCode.isEmpty ||
+                  c.companyCode.toLowerCase() ==
+                      _currentCompanyCode.toLowerCase()),
+        )
         .firstOrNull;
   }
 
@@ -706,18 +749,30 @@ class AttendanceProvider with ChangeNotifier {
     }
 
     final monthMap = {
-      'january': 1, 'jan': 1,
-      'february': 2, 'feb': 2,
-      'march': 3, 'mar': 3,
-      'april': 4, 'apr': 4,
+      'january': 1,
+      'jan': 1,
+      'february': 2,
+      'feb': 2,
+      'march': 3,
+      'mar': 3,
+      'april': 4,
+      'apr': 4,
       'may': 5,
-      'june': 6, 'jun': 6,
-      'july': 7, 'jul': 7,
-      'august': 8, 'aug': 8,
-      'september': 9, 'sep': 9, 'sept': 9,
-      'october': 10, 'oct': 10,
-      'november': 11, 'nov': 11,
-      'december': 12, 'dec': 12,
+      'june': 6,
+      'jun': 6,
+      'july': 7,
+      'jul': 7,
+      'august': 8,
+      'aug': 8,
+      'september': 9,
+      'sep': 9,
+      'sept': 9,
+      'october': 10,
+      'oct': 10,
+      'november': 11,
+      'nov': 11,
+      'december': 12,
+      'dec': 12,
     };
     final lower = str.toLowerCase();
     int? foundMonth;
@@ -729,7 +784,9 @@ class AttendanceProvider with ChangeNotifier {
     }
     if (foundMonth != null) {
       final yearMatch = RegExp(r'\b(20\d\d)\b').firstMatch(str);
-      final year = yearMatch != null ? int.parse(yearMatch.group(1)!) : _selectedMonth.year;
+      final year = yearMatch != null
+          ? int.parse(yearMatch.group(1)!)
+          : _selectedMonth.year;
       final dayMatches = RegExp(r'\b(\d{1,2})\b').allMatches(str);
       int day = 1;
       for (final m in dayMatches) {
@@ -759,8 +816,11 @@ class AttendanceProvider with ChangeNotifier {
 
       // If startPart does not include a 4-digit year, inherit the year from endDate
       if (endDate != null && !startPart.contains(RegExp(r'\d{4}'))) {
-        startDate = parseFlexibleDate('$startPart, ${endDate.year}') ??
-            (startDate != null ? DateTime(endDate.year, startDate.month, startDate.day) : null);
+        startDate =
+            parseFlexibleDate('$startPart, ${endDate.year}') ??
+            (startDate != null
+                ? DateTime(endDate.year, startDate.month, startDate.day)
+                : null);
       }
 
       if (startDate != null && isMonthClosed(startDate)) return true;
@@ -810,11 +870,14 @@ class AttendanceProvider with ChangeNotifier {
     }
     final emp = currentEmployee;
     if (emp?.structureId != null && emp!.structureId!.isNotEmpty) {
-      final struct = _structures.where((s) => s.id == emp.structureId).firstOrNull;
+      final struct = _structures
+          .where((s) => s.id == emp.structureId)
+          .firstOrNull;
       if (struct != null) return struct.name;
     }
     return _position.isNotEmpty ? _position : 'General';
   }
+
   String get position => _position;
   String? get avatarPath => _avatarPath ?? currentEmployee?.avatarUrl;
 
@@ -826,12 +889,18 @@ class AttendanceProvider with ChangeNotifier {
       return List.unmodifiable(_allCompanyRecords);
     }
     final comp = _currentCompanyCode.trim().toLowerCase();
-    final companyEmpIdentifiers = employees.expand((e) => [
-      e.id.trim().toLowerCase(),
-      if (e.name.trim().isNotEmpty) e.name.trim().toLowerCase(),
-      if (e.email.trim().isNotEmpty) e.email.trim().toLowerCase(),
-    ]).toSet();
-    if (_employeeId.isNotEmpty && (currentEmployee == null || currentEmployee!.companyCode.toLowerCase() == comp)) {
+    final companyEmpIdentifiers = employees
+        .expand(
+          (e) => [
+            e.id.trim().toLowerCase(),
+            if (e.name.trim().isNotEmpty) e.name.trim().toLowerCase(),
+            if (e.email.trim().isNotEmpty) e.email.trim().toLowerCase(),
+          ],
+        )
+        .toSet();
+    if (_employeeId.isNotEmpty &&
+        (currentEmployee == null ||
+            currentEmployee!.companyCode.toLowerCase() == comp)) {
       companyEmpIdentifiers.add(_employeeId.trim().toLowerCase());
     }
 
@@ -847,13 +916,17 @@ class AttendanceProvider with ChangeNotifier {
           if (rEmpId.startsWith('${comp}_')) return true;
           if (companyEmpIdentifiers.contains(rEmpId)) {
             // Disambiguate: if another company also has this employeeId, do not claim it
-            final isAmbiguous = allEmployees.any((e) =>
-                (e.id.trim().toLowerCase() == rEmpId ||
-                 (e.name.trim().isNotEmpty && e.name.trim().toLowerCase() == rEmpId) ||
-                 (e.email.trim().isNotEmpty && e.email.trim().toLowerCase() == rEmpId)) &&
-                e.companyCode.trim().toLowerCase() != comp &&
-                e.companyCode.trim().toLowerCase() != 'all' &&
-                e.companyCode.trim().isNotEmpty);
+            final isAmbiguous = allEmployees.any(
+              (e) =>
+                  (e.id.trim().toLowerCase() == rEmpId ||
+                      (e.name.trim().isNotEmpty &&
+                          e.name.trim().toLowerCase() == rEmpId) ||
+                      (e.email.trim().isNotEmpty &&
+                          e.email.trim().toLowerCase() == rEmpId)) &&
+                  e.companyCode.trim().toLowerCase() != comp &&
+                  e.companyCode.trim().toLowerCase() != 'all' &&
+                  e.companyCode.trim().isNotEmpty,
+            );
             if (!isAmbiguous) return true;
             return comp == 'amada';
           }
@@ -865,7 +938,11 @@ class AttendanceProvider with ChangeNotifier {
 
   static bool isMockRequestId(String id, [String? date, String? type]) {
     final cleanId = id.trim().toLowerCase();
-    if (cleanId == 'req_1' || cleanId == 'req_2' || cleanId == 'req_3' || cleanId == 'req_4') return true;
+    if (cleanId == 'req_1' ||
+        cleanId == 'req_2' ||
+        cleanId == 'req_3' ||
+        cleanId == 'req_4')
+      return true;
     if (cleanId.startsWith('req_') && cleanId.length <= 8) return true;
     if (cleanId.isEmpty || cleanId == 'mock' || cleanId == 'test') return true;
     if (date != null && type != null) {
@@ -881,15 +958,25 @@ class AttendanceProvider with ChangeNotifier {
 
   List<Request> get allCompanyRequests {
     if (_currentCompanyCode == 'all') {
-      return List.unmodifiable(_allCompanyRequests.where((r) => !isMockRequestId(r.id, r.date, r.type)));
+      return List.unmodifiable(
+        _allCompanyRequests.where(
+          (r) => !isMockRequestId(r.id, r.date, r.type),
+        ),
+      );
     }
     final comp = _currentCompanyCode.trim().toLowerCase();
-    final companyEmpIdentifiers = employees.expand((e) => [
-      e.id.trim().toLowerCase(),
-      if (e.name.trim().isNotEmpty) e.name.trim().toLowerCase(),
-      if (e.email.trim().isNotEmpty) e.email.trim().toLowerCase(),
-    ]).toSet();
-    if (_employeeId.isNotEmpty && (currentEmployee == null || currentEmployee!.companyCode.toLowerCase() == comp)) {
+    final companyEmpIdentifiers = employees
+        .expand(
+          (e) => [
+            e.id.trim().toLowerCase(),
+            if (e.name.trim().isNotEmpty) e.name.trim().toLowerCase(),
+            if (e.email.trim().isNotEmpty) e.email.trim().toLowerCase(),
+          ],
+        )
+        .toSet();
+    if (_employeeId.isNotEmpty &&
+        (currentEmployee == null ||
+            currentEmployee!.companyCode.toLowerCase() == comp)) {
       companyEmpIdentifiers.add(_employeeId.trim().toLowerCase());
     }
 
@@ -903,13 +990,17 @@ class AttendanceProvider with ChangeNotifier {
           final rEmpId = r.employeeId!.trim().toLowerCase();
           if (rEmpId.startsWith('${comp}_')) return true;
           if (companyEmpIdentifiers.contains(rEmpId)) {
-            final isAmbiguous = allEmployees.any((e) =>
-                (e.id.trim().toLowerCase() == rEmpId ||
-                 (e.name.trim().isNotEmpty && e.name.trim().toLowerCase() == rEmpId) ||
-                 (e.email.trim().isNotEmpty && e.email.trim().toLowerCase() == rEmpId)) &&
-                e.companyCode.trim().toLowerCase() != comp &&
-                e.companyCode.trim().toLowerCase() != 'all' &&
-                e.companyCode.trim().isNotEmpty);
+            final isAmbiguous = allEmployees.any(
+              (e) =>
+                  (e.id.trim().toLowerCase() == rEmpId ||
+                      (e.name.trim().isNotEmpty &&
+                          e.name.trim().toLowerCase() == rEmpId) ||
+                      (e.email.trim().isNotEmpty &&
+                          e.email.trim().toLowerCase() == rEmpId)) &&
+                  e.companyCode.trim().toLowerCase() != comp &&
+                  e.companyCode.trim().toLowerCase() != 'all' &&
+                  e.companyCode.trim().isNotEmpty,
+            );
             if (!isAmbiguous) return true;
             return comp == 'amada';
           }
@@ -927,7 +1018,8 @@ class AttendanceProvider with ChangeNotifier {
     final cleanId = employeeId.trim().toLowerCase();
     final comp = (companyCode ?? _currentCompanyCode).trim().toLowerCase();
     return _allCompanyRecords.where((r) {
-      if (r.employeeId == null || r.employeeId!.trim().toLowerCase() != cleanId) {
+      if (r.employeeId == null ||
+          r.employeeId!.trim().toLowerCase() != cleanId) {
         return false;
       }
       if (comp.isNotEmpty && comp != 'all') {
@@ -937,16 +1029,19 @@ class AttendanceProvider with ChangeNotifier {
         if (r.employeeId!.trim().toLowerCase().startsWith('${comp}_')) {
           return true;
         }
-        final isAmbiguous = allEmployees.any((e) =>
-            e.id.trim().toLowerCase() == cleanId &&
-            e.companyCode.trim().toLowerCase() != comp &&
-            e.companyCode.trim().toLowerCase() != 'all' &&
-            e.companyCode.trim().isNotEmpty);
+        final isAmbiguous = allEmployees.any(
+          (e) =>
+              e.id.trim().toLowerCase() == cleanId &&
+              e.companyCode.trim().toLowerCase() != comp &&
+              e.companyCode.trim().toLowerCase() != 'all' &&
+              e.companyCode.trim().isNotEmpty,
+        );
         if (isAmbiguous) return comp == 'amada';
       }
       return true;
     }).toList();
   }
+
   DateTime get selectedMonth => _selectedMonth;
 
   void setSelectedMonth(DateTime month) {
@@ -964,10 +1059,12 @@ class AttendanceProvider with ChangeNotifier {
   void _mergeCompanyRecords(List<AttendanceRecord> newRecords) {
     final Map<String, AttendanceRecord> existingMap = {
       for (final r in _allCompanyRecords)
-        '${r.companyCode ?? ""}_${r.employeeId ?? ""}_${r.checkIn.toIso8601String()}': r
+        '${r.companyCode ?? ""}_${r.employeeId ?? ""}_${r.checkIn.toIso8601String()}':
+            r,
     };
     for (final r in newRecords) {
-      existingMap['${r.companyCode ?? ""}_${r.employeeId ?? ""}_${r.checkIn.toIso8601String()}'] = r;
+      existingMap['${r.companyCode ?? ""}_${r.employeeId ?? ""}_${r.checkIn.toIso8601String()}'] =
+          r;
     }
     _allCompanyRecords.clear();
     _allCompanyRecords.addAll(existingMap.values);
@@ -982,7 +1079,9 @@ class AttendanceProvider with ChangeNotifier {
       return;
     }
 
-    final filterCode = _currentCompanyCode == 'all' ? null : _currentCompanyCode;
+    final filterCode = _currentCompanyCode == 'all'
+        ? null
+        : _currentCompanyCode;
     final rangeKey =
         '${filterCode ?? 'all'}|${from.year}-${from.month}-${from.day}_${to.year}-${to.month}-${to.day}';
     if (_fetchedHistoricalRanges.contains(rangeKey)) {
@@ -998,8 +1097,20 @@ class AttendanceProvider with ChangeNotifier {
       _fetchedHistoricalRanges.add(rangeKey);
       if (historical.isNotEmpty) {
         _mergeCompanyRecords(historical);
-        final affectsSelectedMonth = !(to.isBefore(DateTime(_selectedMonth.year, _selectedMonth.month, 1)) ||
-            from.isAfter(DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0, 23, 59, 59)));
+        final affectsSelectedMonth =
+            !(to.isBefore(
+                  DateTime(_selectedMonth.year, _selectedMonth.month, 1),
+                ) ||
+                from.isAfter(
+                  DateTime(
+                    _selectedMonth.year,
+                    _selectedMonth.month + 1,
+                    0,
+                    23,
+                    59,
+                    59,
+                  ),
+                ));
         _scheduleBatchNotify(recalculate: affectsSelectedMonth);
       }
     } catch (e) {
@@ -1055,17 +1166,23 @@ class AttendanceProvider with ChangeNotifier {
 
     // 1. Explicit ID match: {companyCode}_admin, or ends with _admin with admin role, or 'admin'
     if (comp.isNotEmpty && id == '${comp}_admin') return true;
-    if (id.endsWith('_admin') && (role == 'admin' || role == 'super_admin')) return true;
-    if (id == 'admin' && (role == 'admin' || role == 'super_admin')) return true;
+    if (id.endsWith('_admin') && (role == 'admin' || role == 'super_admin'))
+      return true;
+    if (id == 'admin' && (role == 'admin' || role == 'super_admin'))
+      return true;
 
     // 2. Email match: admin@{companyCode}.com or starts with admin@ with admin role
     if (comp.isNotEmpty && email == 'admin@$comp.com') return true;
-    if (email.startsWith('admin@') && (role == 'admin' || role == 'super_admin') && email != 'admin@company.com') {
+    if (email.startsWith('admin@') &&
+        (role == 'admin' || role == 'super_admin') &&
+        email != 'admin@company.com') {
       return true;
     }
 
     // 3. Position title match for provisioned company administrator
-    if (pos == 'company administrator' && (role == 'admin' || role == 'super_admin')) return true;
+    if (pos == 'company administrator' &&
+        (role == 'admin' || role == 'super_admin'))
+      return true;
 
     return false;
   }
@@ -1110,28 +1227,35 @@ class AttendanceProvider with ChangeNotifier {
   }
 
   List<OrgStructure> get structures => List.unmodifiable(
-        _structures.where((s) =>
-            _currentCompanyCode == 'all' ||
-            s.companyCode.isEmpty ||
-            s.companyCode.toLowerCase() == _currentCompanyCode.toLowerCase()),
-      );
+    _structures.where(
+      (s) =>
+          _currentCompanyCode == 'all' ||
+          s.companyCode.isEmpty ||
+          s.companyCode.toLowerCase() == _currentCompanyCode.toLowerCase(),
+    ),
+  );
   List<WorkShift> get shifts => List.unmodifiable(
-        _shifts.where((s) =>
-            _currentCompanyCode == 'all' ||
-            s.companyCode.isEmpty ||
-            s.companyCode.toLowerCase() == _currentCompanyCode.toLowerCase()),
-      );
+    _shifts.where(
+      (s) =>
+          _currentCompanyCode == 'all' ||
+          s.companyCode.isEmpty ||
+          s.companyCode.toLowerCase() == _currentCompanyCode.toLowerCase(),
+    ),
+  );
   List<EmployeeGroup> get groups => List.unmodifiable(
-        _groups.where((g) =>
-            _currentCompanyCode == 'all' ||
-            g.companyCode.isEmpty ||
-            g.companyCode.toLowerCase() == _currentCompanyCode.toLowerCase()),
-      );
+    _groups.where(
+      (g) =>
+          _currentCompanyCode == 'all' ||
+          g.companyCode.isEmpty ||
+          g.companyCode.toLowerCase() == _currentCompanyCode.toLowerCase(),
+    ),
+  );
   List<CompanyEmployee> get allEmployees {
     final list = List<CompanyEmployee>.from(_employees);
     list.sort(CompanyEmployee.compareById);
     return List.unmodifiable(list);
   }
+
   List<CompanyEmployee> get employees {
     final list = _employees.where((e) {
       if (isSystemAdminAccount(e)) return false;
@@ -1142,6 +1266,7 @@ class AttendanceProvider with ChangeNotifier {
     list.sort(CompanyEmployee.compareById);
     return List.unmodifiable(list);
   }
+
   List<CompanyEmployee> get companyUsers {
     final list = _employees.where((e) {
       if (isSuperAdminUser(e)) return false;
@@ -1152,18 +1277,23 @@ class AttendanceProvider with ChangeNotifier {
     list.sort(CompanyEmployee.compareById);
     return List.unmodifiable(list);
   }
+
   List<Holiday> get holidays => List.unmodifiable(
-        _holidays.where((h) =>
-            _currentCompanyCode == 'all' ||
-            h.companyCode.isEmpty ||
-            h.companyCode.toLowerCase() == _currentCompanyCode.toLowerCase()),
-      );
+    _holidays.where(
+      (h) =>
+          _currentCompanyCode == 'all' ||
+          h.companyCode.isEmpty ||
+          h.companyCode.toLowerCase() == _currentCompanyCode.toLowerCase(),
+    ),
+  );
   List<WorkLocation> get locations => List.unmodifiable(
-        _locations.where((l) =>
-            _currentCompanyCode == 'all' ||
-            l.companyCode.isEmpty ||
-            l.companyCode.toLowerCase() == _currentCompanyCode.toLowerCase()),
-      );
+    _locations.where(
+      (l) =>
+          _currentCompanyCode == 'all' ||
+          l.companyCode.isEmpty ||
+          l.companyCode.toLowerCase() == _currentCompanyCode.toLowerCase(),
+    ),
+  );
   List<Request> get requests {
     final currentComp = _currentCompanyCode.trim().toLowerCase();
     final list = _allRequestsMap[_employeeId] ?? [];
@@ -1176,11 +1306,13 @@ class AttendanceProvider with ChangeNotifier {
       return currentComp == 'amada';
     }).toList();
   }
+
   List<Request> get allRequests => allCompanyRequests;
   String get currentLanguage => _currentLanguage;
   bool get isLoading => _isLoading;
   FirebaseService get firebaseService => _firebaseService;
-  CompanyProfile? get companyProfile => _companyProfile ?? _resolveCurrentCompanyProfile();
+  CompanyProfile? get companyProfile =>
+      _companyProfile ?? _resolveCurrentCompanyProfile();
 
   /// Resolves the effective [CompanyProfile] for [companyCode] without allowing
   /// legacy/global `settings/company_profile` data to override tenant companies.
@@ -1202,7 +1334,8 @@ class AttendanceProvider with ChangeNotifier {
     }
 
     CompanyLicense? matchedLic;
-    if (license != null && license.companyCode.trim().toLowerCase() == cleanCode) {
+    if (license != null &&
+        license.companyCode.trim().toLowerCase() == cleanCode) {
       matchedLic = license;
     } else if (cleanCode.isNotEmpty) {
       matchedLic = allCompanies
@@ -1226,7 +1359,11 @@ class AttendanceProvider with ChangeNotifier {
     final bool isDefaultAmada = cleanCode.isEmpty || cleanCode == 'amada';
     if (isDefaultAmada && settingsProfile != null) {
       return CompanyProfile(
-        name: firstNonEmpty(settingsProfile.name, matchedLic.companyName, 'Company'),
+        name: firstNonEmpty(
+          settingsProfile.name,
+          matchedLic.companyName,
+          'Company',
+        ),
         address: firstNonEmpty(settingsProfile.address, matchedLic.address),
         email: settingsProfile.email?.trim().isNotEmpty == true
             ? settingsProfile.email!.trim()
@@ -1234,14 +1371,17 @@ class AttendanceProvider with ChangeNotifier {
         phone: settingsProfile.phone?.trim().isNotEmpty == true
             ? settingsProfile.phone!.trim()
             : matchedLic.ownerPhone,
-        logoBase64: (settingsProfile.logoBase64 != null && settingsProfile.logoBase64!.trim().isNotEmpty)
+        logoBase64:
+            (settingsProfile.logoBase64 != null &&
+                settingsProfile.logoBase64!.trim().isNotEmpty)
             ? settingsProfile.logoBase64
             : matchedLic.logoBase64,
         geminiApiKey: settingsProfile.geminiApiKey,
       );
     }
 
-    final settingsName = (settingsProfile?.name != null &&
+    final settingsName =
+        (settingsProfile?.name != null &&
             settingsProfile!.name.trim().isNotEmpty &&
             settingsProfile.name.trim() != 'Company')
         ? settingsProfile.name.trim()
@@ -1256,7 +1396,9 @@ class AttendanceProvider with ChangeNotifier {
       phone: (settingsProfile?.phone?.trim().isNotEmpty == true)
           ? settingsProfile!.phone!.trim()
           : matchedLic.ownerPhone,
-      logoBase64: (settingsProfile?.logoBase64 != null && settingsProfile!.logoBase64!.trim().isNotEmpty)
+      logoBase64:
+          (settingsProfile?.logoBase64 != null &&
+              settingsProfile!.logoBase64!.trim().isNotEmpty)
           ? settingsProfile.logoBase64
           : matchedLic.logoBase64,
       geminiApiKey: settingsProfile?.geminiApiKey,
@@ -1284,7 +1426,10 @@ class AttendanceProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> loadCompanyLicense(String companyCode, {bool autoCreate = false}) async {
+  Future<void> loadCompanyLicense(
+    String companyCode, {
+    bool autoCreate = false,
+  }) async {
     final clean = companyCode.trim().toLowerCase();
     if (clean.isEmpty) {
       clearCurrentLicense();
@@ -1311,7 +1456,9 @@ class AttendanceProvider with ChangeNotifier {
       } else {
         _licenseSubscription?.cancel();
         if (autoCreate || _currentCompanyCode == 'amada') {
-          final defaultLic = CompanyLicense.defaultLicense(code: _currentCompanyCode);
+          final defaultLic = CompanyLicense.defaultLicense(
+            code: _currentCompanyCode,
+          );
           await _firebaseService.saveCompanyLicense(defaultLic);
           _currentLicense = defaultLic;
           _syncProfileFromLicense(defaultLic);
@@ -1322,7 +1469,9 @@ class AttendanceProvider with ChangeNotifier {
         }
       }
     } else {
-      _currentLicense ??= CompanyLicense.defaultLicense(code: _currentCompanyCode);
+      _currentLicense ??= CompanyLicense.defaultLicense(
+        code: _currentCompanyCode,
+      );
       if (_currentLicense != null) {
         _syncProfileFromLicense(_currentLicense!);
       }
@@ -1332,16 +1481,18 @@ class AttendanceProvider with ChangeNotifier {
 
   void _listenToCompanyLicense(String companyCode) {
     _licenseSubscription?.cancel();
-    _licenseSubscription = _firebaseService.streamCompanyLicense(companyCode).listen((lic) {
-      if (lic != null) {
-        _currentLicense = lic;
-        _syncProfileFromLicense(lic);
-      } else {
-        _currentLicense = null;
-        _recomputeCompanyProfile();
-      }
-      notifyListeners();
-    });
+    _licenseSubscription = _firebaseService
+        .streamCompanyLicense(companyCode)
+        .listen((lic) {
+          if (lic != null) {
+            _currentLicense = lic;
+            _syncProfileFromLicense(lic);
+          } else {
+            _currentLicense = null;
+            _recomputeCompanyProfile();
+          }
+          notifyListeners();
+        });
   }
 
   void _syncProfileFromLicense(CompanyLicense lic) {
@@ -1383,6 +1534,8 @@ class AttendanceProvider with ChangeNotifier {
       _locations.clear();
       _payrollAdjustments.clear();
       _payrollClosures.clear();
+      _kpiConfig = null;
+      _kpiEvaluations.clear();
       _fetchedHistoricalRanges.clear();
       _healedEmployeeIds.clear();
 
@@ -1401,11 +1554,11 @@ class AttendanceProvider with ChangeNotifier {
       _payrollClosuresSubscription = _firebaseService
           .streamPayrollClosures(companyCode: code)
           .listen((data) {
-        _payrollClosures.clear();
-        _payrollClosures.addAll(data);
-        _savePayrollClosuresToPrefs();
-        _scheduleBatchNotify(recalculate: true);
-      });
+            _payrollClosures.clear();
+            _payrollClosures.addAll(data);
+            _savePayrollClosuresToPrefs();
+            _scheduleBatchNotify(recalculate: true);
+          });
     }
   }
 
@@ -1446,13 +1599,16 @@ class AttendanceProvider with ChangeNotifier {
       );
       final cleanCode = _currentCompanyCode.trim().toLowerCase();
       if (cleanCode.isNotEmpty && cleanCode != 'all') {
-        final baseLic = _currentLicense ??
+        final baseLic =
+            _currentLicense ??
             _allCompanies
                 .where((c) => c.companyCode.trim().toLowerCase() == cleanCode)
                 .firstOrNull;
         if (baseLic != null) {
           final updatedLic = baseLic.copyWith(
-            companyName: profile.name.isNotEmpty ? profile.name : baseLic.companyName,
+            companyName: profile.name.isNotEmpty
+                ? profile.name
+                : baseLic.companyName,
             address: profile.address,
             ownerEmail: profile.email,
             ownerPhone: profile.phone,
@@ -1476,7 +1632,9 @@ class AttendanceProvider with ChangeNotifier {
     if (_firebaseService.isAvailable) {
       await _firebaseService.purgeCompanyAndAllData(cleanCode);
     }
-    _allCompanies.removeWhere((c) => c.companyCode.trim().toLowerCase() == cleanCode);
+    _allCompanies.removeWhere(
+      (c) => c.companyCode.trim().toLowerCase() == cleanCode,
+    );
     if (_currentCompanyCode.trim().toLowerCase() == cleanCode) {
       await setCompanyCode('amada');
     }
@@ -1567,7 +1725,12 @@ class AttendanceProvider with ChangeNotifier {
     final emp = currentEmployee;
     if (emp != null && isEmployeeHROrAdmin(emp)) return true;
     final role = _role.toLowerCase().trim();
-    if (role == 'hr' || role == 'admin' || role == 'super_admin' || role == 'superadmin' || _email.toLowerCase().trim() == 'admin@company.com') return true;
+    if (role == 'hr' ||
+        role == 'admin' ||
+        role == 'super_admin' ||
+        role == 'superadmin' ||
+        _email.toLowerCase().trim() == 'admin@company.com')
+      return true;
     final pos = _position.toLowerCase().trim();
     if (pos.contains('hr') ||
         pos.contains('human resource') ||
@@ -1587,7 +1750,8 @@ class AttendanceProvider with ChangeNotifier {
   }
 
   bool get isDarkMode {
-    if (currentEmployee != null && currentEmployee!.themePreference.isNotEmpty) {
+    if (currentEmployee != null &&
+        currentEmployee!.themePreference.isNotEmpty) {
       return currentEmployee!.themePreference == 'dark';
     }
     return _themePreference == 'dark';
@@ -1779,7 +1943,9 @@ class AttendanceProvider with ChangeNotifier {
           final count = await _firebaseService.purgeLegacyMockRequests();
           await prefs.setBool('legacy_mock_purged_v1', true);
           if (count > 0) {
-            _allCompanyRequests.removeWhere((r) => isMockRequestId(r.id, r.date, r.type));
+            _allCompanyRequests.removeWhere(
+              (r) => isMockRequestId(r.id, r.date, r.type),
+            );
             for (var list in _allRequestsMap.values) {
               list.removeWhere((r) => isMockRequestId(r.id, r.date, r.type));
             }
@@ -1803,7 +1969,9 @@ class AttendanceProvider with ChangeNotifier {
             locations: _locations,
           );
         } catch (e) {
-          debugPrint('Background seeding Firestore database completed/handled: $e');
+          debugPrint(
+            'Background seeding Firestore database completed/handled: $e',
+          );
         }
       }
     });
@@ -1818,14 +1986,35 @@ class AttendanceProvider with ChangeNotifier {
     if (!_firebaseService.isAvailable) return;
 
     try {
-      final filterCode = _currentCompanyCode == 'all' ? null : _currentCompanyCode;
+      final filterCode = _currentCompanyCode == 'all'
+          ? null
+          : _currentCompanyCode;
 
       _subscriptions.add(
         _firebaseService
             .streamCompanyProfile(companyCode: _currentCompanyCode)
             .listen((data) {
-          _settingsProfile = data;
-          _recomputeCompanyProfile();
+              _settingsProfile = data;
+              _recomputeCompanyProfile();
+              _scheduleBatchNotify();
+            }),
+      );
+
+      _subscriptions.add(
+        _firebaseService
+            .streamKpiConfig(companyCode: _currentCompanyCode)
+            .listen((data) {
+          _kpiConfig = data;
+          _scheduleBatchNotify();
+        }),
+      );
+
+      _subscriptions.add(
+        _firebaseService
+            .streamKpiEvaluations(companyCode: filterCode)
+            .listen((data) {
+          _kpiEvaluations.clear();
+          _kpiEvaluations.addAll(data);
           _scheduleBatchNotify();
         }),
       );
@@ -1836,9 +2025,11 @@ class AttendanceProvider with ChangeNotifier {
           _allCompanies.addAll(data);
           if (_currentCompanyCode != 'all') {
             final match = data
-                .where((c) =>
-                    c.companyCode.trim().toLowerCase() ==
-                    _currentCompanyCode.trim().toLowerCase())
+                .where(
+                  (c) =>
+                      c.companyCode.trim().toLowerCase() ==
+                      _currentCompanyCode.trim().toLowerCase(),
+                )
                 .firstOrNull;
             if (match != null) {
               _currentLicense = match;
@@ -1850,7 +2041,9 @@ class AttendanceProvider with ChangeNotifier {
       );
 
       _subscriptions.add(
-        _firebaseService.streamStructures(companyCode: filterCode).listen((data) {
+        _firebaseService.streamStructures(companyCode: filterCode).listen((
+          data,
+        ) {
           _structures.clear();
           _structures.addAll(data);
           _scheduleBatchNotify();
@@ -1874,16 +2067,23 @@ class AttendanceProvider with ChangeNotifier {
       );
 
       _subscriptions.add(
-        _firebaseService.streamEmployees(companyCode: filterCode).listen((data) {
+        _firebaseService.streamEmployees(companyCode: filterCode).listen((
+          data,
+        ) {
           _employees.clear();
           for (var emp in data) {
             // Auto-heal: If employee has basicSalary configured but empty salaryHistory, synthesize initial entry and persist
-            if ((emp.basicSalary > 0 || emp.workingHours > 0) && emp.salaryHistory.isEmpty) {
+            if ((emp.basicSalary > 0 || emp.workingHours > 0) &&
+                emp.salaryHistory.isEmpty) {
               final initialEntry = SalaryHistoryEntry(
                 basicSalary: emp.basicSalary,
                 workingHours: emp.workingHours > 0 ? emp.workingHours : 160.0,
-                currency: emp.salaryCurrency.isNotEmpty ? emp.salaryCurrency : 'USD',
-                startDate: emp.startDate.isNotEmpty ? emp.startDate : '2024-01-01',
+                currency: emp.salaryCurrency.isNotEmpty
+                    ? emp.salaryCurrency
+                    : 'USD',
+                startDate: emp.startDate.isNotEmpty
+                    ? emp.startDate
+                    : '2024-01-01',
                 endDate: null,
                 foodAllowance: emp.foodAllowance,
                 transportationAllowance: emp.transportationAllowance,
@@ -1935,8 +2135,11 @@ class AttendanceProvider with ChangeNotifier {
               _currentLicense != null &&
               _currentLicense!.companyCode.trim().toLowerCase() == code) {
             final clientAdminId = '${code}_admin';
-            if (!_employees.any((e) => e.id == clientAdminId || e.email == 'admin@$code.com')) {
-              final compName = _currentLicense?.companyName ?? code.toUpperCase();
+            if (!_employees.any(
+              (e) => e.id == clientAdminId || e.email == 'admin@$code.com',
+            )) {
+              final compName =
+                  _currentLicense?.companyName ?? code.toUpperCase();
               final clientAdmin = CompanyEmployee(
                 id: clientAdminId,
                 name: '$compName Admin',
@@ -1946,7 +2149,9 @@ class AttendanceProvider with ChangeNotifier {
                 password: 'admin123',
                 companyCode: code,
                 startDate: DateTime.now().toIso8601String().split('T')[0],
-                positionStartDate: DateTime.now().toIso8601String().split('T')[0],
+                positionStartDate: DateTime.now().toIso8601String().split(
+                  'T',
+                )[0],
                 groupStartDate: DateTime.now().toIso8601String().split('T')[0],
                 positionHistory: [],
                 groupHistory: [],
@@ -1975,7 +2180,9 @@ class AttendanceProvider with ChangeNotifier {
       );
 
       _subscriptions.add(
-        _firebaseService.streamLocations(companyCode: filterCode).listen((data) {
+        _firebaseService.streamLocations(companyCode: filterCode).listen((
+          data,
+        ) {
           _locations.clear();
           _locations.addAll(data);
           _scheduleBatchNotify();
@@ -1993,35 +2200,44 @@ class AttendanceProvider with ChangeNotifier {
       _listenToPayrollClosures();
 
       _subscriptions.add(
-        _firebaseService.streamUserRecords(_employeeId, companyCode: _currentCompanyCode).listen((data) {
-          _records.clear();
-          _records.addAll(data);
-          _restoreActiveRecordFromRecords();
-          _scheduleBatchNotify(recalculate: true);
-        }),
+        _firebaseService
+            .streamUserRecords(_employeeId, companyCode: _currentCompanyCode)
+            .listen((data) {
+              _records.clear();
+              _records.addAll(data);
+              _restoreActiveRecordFromRecords();
+              _scheduleBatchNotify(recalculate: true);
+            }),
       );
 
       _subscriptions.add(
-        _firebaseService.streamUserRequests(_employeeId, companyCode: _currentCompanyCode).listen((data) {
-          _allRequestsMap[_employeeId] = data;
-          _scheduleBatchNotify();
-        }),
+        _firebaseService
+            .streamUserRequests(_employeeId, companyCode: _currentCompanyCode)
+            .listen((data) {
+              _allRequestsMap[_employeeId] = data;
+              _scheduleBatchNotify();
+            }),
       );
 
       // Stream active records (last 30 days) to keep Firestore reads minimal and startup fast
       final thirtyDaysAgo = DateTime.now().subtract(const Duration(days: 30));
       _subscriptions.add(
-        _firebaseService.streamAllRecords(since: thirtyDaysAgo, companyCode: filterCode).listen((data) {
-          _mergeCompanyRecords(data);
-          _scheduleBatchNotify();
-        }),
+        _firebaseService
+            .streamAllRecords(since: thirtyDaysAgo, companyCode: filterCode)
+            .listen((data) {
+              _mergeCompanyRecords(data);
+              _scheduleBatchNotify();
+            }),
       );
 
       _subscriptions.add(
-        _firebaseService.streamDeletedPunches(companyCode: filterCode).listen((punches) {
+        _firebaseService.streamDeletedPunches(companyCode: filterCode).listen((
+          punches,
+        ) {
           _deletedPunchSignatures.clear();
           for (var p in punches) {
-            final key = '${p.employeeId.trim().toLowerCase()}_${p.punchTime.year}_${p.punchTime.month}_${p.punchTime.day}_${p.punchTime.hour}_${p.punchTime.minute}';
+            final key =
+                '${p.employeeId.trim().toLowerCase()}_${p.punchTime.year}_${p.punchTime.month}_${p.punchTime.day}_${p.punchTime.hour}_${p.punchTime.minute}';
             _deletedPunchSignatures.add(key);
           }
           _scheduleBatchNotify();
@@ -2030,7 +2246,9 @@ class AttendanceProvider with ChangeNotifier {
 
       // Realtime stream receives all requests immediately on listen without redundant pre-fetch
       _subscriptions.add(
-        _firebaseService.streamAllRequests(companyCode: filterCode).listen((data) {
+        _firebaseService.streamAllRequests(companyCode: filterCode).listen((
+          data,
+        ) {
           _allCompanyRequests.clear();
           _allCompanyRequests.addAll(data);
           for (var req in data) {
@@ -2052,7 +2270,9 @@ class AttendanceProvider with ChangeNotifier {
 
       if (_employeeId.isNotEmpty) {
         _subscriptions.add(
-          _firebaseService.streamUserChatContactIds(_employeeId).listen((contactIds) {
+          _firebaseService.streamUserChatContactIds(_employeeId).listen((
+            contactIds,
+          ) {
             bool hasNew = false;
             for (var cid in contactIds) {
               if (_chatRoomContactIds.add(cid)) {
@@ -2128,7 +2348,8 @@ class AttendanceProvider with ChangeNotifier {
 
       // Check if app was launched via local notification tap from killed state
       try {
-        final launchDetails = await _localNotificationsPlugin.getNotificationAppLaunchDetails();
+        final launchDetails = await _localNotificationsPlugin
+            .getNotificationAppLaunchDetails();
         if (launchDetails != null && launchDetails.didNotificationLaunchApp) {
           final payload = launchDetails.notificationResponse?.payload;
           if (payload != null && payload.isNotEmpty) {
@@ -2150,7 +2371,8 @@ class AttendanceProvider with ChangeNotifier {
       );
       await _localNotificationsPlugin
           .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>()
+            AndroidFlutterLocalNotificationsPlugin
+          >()
           ?.createNotificationChannel(channel);
 
       String? token;
@@ -2163,7 +2385,9 @@ class AttendanceProvider with ChangeNotifier {
             apnsToken = await messaging.getAPNSToken();
             retries++;
           }
-          debugPrint('FCM: iOS APNs token state: ${apnsToken != null ? "Acquired" : "Null (Check APNs setup in Xcode & Firebase)"}');
+          debugPrint(
+            'FCM: iOS APNs token state: ${apnsToken != null ? "Acquired" : "Null (Check APNs setup in Xcode & Firebase)"}',
+          );
         }
         token = await messaging.getToken();
         _currentDeviceFcmToken = token;
@@ -2176,9 +2400,13 @@ class AttendanceProvider with ChangeNotifier {
         for (var emp in _employees) {
           if (emp.id != currentEmployee!.id && emp.fcmToken == token) {
             try {
-              await updateEmployee(emp.copyWith(fcmToken: '', overrideFcmToken: true));
+              await updateEmployee(
+                emp.copyWith(fcmToken: '', overrideFcmToken: true),
+              );
             } catch (e) {
-              debugPrint('Error unbinding token from previous employee ${emp.id}: $e');
+              debugPrint(
+                'Error unbinding token from previous employee ${emp.id}: $e',
+              );
             }
           }
         }
@@ -2199,7 +2427,9 @@ class AttendanceProvider with ChangeNotifier {
           for (var emp in _employees) {
             if (emp.id != currentEmployee!.id && emp.fcmToken == newToken) {
               try {
-                await updateEmployee(emp.copyWith(fcmToken: '', overrideFcmToken: true));
+                await updateEmployee(
+                  emp.copyWith(fcmToken: '', overrideFcmToken: true),
+                );
               } catch (_) {}
             }
           }
@@ -2216,21 +2446,37 @@ class AttendanceProvider with ChangeNotifier {
 
       // Handle notification clicks when app was in background
       FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-        debugPrint('Notification clicked while app in background: ${message.data}');
+        debugPrint(
+          'Notification clicked while app in background: ${message.data}',
+        );
         final senderId = message.data['senderId']?.toString();
         final senderName = message.data['senderName']?.toString();
-        final text = message.data['body']?.toString() ?? message.data['text']?.toString();
-        _openChatWithSender(senderId, senderName: senderName, initialText: text);
+        final text =
+            message.data['body']?.toString() ??
+            message.data['text']?.toString();
+        _openChatWithSender(
+          senderId,
+          senderName: senderName,
+          initialText: text,
+        );
       });
 
       // Handle notification click when app was terminated
       messaging.getInitialMessage().then((RemoteMessage? message) {
         if (message != null) {
-          debugPrint('Notification opened app from terminated state: ${message.data}');
+          debugPrint(
+            'Notification opened app from terminated state: ${message.data}',
+          );
           final senderId = message.data['senderId']?.toString();
           final senderName = message.data['senderName']?.toString();
-          final text = message.data['body']?.toString() ?? message.data['text']?.toString();
-          _openChatWithSender(senderId, senderName: senderName, initialText: text);
+          final text =
+              message.data['body']?.toString() ??
+              message.data['text']?.toString();
+          _openChatWithSender(
+            senderId,
+            senderName: senderName,
+            initialText: text,
+          );
         }
       });
 
@@ -2246,10 +2492,12 @@ class AttendanceProvider with ChangeNotifier {
           return;
         }
 
-        final title = message.notification?.title ??
+        final title =
+            message.notification?.title ??
             message.data['title'] ??
             'Message from ${message.data['senderName'] ?? 'Contact'}';
-        final body = message.notification?.body ??
+        final body =
+            message.notification?.body ??
             message.data['body'] ??
             message.data['text'] ??
             '';
@@ -2272,7 +2520,8 @@ class AttendanceProvider with ChangeNotifier {
 
         // 2. Show heads-up notification on Mobile so user gets notified while in-app
         if (!kIsWeb) {
-          final msgId = message.data['messageId']?.toString() ??
+          final msgId =
+              message.data['messageId']?.toString() ??
               message.messageId ??
               '${title}_$body';
           final notifId = msgId.hashCode.abs() % 100000;
@@ -2301,7 +2550,9 @@ class AttendanceProvider with ChangeNotifier {
 
           final payloadData = jsonEncode({
             'senderId': senderId,
-            'senderName': message.data['senderName'] ?? title.replaceFirst('Message from ', ''),
+            'senderName':
+                message.data['senderName'] ??
+                title.replaceFirst('Message from ', ''),
             'body': body,
           });
 
@@ -2326,7 +2577,11 @@ class AttendanceProvider with ChangeNotifier {
         final senderId = map['senderId']?.toString();
         final senderName = map['senderName']?.toString();
         final text = map['body']?.toString() ?? map['text']?.toString();
-        _openChatWithSender(senderId, senderName: senderName, initialText: text);
+        _openChatWithSender(
+          senderId,
+          senderName: senderName,
+          initialText: text,
+        );
       } else {
         _openChatWithSender(payload);
       }
@@ -2385,7 +2640,9 @@ class AttendanceProvider with ChangeNotifier {
     // 5. Fallback contact so navigation never fails
     contact ??= CompanyEmployee(
       id: cleanId,
-      name: (senderName != null && senderName.isNotEmpty) ? senderName : 'Management',
+      name: (senderName != null && senderName.isNotEmpty)
+          ? senderName
+          : 'Management',
       email: '',
       position: 'HR / Supervisor',
       role: 'hr',
@@ -2448,7 +2705,11 @@ class AttendanceProvider with ChangeNotifier {
       senderId: senderId,
       onReply: () {
         if (senderId != null) {
-          _openChatWithSender(senderId, senderName: senderName, initialText: messageText);
+          _openChatWithSender(
+            senderId,
+            senderName: senderName,
+            initialText: messageText,
+          );
         }
       },
     );
@@ -2469,10 +2730,18 @@ class AttendanceProvider with ChangeNotifier {
     }
   }
 
-  bool isRecordStillActive(AttendanceRecord r, DateTime now, CompanyEmployee emp) {
+  bool isRecordStillActive(
+    AttendanceRecord r,
+    DateTime now,
+    CompanyEmployee emp,
+  ) {
     if (r.checkOut != null) return false;
     if (r.checkIn.isAfter(now.add(const Duration(minutes: 5)))) return false;
-    final checkInDate = DateTime(r.checkIn.year, r.checkIn.month, r.checkIn.day);
+    final checkInDate = DateTime(
+      r.checkIn.year,
+      r.checkIn.month,
+      r.checkIn.day,
+    );
     final nowDate = DateTime(now.year, now.month, now.day);
     if (checkInDate == nowDate) {
       return now.difference(r.checkIn).inHours.abs() < 18;
@@ -2480,7 +2749,9 @@ class AttendanceProvider with ChangeNotifier {
     final isNextDay = nowDate == checkInDate.add(const Duration(days: 1));
     final shift = getShiftForDate(emp, checkInDate);
     final isSpecial = shift.isSpecialShiftForDate(checkInDate);
-    final is24h = isSpecial || shift.getShiftDurationMinutesForDate(checkInDate) >= 20 * 60;
+    final is24h =
+        isSpecial ||
+        shift.getShiftDurationMinutesForDate(checkInDate) >= 20 * 60;
     final isOvernight = shift.isOvernightForDate(checkInDate);
     final maxContinuousHours = shift.getMaxContinuousHoursForDate(checkInDate);
 
@@ -2493,7 +2764,9 @@ class AttendanceProvider with ChangeNotifier {
       final cutoffStr = shift.getCrossMidnightCutoffForDate(checkInDate);
       final cParts = cutoffStr.split(':');
       final cH = int.tryParse(cParts[0]) ?? (is24h ? 9 : 3);
-      final cM = cParts.length >= 2 ? (int.tryParse(cParts[1]) ?? (is24h ? 30 : 0)) : 0;
+      final cM = cParts.length >= 2
+          ? (int.tryParse(cParts[1]) ?? (is24h ? 30 : 0))
+          : 0;
       final cutoffMinutes = cH * 60 + cM;
       final nowMinutes = now.hour * 60 + now.minute;
       return nowMinutes <= cutoffMinutes;
@@ -2504,7 +2777,14 @@ class AttendanceProvider with ChangeNotifier {
   void _restoreActiveRecordFromRecords() {
     final now = DateTime.now();
     try {
-      final emp = currentEmployee ?? CompanyEmployee(id: _employeeId, name: _userName, email: _email, position: _position);
+      final emp =
+          currentEmployee ??
+          CompanyEmployee(
+            id: _employeeId,
+            name: _userName,
+            email: _email,
+            position: _position,
+          );
       final active = _records.firstWhere(
         (r) => isRecordStillActive(r, now, emp),
       );
@@ -2676,8 +2956,9 @@ class AttendanceProvider with ChangeNotifier {
       if (start != null && end != null) {
         if ((target.isAtSameMomentAs(start) || target.isAfter(start)) &&
             (target.isAtSameMomentAs(end) || target.isBefore(end))) {
-          final foundShift =
-              _shifts.where((s) => s.id == req.targetShiftId).firstOrNull;
+          final foundShift = _shifts
+              .where((s) => s.id == req.targetShiftId)
+              .firstOrNull;
           if (foundShift != null) {
             return foundShift;
           }
@@ -2714,7 +2995,9 @@ class AttendanceProvider with ChangeNotifier {
     final prevDay = dayOfPunch.subtract(const Duration(days: 1));
     final prevShift = getShiftForDate(emp, prevDay);
     final isPrevSpecial = prevShift.isSpecialShiftForDate(prevDay);
-    final isPrev24h = isPrevSpecial || prevShift.getShiftDurationMinutesForDate(prevDay) >= 20 * 60;
+    final isPrev24h =
+        isPrevSpecial ||
+        prevShift.getShiftDurationMinutesForDate(prevDay) >= 20 * 60;
 
     if (isPrev24h || prevShift.isOvernightForDate(prevDay)) {
       final cutoffStr = prevShift.getCrossMidnightCutoffForDate(prevDay);
@@ -2733,24 +3016,39 @@ class AttendanceProvider with ChangeNotifier {
     return dayOfPunch;
   }
 
-  DateTime getEffectiveDateForRecord(AttendanceRecord rec, CompanyEmployee emp) {
+  DateTime getEffectiveDateForRecord(
+    AttendanceRecord rec,
+    CompanyEmployee emp,
+  ) {
     return getEffectiveDateForPunch(rec.checkIn, emp);
   }
 
-  DateTime? _parseTimeToDateTime(DateTime baseDate, String tStr, WorkShift shift) {
+  DateTime? _parseTimeToDateTime(
+    DateTime baseDate,
+    String tStr,
+    WorkShift shift,
+  ) {
     try {
       final clean = tStr.trim();
       DateTime dt;
-      if (clean.toLowerCase().contains('am') || clean.toLowerCase().contains('pm')) {
+      if (clean.toLowerCase().contains('am') ||
+          clean.toLowerCase().contains('pm')) {
         dt = DateFormat('hh:mm a').parse(clean);
       } else {
         dt = DateFormat('HH:mm').parse(clean);
       }
-      var result = DateTime(baseDate.year, baseDate.month, baseDate.day, dt.hour, dt.minute);
+      var result = DateTime(
+        baseDate.year,
+        baseDate.month,
+        baseDate.day,
+        dt.hour,
+        dt.minute,
+      );
       if (shift.isOvernightForDate(baseDate)) {
         final cutoffStr = shift.getCrossMidnightCutoffForDate(baseDate);
         final cParts = cutoffStr.split(':');
-        final cutoffMins = (int.tryParse(cParts[0]) ?? 3) * 60 +
+        final cutoffMins =
+            (int.tryParse(cParts[0]) ?? 3) * 60 +
             (cParts.length >= 2 ? (int.tryParse(cParts[1]) ?? 0) : 0);
         final mins = dt.hour * 60 + dt.minute;
         if (mins <= cutoffMins) {
@@ -2784,7 +3082,11 @@ class AttendanceProvider with ChangeNotifier {
       } else {
         // Normal pair
         punches.add(_PunchPoint(rec.checkIn, true));
-        if (!isPunchDeleted(emp.id, rec.checkOut!, companyCode: emp.companyCode)) {
+        if (!isPunchDeleted(
+          emp.id,
+          rec.checkOut!,
+          companyCode: emp.companyCode,
+        )) {
           punches.add(_PunchPoint(rec.checkOut!, false));
         }
       }
@@ -2794,26 +3096,33 @@ class AttendanceProvider with ChangeNotifier {
     for (var req in missingPunchReqs) {
       final dur = req.duration;
       if (dur.contains('Clock In:') && dur.contains('Clock Out:')) {
-        final inPart = dur.split('Clock Out:')[0].replaceAll('Clock In:', '').trim();
+        final inPart = dur
+            .split('Clock Out:')[0]
+            .replaceAll('Clock In:', '')
+            .trim();
         final outPart = dur.split('Clock Out:')[1].trim();
         final inDt = _parseTimeToDateTime(date, inPart, shift);
         final outDt = _parseTimeToDateTime(date, outPart, shift);
-        if (inDt != null && !isPunchDeleted(emp.id, inDt, companyCode: emp.companyCode)) {
+        if (inDt != null &&
+            !isPunchDeleted(emp.id, inDt, companyCode: emp.companyCode)) {
           punches.add(_PunchPoint(inDt, true));
         }
-        if (outDt != null && !isPunchDeleted(emp.id, outDt, companyCode: emp.companyCode)) {
+        if (outDt != null &&
+            !isPunchDeleted(emp.id, outDt, companyCode: emp.companyCode)) {
           punches.add(_PunchPoint(outDt, false));
         }
       } else if (dur.contains('Clock In:')) {
         final inPart = dur.replaceAll('Clock In:', '').trim();
         final inDt = _parseTimeToDateTime(date, inPart, shift);
-        if (inDt != null && !isPunchDeleted(emp.id, inDt, companyCode: emp.companyCode)) {
+        if (inDt != null &&
+            !isPunchDeleted(emp.id, inDt, companyCode: emp.companyCode)) {
           punches.add(_PunchPoint(inDt, true));
         }
       } else if (dur.contains('Clock Out:')) {
         final outPart = dur.replaceAll('Clock Out:', '').trim();
         final outDt = _parseTimeToDateTime(date, outPart, shift);
-        if (outDt != null && !isPunchDeleted(emp.id, outDt, companyCode: emp.companyCode)) {
+        if (outDt != null &&
+            !isPunchDeleted(emp.id, outDt, companyCode: emp.companyCode)) {
           punches.add(_PunchPoint(outDt, false));
         }
       } else if (dur.contains('-')) {
@@ -2821,10 +3130,12 @@ class AttendanceProvider with ChangeNotifier {
         if (parts.length == 2) {
           final inDt = _parseTimeToDateTime(date, parts[0].trim(), shift);
           final outDt = _parseTimeToDateTime(date, parts[1].trim(), shift);
-          if (inDt != null && !isPunchDeleted(emp.id, inDt, companyCode: emp.companyCode)) {
+          if (inDt != null &&
+              !isPunchDeleted(emp.id, inDt, companyCode: emp.companyCode)) {
             punches.add(_PunchPoint(inDt, true));
           }
-          if (outDt != null && !isPunchDeleted(emp.id, outDt, companyCode: emp.companyCode)) {
+          if (outDt != null &&
+              !isPunchDeleted(emp.id, outDt, companyCode: emp.companyCode)) {
             punches.add(_PunchPoint(outDt, false));
           }
         }
@@ -2832,7 +3143,8 @@ class AttendanceProvider with ChangeNotifier {
         final match = timeRegex.firstMatch(dur);
         if (match != null) {
           final dt = _parseTimeToDateTime(date, match.group(1)!, shift);
-          if (dt != null && !isPunchDeleted(emp.id, dt, companyCode: emp.companyCode)) {
+          if (dt != null &&
+              !isPunchDeleted(emp.id, dt, companyCode: emp.companyCode)) {
             punches.add(_PunchPoint(dt, null));
           }
         }
@@ -2864,84 +3176,102 @@ class AttendanceProvider with ChangeNotifier {
 
     if (cleanPunches.length == 1) {
       if (cleanPunches[0].isClockIn == false) {
-        reconciled.add(AttendanceRecord(
-          checkIn: cleanPunches[0].time,
-          checkOut: cleanPunches[0].time,
-          employeeId: emp.id,
-          companyCode: emp.companyCode,
-        ));
+        reconciled.add(
+          AttendanceRecord(
+            checkIn: cleanPunches[0].time,
+            checkOut: cleanPunches[0].time,
+            employeeId: emp.id,
+            companyCode: emp.companyCode,
+          ),
+        );
       } else {
-        reconciled.add(AttendanceRecord(
-          checkIn: cleanPunches[0].time,
-          checkOut: null,
-          employeeId: emp.id,
-          companyCode: emp.companyCode,
-        ));
+        reconciled.add(
+          AttendanceRecord(
+            checkIn: cleanPunches[0].time,
+            checkOut: null,
+            employeeId: emp.id,
+            companyCode: emp.companyCode,
+          ),
+        );
       }
       return reconciled;
     }
 
     if (cleanPunches.length % 2 == 0) {
       for (int i = 0; i < cleanPunches.length; i += 2) {
-        reconciled.add(AttendanceRecord(
-          checkIn: cleanPunches[i].time,
-          checkOut: cleanPunches[i + 1].time,
-          employeeId: emp.id,
-          companyCode: emp.companyCode,
-        ));
+        reconciled.add(
+          AttendanceRecord(
+            checkIn: cleanPunches[i].time,
+            checkOut: cleanPunches[i + 1].time,
+            employeeId: emp.id,
+            companyCode: emp.companyCode,
+          ),
+        );
       }
       return reconciled;
     }
 
     // Odd number of punches (> 1):
     if (cleanPunches.first.isClockIn == false) {
-      reconciled.add(AttendanceRecord(
-        checkIn: cleanPunches.first.time,
-        checkOut: cleanPunches.first.time,
-        employeeId: emp.id,
-        companyCode: emp.companyCode,
-      ));
+      reconciled.add(
+        AttendanceRecord(
+          checkIn: cleanPunches.first.time,
+          checkOut: cleanPunches.first.time,
+          employeeId: emp.id,
+          companyCode: emp.companyCode,
+        ),
+      );
       for (int i = 1; i < cleanPunches.length; i += 2) {
         if (i + 1 < cleanPunches.length) {
-          reconciled.add(AttendanceRecord(
-            checkIn: cleanPunches[i].time,
-            checkOut: cleanPunches[i + 1].time,
-            employeeId: emp.id,
-            companyCode: emp.companyCode,
-          ));
+          reconciled.add(
+            AttendanceRecord(
+              checkIn: cleanPunches[i].time,
+              checkOut: cleanPunches[i + 1].time,
+              employeeId: emp.id,
+              companyCode: emp.companyCode,
+            ),
+          );
         } else {
-          reconciled.add(AttendanceRecord(
-            checkIn: cleanPunches[i].time,
-            checkOut: null,
-            employeeId: emp.id,
-            companyCode: emp.companyCode,
-          ));
+          reconciled.add(
+            AttendanceRecord(
+              checkIn: cleanPunches[i].time,
+              checkOut: null,
+              employeeId: emp.id,
+              companyCode: emp.companyCode,
+            ),
+          );
         }
       }
     } else {
       for (int i = 0; i < cleanPunches.length - 1; i += 2) {
-        reconciled.add(AttendanceRecord(
-          checkIn: cleanPunches[i].time,
-          checkOut: cleanPunches[i + 1].time,
-          employeeId: emp.id,
-          companyCode: emp.companyCode,
-        ));
+        reconciled.add(
+          AttendanceRecord(
+            checkIn: cleanPunches[i].time,
+            checkOut: cleanPunches[i + 1].time,
+            employeeId: emp.id,
+            companyCode: emp.companyCode,
+          ),
+        );
       }
       final last = cleanPunches.last;
       if (last.isClockIn == false) {
-        reconciled.add(AttendanceRecord(
-          checkIn: last.time,
-          checkOut: last.time,
-          employeeId: emp.id,
-          companyCode: emp.companyCode,
-        ));
+        reconciled.add(
+          AttendanceRecord(
+            checkIn: last.time,
+            checkOut: last.time,
+            employeeId: emp.id,
+            companyCode: emp.companyCode,
+          ),
+        );
       } else {
-        reconciled.add(AttendanceRecord(
-          checkIn: last.time,
-          checkOut: null,
-          employeeId: emp.id,
-          companyCode: emp.companyCode,
-        ));
+        reconciled.add(
+          AttendanceRecord(
+            checkIn: last.time,
+            checkOut: null,
+            employeeId: emp.id,
+            companyCode: emp.companyCode,
+          ),
+        );
       }
     }
 
@@ -2966,7 +3296,11 @@ class AttendanceProvider with ChangeNotifier {
     }
 
     // 2. Identifier match
-    return matchesEmployeeIdentifier(rec.employeeId, emp, companyCode: rec.companyCode);
+    return matchesEmployeeIdentifier(
+      rec.employeeId,
+      emp,
+      companyCode: rec.companyCode,
+    );
   }
 
   bool matchesEmployeeRequest(Request req, CompanyEmployee emp) {
@@ -2983,10 +3317,18 @@ class AttendanceProvider with ChangeNotifier {
       }
     }
 
-    return matchesEmployeeIdentifier(req.employeeId, emp, companyCode: req.companyCode);
+    return matchesEmployeeIdentifier(
+      req.employeeId,
+      emp,
+      companyCode: req.companyCode,
+    );
   }
 
-  bool matchesEmployeeIdentifier(String? identifier, CompanyEmployee emp, {String? companyCode}) {
+  bool matchesEmployeeIdentifier(
+    String? identifier,
+    CompanyEmployee emp, {
+    String? companyCode,
+  }) {
     if (identifier == null || identifier.trim().isEmpty) return false;
     final cleanTarget = identifier.trim().toLowerCase();
     final cleanId = emp.id.trim().toLowerCase();
@@ -2997,7 +3339,10 @@ class AttendanceProvider with ChangeNotifier {
     // 1. Strict Company Code isolation:
     if (companyCode != null && companyCode.trim().isNotEmpty) {
       final cleanComp = companyCode.trim().toLowerCase();
-      if (comp.isNotEmpty && comp != 'all' && cleanComp != 'all' && cleanComp != comp) {
+      if (comp.isNotEmpty &&
+          comp != 'all' &&
+          cleanComp != 'all' &&
+          cleanComp != comp) {
         return false;
       }
     }
@@ -3024,8 +3369,12 @@ class AttendanceProvider with ChangeNotifier {
     // 4. Company scoped ID match: e.g. "bestenergy_6" vs "6"
     if (comp.isNotEmpty && comp != 'all') {
       if (cleanTarget == '${comp}_$cleanId') return true;
-      if (cleanId.startsWith('${comp}_') && cleanTarget == cleanId.substring(comp.length + 1)) return true;
-      if (cleanTarget.startsWith('${comp}_') && cleanTarget.substring(comp.length + 1) == cleanId) return true;
+      if (cleanId.startsWith('${comp}_') &&
+          cleanTarget == cleanId.substring(comp.length + 1))
+        return true;
+      if (cleanTarget.startsWith('${comp}_') &&
+          cleanTarget.substring(comp.length + 1) == cleanId)
+        return true;
     }
     return false;
   }
@@ -3087,7 +3436,8 @@ class AttendanceProvider with ChangeNotifier {
       final punchMins = parsedTime.hour * 60 + parsedTime.minute;
       final cutoffStr = shift.getCrossMidnightCutoffForDate(shiftDate);
       final cParts = cutoffStr.split(':');
-      final cutoffMins = (int.tryParse(cParts[0]) ?? 3) * 60 +
+      final cutoffMins =
+          (int.tryParse(cParts[0]) ?? 3) * 60 +
           (cParts.length >= 2 ? (int.tryParse(cParts[1]) ?? 0) : 0);
       return punchMins <= cutoffMins;
     } catch (_) {
@@ -3102,8 +3452,10 @@ class AttendanceProvider with ChangeNotifier {
     List<Request>? requestsPool,
     bool includeApprovedMissingPunches = true,
   }) {
-    final baseRecords = recordsPool ??
-        ((emp.id == _employeeId && _currentCompanyCode == emp.companyCode.toLowerCase())
+    final baseRecords =
+        recordsPool ??
+        ((emp.id == _employeeId &&
+                _currentCompanyCode == emp.companyCode.toLowerCase())
             ? _records
             : allCompanyRecords);
 
@@ -3113,10 +3465,16 @@ class AttendanceProvider with ChangeNotifier {
     for (final rec in baseRecords) {
       if (!matchesEmployeeRecord(rec, emp)) continue;
 
-      final checkInDate = DateTime(rec.checkIn.year, rec.checkIn.month, rec.checkIn.day);
+      final checkInDate = DateTime(
+        rec.checkIn.year,
+        rec.checkIn.month,
+        rec.checkIn.day,
+      );
       final checkInShift = getShiftForDate(emp, checkInDate);
       final isCheckInSpecial = checkInShift.isSpecialShiftForDate(checkInDate);
-      final isCheckIn24h = isCheckInSpecial || checkInShift.getShiftDurationMinutesForDate(checkInDate) >= 20 * 60;
+      final isCheckIn24h =
+          isCheckInSpecial ||
+          checkInShift.getShiftDurationMinutesForDate(checkInDate) >= 20 * 60;
 
       // Special 24h / continuous shift handling:
       // If a completed record started on a 24-hour shift, verify it completed before cutoff & within max hours
@@ -3150,20 +3508,24 @@ class AttendanceProvider with ChangeNotifier {
           rawRecords.add(rec);
         } else if (inMatches && !outMatches) {
           // Check-in belongs to targetDate, but checkout belongs to next day (exceeded cutoff)
-          rawRecords.add(AttendanceRecord(
-            checkIn: rec.checkIn,
-            checkOut: null,
-            employeeId: rec.employeeId ?? emp.id,
-            companyCode: rec.companyCode ?? emp.companyCode,
-          ));
+          rawRecords.add(
+            AttendanceRecord(
+              checkIn: rec.checkIn,
+              checkOut: null,
+              employeeId: rec.employeeId ?? emp.id,
+              companyCode: rec.companyCode ?? emp.companyCode,
+            ),
+          );
         } else if (!inMatches && outMatches) {
           // Checkout belongs to targetDate as a punch because it occurred after cutoff
-          rawRecords.add(AttendanceRecord(
-            checkIn: rec.checkOut!,
-            checkOut: null,
-            employeeId: emp.id,
-            companyCode: emp.companyCode,
-          ));
+          rawRecords.add(
+            AttendanceRecord(
+              checkIn: rec.checkOut!,
+              checkOut: null,
+              employeeId: emp.id,
+              companyCode: emp.companyCode,
+            ),
+          );
         }
       }
     }
@@ -3172,9 +3534,11 @@ class AttendanceProvider with ChangeNotifier {
       return rawRecords;
     }
 
-    final baseRequests = requestsPool ??
+    final baseRequests =
+        requestsPool ??
         _allRequestsMap[emp.id] ??
-        ((emp.id == _employeeId && _currentCompanyCode == emp.companyCode.toLowerCase())
+        ((emp.id == _employeeId &&
+                _currentCompanyCode == emp.companyCode.toLowerCase())
             ? requests
             : allCompanyRequests);
 
@@ -3243,7 +3607,9 @@ class AttendanceProvider with ChangeNotifier {
       if (rawRecords.length <= 1) {
         return rawRecords;
       }
-      final hasUnpaired = rawRecords.any((r) => r.checkOut == null || r.checkIn == r.checkOut);
+      final hasUnpaired = rawRecords.any(
+        (r) => r.checkOut == null || r.checkIn == r.checkOut,
+      );
       if (!hasUnpaired) {
         return rawRecords;
       }
@@ -3271,10 +3637,15 @@ class AttendanceProvider with ChangeNotifier {
       if (closure != null && closure.snapshots.containsKey(emp.id)) {
         final snap = closure.snapshots[emp.id]!;
         final empAdjustments = _payrollAdjustments.where((adj) {
-          final matchesEmp = adj.employeeId.trim().toLowerCase() == emp.id.trim().toLowerCase() ||
-              adj.employeeId.trim().toLowerCase() == emp.name.trim().toLowerCase() ||
-              adj.employeeId.trim().toLowerCase() == emp.email.trim().toLowerCase();
-          final matchesMonth = adj.month == yearMonth ||
+          final matchesEmp =
+              adj.employeeId.trim().toLowerCase() ==
+                  emp.id.trim().toLowerCase() ||
+              adj.employeeId.trim().toLowerCase() ==
+                  emp.name.trim().toLowerCase() ||
+              adj.employeeId.trim().toLowerCase() ==
+                  emp.email.trim().toLowerCase();
+          final matchesMonth =
+              adj.month == yearMonth ||
               (adj.date.length >= 7 && adj.date.substring(0, 7) == yearMonth);
           return matchesEmp && matchesMonth;
         }).toList();
@@ -3301,12 +3672,14 @@ class AttendanceProvider with ChangeNotifier {
     // Records for this employee
     final employeeRecords =
         customRecords ??
-        ((emp.id == _employeeId && _currentCompanyCode == emp.companyCode.toLowerCase())
+        ((emp.id == _employeeId &&
+                _currentCompanyCode == emp.companyCode.toLowerCase())
             ? _records
             : allCompanyRecords
-                .where((r) => matchesEmployeeRecord(r, emp))
-                .toList());
-    final employeeRequests = customRequests ??
+                  .where((r) => matchesEmployeeRecord(r, emp))
+                  .toList());
+    final employeeRequests =
+        customRequests ??
         _allRequestsMap[emp.id] ??
         allCompanyRequests
             .where((r) => matchesEmployeeRequest(r, emp))
@@ -3351,7 +3724,11 @@ class AttendanceProvider with ChangeNotifier {
 
       // Skip days before employee start date or after employee end date
       if (empStart != null) {
-        final cleanStart = DateTime(empStart.year, empStart.month, empStart.day);
+        final cleanStart = DateTime(
+          empStart.year,
+          empStart.month,
+          empStart.day,
+        );
         if (cleanDate.isBefore(cleanStart)) {
           continue;
         }
@@ -3392,7 +3769,8 @@ class AttendanceProvider with ChangeNotifier {
       final dayApprovedRequests = employeeRequests
           .where(
             (req) =>
-                req.status == 'Approved' && doesRequestCoverDate(req.date, date),
+                req.status == 'Approved' &&
+                doesRequestCoverDate(req.date, date),
           )
           .toList();
 
@@ -3493,12 +3871,14 @@ class AttendanceProvider with ChangeNotifier {
         shiftEndMins ~/ 60,
         shiftEndMins % 60,
       );
-      if (shiftEnd.isBefore(shiftStart) || shiftEnd.isAtSameMomentAs(shiftStart)) {
+      if (shiftEnd.isBefore(shiftStart) ||
+          shiftEnd.isAtSameMomentAs(shiftStart)) {
         shiftEnd = shiftEnd.add(const Duration(days: 1));
       }
 
       final isToday = DateUtils.isSameDay(date, DateTime.now());
-      final hasUnexcusedMissedPunch = !hasApprovedMissingPunch &&
+      final hasUnexcusedMissedPunch =
+          !hasApprovedMissingPunch &&
           hasRecord &&
           dayRecords.any((rec) {
             if (rec.checkIn == rec.checkOut) return true;
@@ -3578,8 +3958,12 @@ class AttendanceProvider with ChangeNotifier {
           dayDelay = 0;
           dayEarlyExit = 0;
           dayDuty = dayActualMinutes > shiftDur ? shiftDur : dayActualMinutes;
-          dayExtra = dayActualMinutes > shiftDur ? (dayActualMinutes - shiftDur) : 0;
-          if (group.nightOvertimeAllowed && dayExtra > 0 && dayRecords.isNotEmpty) {
+          dayExtra = dayActualMinutes > shiftDur
+              ? (dayActualMinutes - shiftDur)
+              : 0;
+          if (group.nightOvertimeAllowed &&
+              dayExtra > 0 &&
+              dayRecords.isNotEmpty) {
             final lastRec = dayRecords.last;
             final lastOut = lastRec.checkOut ?? lastRec.checkIn;
             final extraStart = lastOut.subtract(Duration(minutes: dayExtra));
@@ -3589,7 +3973,9 @@ class AttendanceProvider with ChangeNotifier {
           final sorted = List<AttendanceRecord>.from(dayRecords)
             ..sort((a, b) => a.checkIn.compareTo(b.checkIn));
 
-          final shiftRecords = sorted.where((r) => r.checkIn.isBefore(shiftEnd)).toList();
+          final shiftRecords = sorted
+              .where((r) => r.checkIn.isBefore(shiftEnd))
+              .toList();
           if (shiftRecords.isNotEmpty) {
             final firstRec = shiftRecords.first;
             final delay = firstRec.checkIn.difference(shiftStart).inMinutes;
@@ -3599,7 +3985,9 @@ class AttendanceProvider with ChangeNotifier {
 
             final lastRec = shiftRecords.last;
             if (lastRec.checkOut != null) {
-              final earlyExit = shiftEnd.difference(lastRec.checkOut!).inMinutes;
+              final earlyExit = shiftEnd
+                  .difference(lastRec.checkOut!)
+                  .inMinutes;
               if (earlyExit > shift.earlyExit) {
                 dayEarlyExit = earlyExit;
               }
@@ -3661,15 +4049,19 @@ class AttendanceProvider with ChangeNotifier {
               final nextIn = sorted[i + 1].checkIn;
               if (currentOut != null && nextIn.isAfter(currentOut)) {
                 // If the gap starts at or after shiftEnd, it's outside shift hours (e.g. night overtime gap)
-                if (currentOut.isAfter(shiftEnd) || currentOut.isAtSameMomentAs(shiftEnd)) {
+                if (currentOut.isAfter(shiftEnd) ||
+                    currentOut.isAtSameMomentAs(shiftEnd)) {
                   continue;
                 }
                 // If the employee does not return before shiftEnd, their departure is handled by Early Exit
-                if (nextIn.isAfter(shiftEnd) || nextIn.isAtSameMomentAs(shiftEnd)) {
+                if (nextIn.isAfter(shiftEnd) ||
+                    nextIn.isAtSameMomentAs(shiftEnd)) {
                   continue;
                 }
 
-                final gapStart = currentOut.isAfter(shiftStart) ? currentOut : shiftStart;
+                final gapStart = currentOut.isAfter(shiftStart)
+                    ? currentOut
+                    : shiftStart;
                 final gapEnd = nextIn.isBefore(shiftEnd) ? nextIn : shiftEnd;
                 if (!gapEnd.isAfter(gapStart)) continue;
 
@@ -3784,7 +4176,9 @@ class AttendanceProvider with ChangeNotifier {
             }
           }
         } else if (isWorkingDay && !hasFullDayLeave && !isHoliday) {
-          final shiftRecords = dayRecords.where((r) => r.checkIn.isBefore(shiftEnd)).toList();
+          final shiftRecords = dayRecords
+              .where((r) => r.checkIn.isBefore(shiftEnd))
+              .toList();
           if (shiftRecords.isEmpty && dayRecords.isNotEmpty) {
             // Employee only had punches after shift hours, full shift was missed
             dayDeficit = shiftDur;
@@ -3817,7 +4211,10 @@ class AttendanceProvider with ChangeNotifier {
           daysWorked++;
         }
         // Missed punch: do not calculate attendance, deficit is full shift time
-        if (isWorkingDay && !hasFullDayLeave && !isHoliday && !date.isAfter(DateTime.now())) {
+        if (isWorkingDay &&
+            !hasFullDayLeave &&
+            !isHoliday &&
+            !date.isAfter(DateTime.now())) {
           final shiftDur = shift.getShiftDurationMinutesForDate(date);
           int dayDeficit = shiftDur;
           if (approvedHourlyMinutes > 0) {
@@ -3855,10 +4252,13 @@ class AttendanceProvider with ChangeNotifier {
     // Monthly additions & deductions for this employee in this target month
     final targetMonthStr = DateFormat('yyyy-MM').format(targetMonth);
     final empAdjustments = _payrollAdjustments.where((adj) {
-      final matchesEmp = adj.employeeId.trim().toLowerCase() == emp.id.trim().toLowerCase() ||
-          adj.employeeId.trim().toLowerCase() == emp.name.trim().toLowerCase() ||
+      final matchesEmp =
+          adj.employeeId.trim().toLowerCase() == emp.id.trim().toLowerCase() ||
+          adj.employeeId.trim().toLowerCase() ==
+              emp.name.trim().toLowerCase() ||
           adj.employeeId.trim().toLowerCase() == emp.email.trim().toLowerCase();
-      final matchesMonth = adj.month == targetMonthStr ||
+      final matchesMonth =
+          adj.month == targetMonthStr ||
           (adj.date.length >= 7 && adj.date.substring(0, 7) == targetMonthStr);
       return matchesEmp && matchesMonth;
     }).toList();
@@ -3876,8 +4276,12 @@ class AttendanceProvider with ChangeNotifier {
         ? (config.insuranceSalary > 0 ? config.insuranceSalary : basicSalary)
         : 0.0;
     // 5% employee deduction, 12% employer contribution (only for show)
-    final double insuranceEmployee = hasInsurance ? (insuranceSalary * 0.05) : 0.0;
-    final double insuranceCompany = hasInsurance ? (insuranceSalary * 0.12) : 0.0;
+    final double insuranceEmployee = hasInsurance
+        ? (insuranceSalary * 0.05)
+        : 0.0;
+    final double insuranceCompany = hasInsurance
+        ? (insuranceSalary * 0.12)
+        : 0.0;
 
     double effectiveFoodAllowance = foodAllowance;
     double effectiveTransportationAllowance = transportationAllowance;
@@ -3886,7 +4290,11 @@ class AttendanceProvider with ChangeNotifier {
     if (empStart != null) {
       final cleanStart = DateTime(empStart.year, empStart.month, empStart.day);
       final monthStart = DateTime(targetMonth.year, targetMonth.month, 1);
-      final monthEnd = DateTime(targetMonth.year, targetMonth.month, daysInMonth);
+      final monthEnd = DateTime(
+        targetMonth.year,
+        targetMonth.month,
+        daysInMonth,
+      );
 
       if (cleanStart.isAfter(monthEnd)) {
         effectiveFoodAllowance = 0.0;
@@ -3903,7 +4311,11 @@ class AttendanceProvider with ChangeNotifier {
     if (empEnd != null) {
       final cleanEnd = DateTime(empEnd.year, empEnd.month, empEnd.day);
       final monthStart = DateTime(targetMonth.year, targetMonth.month, 1);
-      final monthEnd = DateTime(targetMonth.year, targetMonth.month, daysInMonth);
+      final monthEnd = DateTime(
+        targetMonth.year,
+        targetMonth.month,
+        daysInMonth,
+      );
 
       if (cleanEnd.isBefore(monthStart)) {
         effectiveFoodAllowance = 0.0;
@@ -3912,11 +4324,15 @@ class AttendanceProvider with ChangeNotifier {
       } else if (cleanEnd.isBefore(monthEnd)) {
         final factor = (cleanEnd.day / daysInMonth).clamp(0.0, 1.0);
         effectiveFoodAllowance = effectiveFoodAllowance * factor;
-        effectiveTransportationAllowance = effectiveTransportationAllowance * factor;
+        effectiveTransportationAllowance =
+            effectiveTransportationAllowance * factor;
         effectiveOtherAllowance = effectiveOtherAllowance * factor;
       }
     }
-    final effectiveTotalAllowances = effectiveFoodAllowance + effectiveTransportationAllowance + effectiveOtherAllowance;
+    final effectiveTotalAllowances =
+        effectiveFoodAllowance +
+        effectiveTransportationAllowance +
+        effectiveOtherAllowance;
 
     final double incrementalSalary =
         salaryCalcByDay +
@@ -3925,8 +4341,10 @@ class AttendanceProvider with ChangeNotifier {
         monthlyAdditions;
 
     // 5% insurance deduction decreases final net salary
-    final double employeeInsuranceDeduction = (daysWorked > 0 || salaryCalcByDay > 0) ? insuranceEmployee : 0.0;
-    final double decrementalSalary = attendanceDeficit +
+    final double employeeInsuranceDeduction =
+        (daysWorked > 0 || salaryCalcByDay > 0) ? insuranceEmployee : 0.0;
+    final double decrementalSalary =
+        attendanceDeficit +
         totalPenalties +
         monthlyDeductions +
         employeeInsuranceDeduction +
@@ -3980,7 +4398,9 @@ class AttendanceProvider with ChangeNotifier {
         for (var item in list) {
           if (item is Map<String, dynamic>) {
             final c = PayrollMonthClosure.fromMap(
-                item, item['id']?.toString() ?? '');
+              item,
+              item['id']?.toString() ?? '',
+            );
             if (c.companyCode.isEmpty || c.companyCode.toLowerCase() == code) {
               _payrollClosures.add(c);
             }
@@ -3998,8 +4418,9 @@ class AttendanceProvider with ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       final code = _currentCompanyCode.toLowerCase();
       final list = _payrollClosures
-          .where((c) =>
-              c.companyCode.isEmpty || c.companyCode.toLowerCase() == code)
+          .where(
+            (c) => c.companyCode.isEmpty || c.companyCode.toLowerCase() == code,
+          )
           .map((c) => c.toMap())
           .toList();
       await prefs.setString('payroll_closures_cache_$code', jsonEncode(list));
@@ -4081,8 +4502,9 @@ class AttendanceProvider with ChangeNotifier {
     final updated = PayrollMonthClosure(
       id: existing.id.contains('_') ? existing.id : '${code}_$ym',
       yearMonth: existing.yearMonth,
-      companyCode:
-          existing.companyCode.isNotEmpty ? existing.companyCode : code,
+      companyCode: existing.companyCode.isNotEmpty
+          ? existing.companyCode
+          : code,
       isClosed: false,
       closedAt: existing.closedAt,
       closedBy: existing.closedBy,
@@ -4127,7 +4549,9 @@ class AttendanceProvider with ChangeNotifier {
       return;
     }
 
-    final existingIdx = _payrollAdjustments.indexWhere((a) => a.id == adjustment.id);
+    final existingIdx = _payrollAdjustments.indexWhere(
+      (a) => a.id == adjustment.id,
+    );
     if (existingIdx != -1) {
       _payrollAdjustments[existingIdx] = adjustment;
     } else {
@@ -4144,7 +4568,9 @@ class AttendanceProvider with ChangeNotifier {
   Future<void> deletePayrollAdjustment(String id) async {
     final adj = _payrollAdjustments.where((a) => a.id == id).firstOrNull;
     if (adj != null && isMonthClosedStr(adj.month)) {
-      debugPrint('Cannot delete payroll adjustment for closed month ${adj.month}');
+      debugPrint(
+        'Cannot delete payroll adjustment for closed month ${adj.month}',
+      );
       return;
     }
 
@@ -4157,14 +4583,307 @@ class AttendanceProvider with ChangeNotifier {
     }
   }
 
-  List<PayrollAdjustment> getAdjustmentsForEmployee(String empId, DateTime targetMonth) {
+  List<PayrollAdjustment> getAdjustmentsForEmployee(
+    String empId,
+    DateTime targetMonth,
+  ) {
     final targetMonthStr = DateFormat('yyyy-MM').format(targetMonth);
     return _payrollAdjustments.where((adj) {
-      final matchesEmp = adj.employeeId.trim().toLowerCase() == empId.trim().toLowerCase();
-      final matchesMonth = adj.month == targetMonthStr ||
+      final matchesEmp =
+          adj.employeeId.trim().toLowerCase() == empId.trim().toLowerCase();
+      final matchesMonth =
+          adj.month == targetMonthStr ||
           (adj.date.length >= 7 && adj.date.substring(0, 7) == targetMonthStr);
       return matchesEmp && matchesMonth;
     }).toList();
+  }
+
+  // --- KPI Configuration, Evaluations & Scorecards ---
+  KpiConfig get kpiConfig =>
+      (_kpiConfig != null &&
+              _kpiConfig!.companyCode.toLowerCase() ==
+                  _currentCompanyCode.toLowerCase())
+          ? _kpiConfig!
+          : KpiConfig.defaults(_currentCompanyCode);
+
+  List<KpiEvaluation> get kpiEvaluations => List.unmodifiable(_kpiEvaluations);
+
+  bool get canEvaluateTeam {
+    final emp = currentEmployee;
+    if (emp == null) return isSuperAdmin;
+    if (isSuperAdmin || isHRManager || emp.role.toLowerCase() == 'supervisor') {
+      return true;
+    }
+    return _structures.any((s) => s.supervisorId == emp.id);
+  }
+
+  KpiEvaluation? getKpiEvaluationFor(String employeeId, DateTime month) {
+    final ym = DateFormat('yyyy-MM').format(month);
+    for (final ev in _kpiEvaluations) {
+      if (ev.employeeId == employeeId && ev.yearMonth == ym) {
+        return ev;
+      }
+    }
+    return null;
+  }
+
+  Future<void> saveKpiConfig(KpiConfig config) async {
+    final scoped = config.copyWith(
+      companyCode: _currentCompanyCode.trim().toLowerCase(),
+      updatedAt: DateTime.now(),
+    );
+    _kpiConfig = scoped;
+    notifyListeners();
+    if (_firebaseService.isAvailable) {
+      await _firebaseService.saveKpiConfig(scoped);
+    }
+  }
+
+  Future<void> saveKpiEvaluation(KpiEvaluation evaluation) async {
+    final compCode = evaluation.companyCode.trim().isNotEmpty
+        ? evaluation.companyCode.trim().toLowerCase()
+        : _currentCompanyCode.trim().toLowerCase();
+    final docId = KpiEvaluation.buildDocId(
+      compCode,
+      evaluation.yearMonth,
+      evaluation.employeeId,
+    );
+    final normalized = KpiEvaluation(
+      id: docId,
+      companyCode: compCode,
+      yearMonth: evaluation.yearMonth,
+      employeeId: evaluation.employeeId,
+      structureId: evaluation.structureId,
+      evaluatorId: evaluation.evaluatorId,
+      evaluatorName: evaluation.evaluatorName,
+      ratings: evaluation.ratings,
+      overallRating: KpiEvaluation.computeOverallPercent(evaluation.ratings),
+      strengths: evaluation.strengths,
+      improvements: evaluation.improvements,
+      comment: evaluation.comment,
+      updatedAt: DateTime.now(),
+    );
+    final idx = _kpiEvaluations.indexWhere(
+      (e) =>
+          e.employeeId == normalized.employeeId &&
+          e.yearMonth == normalized.yearMonth,
+    );
+    if (idx != -1) {
+      _kpiEvaluations[idx] = normalized;
+    } else {
+      _kpiEvaluations.add(normalized);
+    }
+    notifyListeners();
+    if (_firebaseService.isAvailable) {
+      await _firebaseService.saveKpiEvaluation(normalized);
+    }
+  }
+
+  /// Computes full KPI scorecards for active employees in [month].
+  /// Intended for Web/Windows HR Dashboard (never called on mobile startup).
+  List<EmployeeKpiScorecard> computeKpiScorecards(DateTime month) {
+    final cfg = kpiConfig;
+    final structMap = {for (final s in _structures) s.id: s.name};
+    final groupMap = {for (final g in _groups) g.id: g};
+    final yearMonth = DateFormat('yyyy-MM').format(month);
+    final firstDay = DateTime(month.year, month.month, 1);
+    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+    final now = DateTime.now();
+    final cutoffDay = (month.year == now.year && month.month == now.month)
+        ? now.day
+        : (DateTime(month.year, month.month, 1).isAfter(now) ? 0 : daysInMonth);
+
+    final scorecards = <EmployeeKpiScorecard>[];
+    for (final emp in employees) {
+      if (isSystemAdminAccount(emp) || emp.disabled) continue;
+
+      final payroll = generatePayrollReport(emp, month, bypassSnapshot: true);
+      final structName = emp.structureId != null
+          ? (structMap[emp.structureId!] ?? '-')
+          : '-';
+      final activeGroup = emp.groupId != null ? groupMap[emp.groupId!] : null;
+      final groupName = activeGroup?.name ?? '-';
+
+      final empRecords = (emp.id == currentEmployee?.id &&
+              (emp.companyCode.isEmpty ||
+                  emp.companyCode.toLowerCase() ==
+                      _currentCompanyCode.toLowerCase()))
+          ? _records
+          : _allCompanyRecords.where((r) => matchesEmployeeRecord(r, emp)).toList();
+      final empRequests = _allCompanyRequests
+          .where((r) => matchesEmployeeRequest(r, emp))
+          .toList();
+
+      int scheduledDays = 0;
+      int presentDays = 0;
+      int absentDays = 0;
+      int leaveDays = 0;
+      int delayCount = 0;
+      int delayMinutes = 0;
+      int earlyExitCount = 0;
+      int earlyExitMinutes = 0;
+      double requiredHours = 0.0;
+      double actualHours = 0.0;
+      double penaltyDays = 0.0;
+
+      final startLimit = parseFlexibleDate(emp.startDate);
+
+      for (int day = 1; day <= cutoffDay; day++) {
+        final date = DateTime(month.year, month.month, day);
+        if (startLimit != null && date.isBefore(startLimit)) continue;
+
+        final shift = getShiftForDate(emp, date);
+        final isHoliday = _holidays.any((h) {
+          if (h.groupIds.isNotEmpty &&
+              (emp.groupId == null || !h.groupIds.contains(emp.groupId))) {
+            return false;
+          }
+          final hFrom = parseFlexibleDate(h.fromDate);
+          final hTo = parseFlexibleDate(h.toDate) ?? hFrom;
+          if (hFrom == null || hTo == null) return false;
+          return !date.isBefore(hFrom) && !date.isAfter(hTo);
+        });
+        final isWorkingDay = !isHoliday &&
+            shift.workingDays.contains(date.weekday);
+
+        // Check approved daily leave
+        final hasDailyLeave = empRequests.any((r) {
+          final st = r.status.toLowerCase();
+          if (st != 'approved') return false;
+          final tp = r.type.toLowerCase();
+          final isDaily = tp.contains('annual') ||
+              tp.contains('sick') ||
+              tp.contains('unpaid') ||
+              tp.contains('emergency') ||
+              tp.contains('leave');
+          if (!isDaily || tp.contains('hour')) return false;
+          return doesRequestCoverDate(r.date, date);
+        });
+
+        final dayRecords = empRecords.where((r) {
+          return r.checkIn.year == date.year &&
+              r.checkIn.month == date.month &&
+              r.checkIn.day == date.day;
+        }).toList();
+
+        if (!isWorkingDay) {
+          for (final rec in dayRecords) {
+            if (rec.checkOut != null) {
+              actualHours +=
+                  rec.checkOut!.difference(rec.checkIn).inMinutes / 60.0;
+            }
+          }
+          continue;
+        }
+
+        scheduledDays++;
+        DateTime? shiftStart;
+        DateTime? shiftEnd;
+        double shiftHrs = 8.0;
+        final sParts = shift.startTime.split(':');
+        final eParts = shift.endTime.split(':');
+        if (sParts.length >= 2 && eParts.length >= 2) {
+          final sH = int.tryParse(sParts[0]) ?? 9;
+          final sM = int.tryParse(sParts[1]) ?? 0;
+          final eH = int.tryParse(eParts[0]) ?? 17;
+          final eM = int.tryParse(eParts[1]) ?? 0;
+          shiftStart = DateTime(date.year, date.month, date.day, sH, sM);
+          shiftEnd = DateTime(date.year, date.month, date.day, eH, eM);
+          if (!shiftEnd.isAfter(shiftStart)) {
+            shiftEnd = shiftEnd.add(const Duration(days: 1));
+          }
+          final mins = shiftEnd.difference(shiftStart).inMinutes;
+          if (mins > 0) shiftHrs = mins / 60.0;
+        }
+        requiredHours += shiftHrs;
+
+        if (hasDailyLeave) {
+          leaveDays++;
+          actualHours += shiftHrs;
+          continue;
+        }
+
+        if (dayRecords.isEmpty) {
+          absentDays++;
+          continue;
+        }
+
+        presentDays++;
+        dayRecords.sort((a, b) => a.checkIn.compareTo(b.checkIn));
+        final firstIn = dayRecords.first.checkIn;
+        final lastOut = dayRecords
+            .where((r) => r.checkOut != null)
+            .map((r) => r.checkOut!)
+            .fold<DateTime?>(
+              null,
+              (prev, dt) => (prev == null || dt.isAfter(prev)) ? dt : prev,
+            );
+
+        for (final rec in dayRecords) {
+          if (rec.checkOut != null) {
+            actualHours +=
+                rec.checkOut!.difference(rec.checkIn).inMinutes / 60.0;
+          }
+        }
+
+        // Delay & early exit calculation using shift forgiveness rules
+        if (shiftStart != null && shiftEnd != null) {
+          final lateMins = firstIn.difference(shiftStart).inMinutes;
+          if (lateMins > shift.forgivenessOfDelay) {
+            delayCount++;
+            delayMinutes += lateMins;
+          }
+          if (lastOut != null) {
+            final earlyMins = shiftEnd.difference(lastOut).inMinutes;
+            if (earlyMins > shift.earlyExit) {
+              earlyExitCount++;
+              earlyExitMinutes += earlyMins;
+            }
+          }
+        }
+      }
+
+      if (payroll.monthlyPenalties > 0 && payroll.basicSalary > 0) {
+        final dailyRate = payroll.basicSalary / 30.0;
+        if (dailyRate > 0) {
+          penaltyDays = payroll.monthlyPenalties / dailyRate;
+        }
+      }
+
+      final eval = _kpiEvaluations
+          .where((e) => e.employeeId == emp.id && e.yearMonth == yearMonth)
+          .firstOrNull;
+
+      scorecards.add(
+        KpiCalculator.computeEmployeeScorecard(
+          employee: emp,
+          structureName: structName,
+          groupName: groupName,
+          month: firstDay,
+          config: cfg,
+          scheduledDays: scheduledDays,
+          presentDays: presentDays,
+          absentDays: absentDays,
+          leaveDays: leaveDays,
+          delayCount: delayCount,
+          delayMinutes: delayMinutes,
+          earlyExitCount: earlyExitCount,
+          earlyExitMinutes: earlyExitMinutes,
+          penaltyDays: penaltyDays,
+          requiredHours: requiredHours,
+          actualHours: actualHours > 0 ? actualHours : payroll.workingHours,
+          deficitHours: payroll.attendanceDeficitHours,
+          overtimeHours: payroll.overtimeHours,
+          basicSalary: payroll.basicSalary,
+          salaryCurrency: payroll.currency,
+          hasInsurance: payroll.hasInsurance,
+          evaluation: eval,
+        ),
+      );
+    }
+
+    scorecards.sort((a, b) => b.finalScore.compareTo(a.finalScore));
+    return scorecards;
   }
 
   void recalculateAllStats() {
@@ -4206,7 +4925,10 @@ class AttendanceProvider with ChangeNotifier {
     final Set<String> contactIds = {};
 
     final userRole = currentUser.role.trim().toLowerCase();
-    if (userRole == 'hr' || userRole == 'admin' || userRole == 'super_admin' || userRole == 'superadmin') {
+    if (userRole == 'hr' ||
+        userRole == 'admin' ||
+        userRole == 'super_admin' ||
+        userRole == 'superadmin') {
       contacts = _employees.where((e) => e.id != currentUser.id).toList();
       for (var c in contacts) {
         contactIds.add(c.id);
@@ -4344,8 +5066,8 @@ class AttendanceProvider with ChangeNotifier {
 
     if (_firebaseService.isAvailable) {
       try {
-        final existingRoomContacts =
-            await _firebaseService.getUserChatContactIds(currentUser.id);
+        final existingRoomContacts = await _firebaseService
+            .getUserChatContactIds(currentUser.id);
         for (var cId in existingRoomContacts) {
           _chatRoomContactIds.add(cId);
           ensureChatLoaded(cId);
@@ -4379,24 +5101,35 @@ class AttendanceProvider with ChangeNotifier {
     if (match.name.isNotEmpty) candidateIds.add(match.name.toLowerCase());
     if (match.email.isNotEmpty) candidateIds.add(match.email.toLowerCase());
 
-    final cleanComp = (match.companyCode.isNotEmpty ? match.companyCode : _currentCompanyCode).trim().toLowerCase();
+    final cleanComp =
+        (match.companyCode.isNotEmpty ? match.companyCode : _currentCompanyCode)
+            .trim()
+            .toLowerCase();
 
     // 1. If requesting current user and in-memory records are present
-    if (candidateIds.contains(_employeeId.toLowerCase()) && _records.isNotEmpty) {
+    if (candidateIds.contains(_employeeId.toLowerCase()) &&
+        _records.isNotEmpty) {
       return _records;
     }
 
     // 2. Direct Firestore query across candidate identifiers
     if (_firebaseService.isAvailable) {
       for (final idToTry in candidateIds) {
-        final fetched = await _firebaseService.getUserRecords(idToTry, companyCode: cleanComp);
+        final fetched = await _firebaseService.getUserRecords(
+          idToTry,
+          companyCode: cleanComp,
+        );
         if (fetched.isNotEmpty) {
-          final scoped = fetched.where((r) =>
-              cleanComp.isEmpty ||
-              cleanComp == 'all' ||
-              r.companyCode == null ||
-              r.companyCode!.isEmpty ||
-              r.companyCode!.trim().toLowerCase() == cleanComp).toList();
+          final scoped = fetched
+              .where(
+                (r) =>
+                    cleanComp.isEmpty ||
+                    cleanComp == 'all' ||
+                    r.companyCode == null ||
+                    r.companyCode!.isEmpty ||
+                    r.companyCode!.trim().toLowerCase() == cleanComp,
+              )
+              .toList();
           if (scoped.isNotEmpty) {
             _mergeCompanyRecords(scoped);
             return scoped;
@@ -4407,9 +5140,11 @@ class AttendanceProvider with ChangeNotifier {
 
     // 3. Check in-memory company records
     final fromAll = allCompanyRecords
-        .where((r) =>
-            r.employeeId != null &&
-            candidateIds.contains(r.employeeId!.trim().toLowerCase()))
+        .where(
+          (r) =>
+              r.employeeId != null &&
+              candidateIds.contains(r.employeeId!.trim().toLowerCase()),
+        )
         .toList();
     if (fromAll.isNotEmpty) {
       return fromAll;
@@ -4465,7 +5200,10 @@ class AttendanceProvider with ChangeNotifier {
       orElse: () => CompanyEmployee(id: '', name: '', email: '', position: ''),
     );
 
-    final cleanComp = (match.companyCode.isNotEmpty ? match.companyCode : _currentCompanyCode).trim().toLowerCase();
+    final cleanComp =
+        (match.companyCode.isNotEmpty ? match.companyCode : _currentCompanyCode)
+            .trim()
+            .toLowerCase();
 
     final candidateIds = <String>{cleanId.toLowerCase()};
     if (match.id.isNotEmpty) candidateIds.add(match.id.toLowerCase());
@@ -4474,7 +5212,10 @@ class AttendanceProvider with ChangeNotifier {
 
     if (_firebaseService.isAvailable) {
       for (final idToTry in candidateIds) {
-        final fetched = await _firebaseService.getUserRequests(idToTry, companyCode: cleanComp);
+        final fetched = await _firebaseService.getUserRequests(
+          idToTry,
+          companyCode: cleanComp,
+        );
         if (fetched.isNotEmpty) {
           final scoped = fetched.where((r) {
             if (isMockRequestId(r.id, r.date, r.type)) return false;
@@ -4491,9 +5232,11 @@ class AttendanceProvider with ChangeNotifier {
     }
 
     final fromAll = allCompanyRequests
-        .where((r) =>
-            r.employeeId != null &&
-            candidateIds.contains(r.employeeId!.trim().toLowerCase()))
+        .where(
+          (r) =>
+              r.employeeId != null &&
+              candidateIds.contains(r.employeeId!.trim().toLowerCase()),
+        )
         .toList();
     if (fromAll.isNotEmpty) {
       _allRequestsMap[cleanId] = fromAll;
@@ -4601,7 +5344,8 @@ class AttendanceProvider with ChangeNotifier {
   }
 
   Future<void> updatePassword(dynamic oldOrNew, [dynamic newPass]) async {
-    final newPassword = (newPass != null ? newPass.toString() : oldOrNew.toString()).trim();
+    final newPassword =
+        (newPass != null ? newPass.toString() : oldOrNew.toString()).trim();
     final emp = currentEmployee;
     if (emp != null && newPassword.isNotEmpty) {
       final updated = emp.copyWith(password: newPassword);
@@ -4691,7 +5435,9 @@ class AttendanceProvider with ChangeNotifier {
     final durStr = req.duration.trim().toLowerCase();
 
     // 1. Direct hours check: e.g. "4 hours", "8 hrs", "8h"
-    final hourMatch = RegExp(r'(\d+(?:\.\d+)?)\s*(?:hour|hr|h\b)').firstMatch(durStr);
+    final hourMatch = RegExp(
+      r'(\d+(?:\.\d+)?)\s*(?:hour|hr|h\b)',
+    ).firstMatch(durStr);
     if (hourMatch != null) {
       final h = double.tryParse(hourMatch.group(1)!);
       if (h != null && h > 0) return h;
@@ -4862,7 +5608,8 @@ class AttendanceProvider with ChangeNotifier {
 
     // Check if the submitter is an HR manager, Admin, or Super Admin
     final current = currentEmployee;
-    final isSubmitterHR = isHRManager ||
+    final isSubmitterHR =
+        isHRManager ||
         isSuperAdmin ||
         isSystemAdminAccount(current) ||
         isEmployeeHROrAdmin(current) ||
@@ -4925,15 +5672,20 @@ class AttendanceProvider with ChangeNotifier {
 
       if (!isTopManager) {
         // Find employee to check their structure supervisor
-        final emp = _employees.where((e) => e.id == empId).firstOrNull ?? currentEmployee;
+        final emp =
+            _employees.where((e) => e.id == empId).firstOrNull ??
+            currentEmployee;
         String? structureSupervisorId;
         if (emp?.structureId != null && emp!.structureId!.isNotEmpty) {
-          final struct = _structures.where((s) => s.id == emp.structureId).firstOrNull;
+          final struct = _structures
+              .where((s) => s.id == emp.structureId)
+              .firstOrNull;
           structureSupervisorId = struct?.supervisorId;
         }
 
         // Check if structure has an active supervisor who is not the submitter
-        final hasSupervisor = structureSupervisorId != null &&
+        final hasSupervisor =
+            structureSupervisorId != null &&
             structureSupervisorId.isNotEmpty &&
             structureSupervisorId != empId &&
             _employees.any((e) => e.id == structureSupervisorId) &&
@@ -4945,7 +5697,10 @@ class AttendanceProvider with ChangeNotifier {
           (e) => (e.role == 'hr' || e.role == 'admin') && e.id != empId,
         );
 
-        final isSubmitterSupervisor = (current?.role.toLowerCase() == 'supervisor' || _role.toLowerCase() == 'supervisor') && empId != submitterId;
+        final isSubmitterSupervisor =
+            (current?.role.toLowerCase() == 'supervisor' ||
+                _role.toLowerCase() == 'supervisor') &&
+            empId != submitterId;
 
         if (isSubmitterSupervisor) {
           // If supervisor is submitting for subordinate, supervisor already approved it
@@ -5024,11 +5779,19 @@ class AttendanceProvider with ChangeNotifier {
     notifyListeners();
 
     if (_firebaseService.isAvailable) {
-      await _firebaseService.saveRequest(empId, newReq, companyCode: reqCompany);
+      await _firebaseService.saveRequest(
+        empId,
+        newReq,
+        companyCode: reqCompany,
+      );
     }
 
     if (status == 'Approved') {
-      await _adjustAnnualLeaveBalance(request: newReq, empId: empId, isApproval: true);
+      await _adjustAnnualLeaveBalance(
+        request: newReq,
+        empId: empId,
+        isApproval: true,
+      );
       recalculateAllStats();
     }
 
@@ -5055,7 +5818,8 @@ class AttendanceProvider with ChangeNotifier {
         empId = found.employeeId!;
       }
     }
-    final targetReq = _allCompanyRequests.where((r) => r.id == rId).firstOrNull ??
+    final targetReq =
+        _allCompanyRequests.where((r) => r.id == rId).firstOrNull ??
         _allRequestsMap[empId]?.where((r) => r.id == rId).firstOrNull;
 
     if (targetReq != null && isDateStringInClosedMonth(targetReq.date)) {
@@ -5071,14 +5835,26 @@ class AttendanceProvider with ChangeNotifier {
     notifyListeners();
 
     if (_firebaseService.isAvailable) {
-      await _firebaseService.deleteRequest(empId, rId, companyCode: targetReq?.companyCode);
+      await _firebaseService.deleteRequest(
+        empId,
+        rId,
+        companyCode: targetReq?.companyCode,
+      );
       if (empId != _employeeId) {
-        await _firebaseService.deleteRequest(_employeeId, rId, companyCode: _currentCompanyCode);
+        await _firebaseService.deleteRequest(
+          _employeeId,
+          rId,
+          companyCode: _currentCompanyCode,
+        );
       }
     }
 
     if (targetReq != null && targetReq.status == 'Approved') {
-      await _adjustAnnualLeaveBalance(request: targetReq, empId: empId, isApproval: false);
+      await _adjustAnnualLeaveBalance(
+        request: targetReq,
+        empId: empId,
+        isApproval: false,
+      );
     }
   }
 
@@ -5102,7 +5878,8 @@ class AttendanceProvider with ChangeNotifier {
       }
     }
 
-    final isHR = isHRManager ||
+    final isHR =
+        isHRManager ||
         isSuperAdmin ||
         isEmployeeHROrAdmin(currentEmployee) ||
         currentEmployee?.role == 'hr' ||
@@ -5110,11 +5887,14 @@ class AttendanceProvider with ChangeNotifier {
         canEditCompanyInfo;
     final isSupervisor = currentEmployee?.role == 'supervisor';
 
-    final existing = _allCompanyRequests.where((r) => r.id == reqId).firstOrNull ??
+    final existing =
+        _allCompanyRequests.where((r) => r.id == reqId).firstOrNull ??
         _allRequestsMap[empId]?.where((r) => r.id == reqId).firstOrNull;
 
     if (existing != null && isDateStringInClosedMonth(existing.date)) {
-      debugPrint('Cannot update request status for closed month: ${existing.date}');
+      debugPrint(
+        'Cannot update request status for closed month: ${existing.date}',
+      );
       return;
     }
     final oldStatus = existing?.status;
@@ -5151,7 +5931,10 @@ class AttendanceProvider with ChangeNotifier {
       );
 
       // If supervisor approves a request in 'Pending Supervisor' (or 'Pending')
-      if (isSupervisor && !isHR && (existing?.status == 'Pending Supervisor' || existing?.status == 'Pending')) {
+      if (isSupervisor &&
+          !isHR &&
+          (existing?.status == 'Pending Supervisor' ||
+              existing?.status == 'Pending')) {
         if (hasHRManager) {
           finalStatus = 'Pending HR';
           supBy = _employeeId;
@@ -5210,7 +5993,9 @@ class AttendanceProvider with ChangeNotifier {
       updatedReq = old.copyWith(
         status: finalStatus,
         employeeId: empId,
-        companyCode: old.companyCode ?? (_currentCompanyCode == 'all' ? null : _currentCompanyCode),
+        companyCode:
+            old.companyCode ??
+            (_currentCompanyCode == 'all' ? null : _currentCompanyCode),
         actionBy: actBy,
         actionDate: actDate,
         supervisorActionBy: supBy,
@@ -5229,15 +6014,27 @@ class AttendanceProvider with ChangeNotifier {
     final reqForBalance = updatedReq ?? existing;
     if (reqForBalance != null) {
       if (finalStatus == 'Approved' && oldStatus != 'Approved') {
-        await _adjustAnnualLeaveBalance(request: reqForBalance, empId: empId, isApproval: true);
+        await _adjustAnnualLeaveBalance(
+          request: reqForBalance,
+          empId: empId,
+          isApproval: true,
+        );
       } else if (oldStatus == 'Approved' && finalStatus != 'Approved') {
-        await _adjustAnnualLeaveBalance(request: reqForBalance, empId: empId, isApproval: false);
+        await _adjustAnnualLeaveBalance(
+          request: reqForBalance,
+          empId: empId,
+          isApproval: false,
+        );
       }
     }
 
     if (updatedReq != null) {
       if (_firebaseService.isAvailable) {
-        await _firebaseService.saveRequest(empId, updatedReq, companyCode: updatedReq.companyCode);
+        await _firebaseService.saveRequest(
+          empId,
+          updatedReq,
+          companyCode: updatedReq.companyCode,
+        );
       }
 
       // Automated messages to the employee who registered the request (bilingual English + Kurdish):
@@ -5246,7 +6043,9 @@ class AttendanceProvider with ChangeNotifier {
 
         if (finalStatus == 'Approved') {
           // When request gets final approval
-          final approvedByLabelEn = hrBy != null ? 'HR Management' : 'your Supervisor';
+          final approvedByLabelEn = hrBy != null
+              ? 'HR Management'
+              : 'your Supervisor';
           final approvedByLabelKu = hrBy != null
               ? 'بەڕێوەبەرایەتی سەرچاوە مرۆییەکان (HR)'
               : 'سەرپەرشتیارەکەت';
@@ -5259,7 +6058,9 @@ class AttendanceProvider with ChangeNotifier {
           if (updatedReq.type == 'Annual Leave') {
             final emp = _employees.where((e) => e.id == empId).firstOrNull;
             if (emp != null) {
-              final bal = getEffectiveAnnualLeaveBalance(emp).toStringAsFixed(1);
+              final bal = getEffectiveAnnualLeaveBalance(
+                emp,
+              ).toStringAsFixed(1);
               enText += ' Remaining annual leave balance: $bal hours.';
               kuText += ' باڵانسی مۆڵەتی ساڵانەی ماوەت: $bal کاتژمێر.';
             }
@@ -5331,7 +6132,9 @@ class AttendanceProvider with ChangeNotifier {
 
     // 1. Structure location
     if (emp.structureId != null) {
-      final struct = _structures.where((s) => s.id == emp.structureId).firstOrNull;
+      final struct = _structures
+          .where((s) => s.id == emp.structureId)
+          .firstOrNull;
       if (struct != null &&
           struct.latitude != null &&
           struct.longitude != null &&
@@ -5350,11 +6153,15 @@ class AttendanceProvider with ChangeNotifier {
     final empCompany = emp.companyCode.trim().toLowerCase();
     final companyLocs = _locations.where((l) {
       final locComp = l.companyCode.trim().toLowerCase();
-      return locComp == empCompany || (empCompany.isEmpty && (locComp.isEmpty || locComp == 'amada'));
+      return locComp == empCompany ||
+          (empCompany.isEmpty && (locComp.isEmpty || locComp == 'amada'));
     }).toList();
 
-    final String? groupId = getGroupIdForDate(emp, DateTime.now()) ?? emp.groupId;
-    final bool anyLocationHasGroups = companyLocs.any((l) => l.groupIds.isNotEmpty);
+    final String? groupId =
+        getGroupIdForDate(emp, DateTime.now()) ?? emp.groupId;
+    final bool anyLocationHasGroups = companyLocs.any(
+      (l) => l.groupIds.isNotEmpty,
+    );
 
     for (var loc in companyLocs) {
       final zoneData = {
@@ -5370,7 +6177,8 @@ class AttendanceProvider with ChangeNotifier {
       if (groupId != null && groupId.isNotEmpty) {
         // If employee belongs to a group, they can only access locations explicitly
         // assigned to their group (or general locations if no group-specific locations exist)
-        if (loc.groupIds.contains(groupId) || (!anyLocationHasGroups && loc.groupIds.isEmpty)) {
+        if (loc.groupIds.contains(groupId) ||
+            (!anyLocationHasGroups && loc.groupIds.isEmpty)) {
           allowedZones.add(zoneData);
         }
       } else {
@@ -5452,17 +6260,26 @@ class AttendanceProvider with ChangeNotifier {
       );
       final inGpsRadius = distanceInMeters <= (zone['radius'] as double);
 
-      final String? expectedBssid = (zone['wifiBssid'] as String?)?.trim().toLowerCase();
+      final String? expectedBssid = (zone['wifiBssid'] as String?)
+          ?.trim()
+          .toLowerCase();
       final String? expectedSsid = (zone['wifiSsid'] as String?)?.trim();
       final bool requireWifi = zone['requireWifi'] == true;
 
       bool wifiMatches = false;
-      if (expectedBssid != null && expectedBssid.isNotEmpty && currentBssid != null) {
-        final allowedList = expectedBssid.split(',').map((b) => b.trim().toLowerCase()).toList();
+      if (expectedBssid != null &&
+          expectedBssid.isNotEmpty &&
+          currentBssid != null) {
+        final allowedList = expectedBssid
+            .split(',')
+            .map((b) => b.trim().toLowerCase())
+            .toList();
         if (allowedList.contains(currentBssid)) {
           wifiMatches = true;
         }
-      } else if (expectedSsid != null && expectedSsid.isNotEmpty && currentSsid != null) {
+      } else if (expectedSsid != null &&
+          expectedSsid.isNotEmpty &&
+          currentSsid != null) {
         if (currentSsid.toLowerCase() == expectedSsid.toLowerCase()) {
           wifiMatches = true;
         }
@@ -5473,9 +6290,14 @@ class AttendanceProvider with ChangeNotifier {
         if (inGpsRadius && (wifiMatches || kIsWeb)) {
           return null; // Both GPS & Wi-Fi verified!
         } else if (inGpsRadius && !wifiMatches) {
-          wifiMismatchError = translate('wifi_not_matched', params: {
-            'wifi': expectedSsid?.isNotEmpty == true ? expectedSsid! : (expectedBssid ?? 'Office Wi-Fi'),
-          });
+          wifiMismatchError = translate(
+            'wifi_not_matched',
+            params: {
+              'wifi': expectedSsid?.isNotEmpty == true
+                  ? expectedSsid!
+                  : (expectedBssid ?? 'Office Wi-Fi'),
+            },
+          );
         }
       } else {
         // Flexible mode: Validated if inside GPS radius OR connected to the office Wi-Fi
@@ -5534,7 +6356,8 @@ class AttendanceProvider with ChangeNotifier {
 
   Future<String?> clockIn([dynamic a, dynamic b]) async {
     _isClockedIn = true;
-    final compCode = _currentCompanyCode != 'all' && _currentCompanyCode.isNotEmpty
+    final compCode =
+        _currentCompanyCode != 'all' && _currentCompanyCode.isNotEmpty
         ? _currentCompanyCode
         : currentEmployee?.companyCode;
     _activeRecord = AttendanceRecord(
@@ -5555,7 +6378,11 @@ class AttendanceProvider with ChangeNotifier {
 
     if (_firebaseService.isAvailable) {
       try {
-        await _firebaseService.saveRecord(_employeeId, _activeRecord!, companyCode: compCode);
+        await _firebaseService.saveRecord(
+          _employeeId,
+          _activeRecord!,
+          companyCode: compCode,
+        );
       } catch (e) {
         debugPrint('Error saving clock in record to Firebase: $e');
       }
@@ -5572,14 +6399,24 @@ class AttendanceProvider with ChangeNotifier {
     }
 
     final now = DateTime.now();
-    final compCode = _currentCompanyCode != 'all' && _currentCompanyCode.isNotEmpty
+    final compCode =
+        _currentCompanyCode != 'all' && _currentCompanyCode.isNotEmpty
         ? _currentCompanyCode
         : currentEmployee?.companyCode;
 
     // If _activeRecord is null, locate the latest open record
     if (_activeRecord == null) {
-      final emp = currentEmployee ?? CompanyEmployee(id: _employeeId, name: _userName, email: _email, position: _position);
-      final openIdx = _records.indexWhere((r) => isRecordStillActive(r, now, emp));
+      final emp =
+          currentEmployee ??
+          CompanyEmployee(
+            id: _employeeId,
+            name: _userName,
+            email: _email,
+            position: _position,
+          );
+      final openIdx = _records.indexWhere(
+        (r) => isRecordStillActive(r, now, emp),
+      );
       if (openIdx != -1) {
         _activeRecord = _records[openIdx];
       }
@@ -5607,7 +6444,11 @@ class AttendanceProvider with ChangeNotifier {
       }
       if (_firebaseService.isAvailable) {
         try {
-          await _firebaseService.saveRecord(_employeeId, _activeRecord!, companyCode: _activeRecord!.companyCode ?? compCode);
+          await _firebaseService.saveRecord(
+            _employeeId,
+            _activeRecord!,
+            companyCode: _activeRecord!.companyCode ?? compCode,
+          );
         } catch (e) {
           debugPrint('Error saving clock out record to Firebase: $e');
         }
@@ -5623,7 +6464,11 @@ class AttendanceProvider with ChangeNotifier {
       _records.insert(0, _activeRecord!);
       if (_firebaseService.isAvailable) {
         try {
-          await _firebaseService.saveRecord(_employeeId, _activeRecord!, companyCode: compCode);
+          await _firebaseService.saveRecord(
+            _employeeId,
+            _activeRecord!,
+            companyCode: compCode,
+          );
         } catch (e) {
           debugPrint('Error saving fallback clock out to Firebase: $e');
         }
@@ -5649,7 +6494,9 @@ class AttendanceProvider with ChangeNotifier {
     // 1. Update in _allCompanyRecords
     final idxAll = _allCompanyRecords.indexWhere((r) {
       if (r.employeeId?.trim().toLowerCase() != cleanEmpId) return false;
-      if (cleanComp.isNotEmpty && r.companyCode != null && r.companyCode!.trim().isNotEmpty) {
+      if (cleanComp.isNotEmpty &&
+          r.companyCode != null &&
+          r.companyCode!.trim().isNotEmpty) {
         if (r.companyCode!.trim().toLowerCase() != cleanComp) return false;
       }
       return r.checkIn.year == record.checkIn.year &&
@@ -5666,18 +6513,23 @@ class AttendanceProvider with ChangeNotifier {
 
     // 2. If for currently logged-in user and matches company, also update _records
     final currentComp = _currentCompanyCode.trim().toLowerCase();
-    final bool matchesCurrentCompany = cleanComp.isEmpty ||
+    final bool matchesCurrentCompany =
+        cleanComp.isEmpty ||
         currentComp.isEmpty ||
         currentComp == 'all' ||
         cleanComp == currentComp;
 
-    if (matchesCurrentCompany && cleanEmpId != null && cleanEmpId == _employeeId.trim().toLowerCase()) {
-      final idx = _records.indexWhere((r) =>
-          r.checkIn.year == record.checkIn.year &&
-          r.checkIn.month == record.checkIn.month &&
-          r.checkIn.day == record.checkIn.day &&
-          r.checkIn.hour == record.checkIn.hour &&
-          r.checkIn.minute == record.checkIn.minute);
+    if (matchesCurrentCompany &&
+        cleanEmpId != null &&
+        cleanEmpId == _employeeId.trim().toLowerCase()) {
+      final idx = _records.indexWhere(
+        (r) =>
+            r.checkIn.year == record.checkIn.year &&
+            r.checkIn.month == record.checkIn.month &&
+            r.checkIn.day == record.checkIn.day &&
+            r.checkIn.hour == record.checkIn.hour &&
+            r.checkIn.minute == record.checkIn.minute,
+      );
       if (idx != -1) {
         _records[idx] = record;
       } else {
@@ -5699,7 +6551,9 @@ class AttendanceProvider with ChangeNotifier {
     }
     if (request.employeeId != null && request.employeeId!.isNotEmpty) {
       _allRequestsMap[request.employeeId!] ??= [];
-      final idxMap = _allRequestsMap[request.employeeId!]!.indexWhere((r) => r.id == request.id);
+      final idxMap = _allRequestsMap[request.employeeId!]!.indexWhere(
+        (r) => r.id == request.id,
+      );
       if (idxMap != -1) {
         _allRequestsMap[request.employeeId!]![idxMap] = request;
       } else {
@@ -5726,7 +6580,9 @@ class AttendanceProvider with ChangeNotifier {
     // 1. Remove from _allCompanyRecords
     _allCompanyRecords.removeWhere((r) {
       if (r.employeeId?.trim().toLowerCase() != cleanEmpId) return false;
-      if (cleanComp.isNotEmpty && r.companyCode != null && r.companyCode!.trim().isNotEmpty) {
+      if (cleanComp.isNotEmpty &&
+          r.companyCode != null &&
+          r.companyCode!.trim().isNotEmpty) {
         if (r.companyCode!.trim().toLowerCase() != cleanComp) return false;
       }
       return r.checkIn.year == record.checkIn.year &&
@@ -5738,33 +6594,50 @@ class AttendanceProvider with ChangeNotifier {
 
     // 2. Remove from _records if currently logged-in user
     final currentComp = _currentCompanyCode.trim().toLowerCase();
-    final bool matchesCurrentCompany = cleanComp.isEmpty ||
+    final bool matchesCurrentCompany =
+        cleanComp.isEmpty ||
         currentComp.isEmpty ||
         currentComp == 'all' ||
         cleanComp == currentComp;
 
-    if (matchesCurrentCompany && cleanEmpId == _employeeId.trim().toLowerCase()) {
-      _records.removeWhere((r) =>
-          r.checkIn.year == record.checkIn.year &&
-          r.checkIn.month == record.checkIn.month &&
-          r.checkIn.day == record.checkIn.day &&
-          r.checkIn.hour == record.checkIn.hour &&
-          r.checkIn.minute == record.checkIn.minute);
+    if (matchesCurrentCompany &&
+        cleanEmpId == _employeeId.trim().toLowerCase()) {
+      _records.removeWhere(
+        (r) =>
+            r.checkIn.year == record.checkIn.year &&
+            r.checkIn.month == record.checkIn.month &&
+            r.checkIn.day == record.checkIn.day &&
+            r.checkIn.hour == record.checkIn.hour &&
+            r.checkIn.minute == record.checkIn.minute,
+      );
     }
 
     recalculateAllStats();
     notifyListeners();
 
     // 3. Delete from Firebase and persist to deleted_punches
-    recordDeletedPunchSignature(cleanEmpId, record.checkIn, companyCode: cleanComp);
+    recordDeletedPunchSignature(
+      cleanEmpId,
+      record.checkIn,
+      companyCode: cleanComp,
+    );
     if (record.checkOut != null) {
-      recordDeletedPunchSignature(cleanEmpId, record.checkOut!, companyCode: cleanComp);
+      recordDeletedPunchSignature(
+        cleanEmpId,
+        record.checkOut!,
+        companyCode: cleanComp,
+      );
     }
 
     // 4. Also remove/cancel any matching missing punch request that produced or matched this punch
     final matchingRequests = _allCompanyRequests.where((req) {
-      if (req.employeeId == null || req.employeeId!.trim().toLowerCase() != cleanEmpId) return false;
-      if (req.type != 'Missing Punch' && req.type != 'Forgot to Clock In' && req.type != 'Forgot to Clock Out') return false;
+      if (req.employeeId == null ||
+          req.employeeId!.trim().toLowerCase() != cleanEmpId)
+        return false;
+      if (req.type != 'Missing Punch' &&
+          req.type != 'Forgot to Clock In' &&
+          req.type != 'Forgot to Clock Out')
+        return false;
       final dur = req.duration;
       final inH = record.checkIn.hour.toString().padLeft(2, '0');
       final inM = record.checkIn.minute.toString().padLeft(2, '0');
@@ -5784,25 +6657,33 @@ class AttendanceProvider with ChangeNotifier {
     }
 
     if (_firebaseService.isAvailable) {
-      await _firebaseService.deleteRecord(employeeId, record, companyCode: record.companyCode);
+      await _firebaseService.deleteRecord(
+        employeeId,
+        record,
+        companyCode: record.companyCode,
+      );
       try {
-        await _firebaseService.saveDeletedPunch(DeletedPunch(
-          id: '${cleanEmpId}_${record.checkIn.millisecondsSinceEpoch}',
-          employeeId: cleanEmpId,
-          companyCode: record.companyCode ?? _currentCompanyCode,
-          punchTime: record.checkIn,
-          punchType: 'checkIn',
-          reason: reason,
-        ));
-        if (record.checkOut != null) {
-          await _firebaseService.saveDeletedPunch(DeletedPunch(
-            id: '${cleanEmpId}_${record.checkOut!.millisecondsSinceEpoch}',
+        await _firebaseService.saveDeletedPunch(
+          DeletedPunch(
+            id: '${cleanEmpId}_${record.checkIn.millisecondsSinceEpoch}',
             employeeId: cleanEmpId,
             companyCode: record.companyCode ?? _currentCompanyCode,
-            punchTime: record.checkOut!,
-            punchType: 'checkOut',
+            punchTime: record.checkIn,
+            punchType: 'checkIn',
             reason: reason,
-          ));
+          ),
+        );
+        if (record.checkOut != null) {
+          await _firebaseService.saveDeletedPunch(
+            DeletedPunch(
+              id: '${cleanEmpId}_${record.checkOut!.millisecondsSinceEpoch}',
+              employeeId: cleanEmpId,
+              companyCode: record.companyCode ?? _currentCompanyCode,
+              punchTime: record.checkOut!,
+              punchType: 'checkOut',
+              reason: reason,
+            ),
+          );
         }
       } catch (e) {
         debugPrint('Error saving deleted punch tombstone: $e');
@@ -5823,7 +6704,11 @@ class AttendanceProvider with ChangeNotifier {
 
     // If session only has one punch (no checkOut, or checkIn == checkOut), deleting checkIn deletes the whole session
     if (record.checkOut == null || record.checkIn == record.checkOut) {
-      await deletePunchSession(employeeId: employeeId, record: record, reason: reason);
+      await deletePunchSession(
+        employeeId: employeeId,
+        record: record,
+        reason: reason,
+      );
       return;
     }
 
@@ -5843,7 +6728,9 @@ class AttendanceProvider with ChangeNotifier {
     // 1. Update _allCompanyRecords
     final idxAll = _allCompanyRecords.indexWhere((r) {
       if (r.employeeId?.trim().toLowerCase() != cleanEmpId) return false;
-      if (cleanComp.isNotEmpty && r.companyCode != null && r.companyCode!.trim().isNotEmpty) {
+      if (cleanComp.isNotEmpty &&
+          r.companyCode != null &&
+          r.companyCode!.trim().isNotEmpty) {
         if (r.companyCode!.trim().toLowerCase() != cleanComp) return false;
       }
       return r.checkIn.year == inPunchTime.year &&
@@ -5861,18 +6748,22 @@ class AttendanceProvider with ChangeNotifier {
 
     // 2. Update _records if currently logged-in user
     final currentComp = _currentCompanyCode.trim().toLowerCase();
-    final bool matchesCurrentCompany = cleanComp.isEmpty ||
+    final bool matchesCurrentCompany =
+        cleanComp.isEmpty ||
         currentComp.isEmpty ||
         currentComp == 'all' ||
         cleanComp == currentComp;
 
-    if (matchesCurrentCompany && cleanEmpId == _employeeId.trim().toLowerCase()) {
-      final idx = _records.indexWhere((r) =>
-          r.checkIn.year == inPunchTime.year &&
-          r.checkIn.month == inPunchTime.month &&
-          r.checkIn.day == inPunchTime.day &&
-          r.checkIn.hour == inPunchTime.hour &&
-          r.checkIn.minute == inPunchTime.minute);
+    if (matchesCurrentCompany &&
+        cleanEmpId == _employeeId.trim().toLowerCase()) {
+      final idx = _records.indexWhere(
+        (r) =>
+            r.checkIn.year == inPunchTime.year &&
+            r.checkIn.month == inPunchTime.month &&
+            r.checkIn.day == inPunchTime.day &&
+            r.checkIn.hour == inPunchTime.hour &&
+            r.checkIn.minute == inPunchTime.minute,
+      );
       if (idx != -1) {
         _records[idx] = survivingRecord;
       } else {
@@ -5884,15 +6775,22 @@ class AttendanceProvider with ChangeNotifier {
     notifyListeners();
 
     // 3. Blacklist only inPunchTime
-    recordDeletedPunchSignature(cleanEmpId, inPunchTime, companyCode: cleanComp);
+    recordDeletedPunchSignature(
+      cleanEmpId,
+      inPunchTime,
+      companyCode: cleanComp,
+    );
 
     // 4. Remove matching missing punch request for inPunchTime if any
     final inH = inPunchTime.hour.toString().padLeft(2, '0');
     final inM = inPunchTime.minute.toString().padLeft(2, '0');
     final inStr = '$inH:$inM';
     final matchingRequests = _allCompanyRequests.where((req) {
-      if (req.employeeId == null || req.employeeId!.trim().toLowerCase() != cleanEmpId) return false;
-      if (req.type != 'Missing Punch' && req.type != 'Forgot to Clock In') return false;
+      if (req.employeeId == null ||
+          req.employeeId!.trim().toLowerCase() != cleanEmpId)
+        return false;
+      if (req.type != 'Missing Punch' && req.type != 'Forgot to Clock In')
+        return false;
       return req.duration.contains(inStr);
     }).toList();
 
@@ -5902,17 +6800,27 @@ class AttendanceProvider with ChangeNotifier {
 
     // 5. Update Firebase
     if (_firebaseService.isAvailable) {
-      await _firebaseService.deleteRecord(employeeId, record, companyCode: record.companyCode);
-      await _firebaseService.saveRecord(employeeId, survivingRecord, companyCode: record.companyCode);
+      await _firebaseService.deleteRecord(
+        employeeId,
+        record,
+        companyCode: record.companyCode,
+      );
+      await _firebaseService.saveRecord(
+        employeeId,
+        survivingRecord,
+        companyCode: record.companyCode,
+      );
       try {
-        await _firebaseService.saveDeletedPunch(DeletedPunch(
-          id: '${cleanEmpId}_${inPunchTime.millisecondsSinceEpoch}',
-          employeeId: cleanEmpId,
-          companyCode: record.companyCode ?? _currentCompanyCode,
-          punchTime: inPunchTime,
-          punchType: 'checkIn',
-          reason: reason,
-        ));
+        await _firebaseService.saveDeletedPunch(
+          DeletedPunch(
+            id: '${cleanEmpId}_${inPunchTime.millisecondsSinceEpoch}',
+            employeeId: cleanEmpId,
+            companyCode: record.companyCode ?? _currentCompanyCode,
+            punchTime: inPunchTime,
+            punchType: 'checkIn',
+            reason: reason,
+          ),
+        );
       } catch (e) {
         debugPrint('Error saving deleted punch tombstone: $e');
       }
@@ -5932,7 +6840,11 @@ class AttendanceProvider with ChangeNotifier {
 
     // If session only had clock-out (checkIn == checkOut), deleting checkOut deletes the only punch, so delete whole session
     if (record.checkIn == record.checkOut) {
-      await deletePunchSession(employeeId: employeeId, record: record, reason: reason);
+      await deletePunchSession(
+        employeeId: employeeId,
+        record: record,
+        reason: reason,
+      );
       return;
     }
 
@@ -5957,7 +6869,9 @@ class AttendanceProvider with ChangeNotifier {
     // 1. Update _allCompanyRecords
     final idxAll = _allCompanyRecords.indexWhere((r) {
       if (r.employeeId?.trim().toLowerCase() != cleanEmpId) return false;
-      if (cleanComp.isNotEmpty && r.companyCode != null && r.companyCode!.trim().isNotEmpty) {
+      if (cleanComp.isNotEmpty &&
+          r.companyCode != null &&
+          r.companyCode!.trim().isNotEmpty) {
         if (r.companyCode!.trim().toLowerCase() != cleanComp) return false;
       }
       return r.checkIn.year == inPunchTime.year &&
@@ -5975,18 +6889,22 @@ class AttendanceProvider with ChangeNotifier {
 
     // 2. Update _records if currently logged-in user
     final currentComp = _currentCompanyCode.trim().toLowerCase();
-    final bool matchesCurrentCompany = cleanComp.isEmpty ||
+    final bool matchesCurrentCompany =
+        cleanComp.isEmpty ||
         currentComp.isEmpty ||
         currentComp == 'all' ||
         cleanComp == currentComp;
 
-    if (matchesCurrentCompany && cleanEmpId == _employeeId.trim().toLowerCase()) {
-      final idx = _records.indexWhere((r) =>
-          r.checkIn.year == inPunchTime.year &&
-          r.checkIn.month == inPunchTime.month &&
-          r.checkIn.day == inPunchTime.day &&
-          r.checkIn.hour == inPunchTime.hour &&
-          r.checkIn.minute == inPunchTime.minute);
+    if (matchesCurrentCompany &&
+        cleanEmpId == _employeeId.trim().toLowerCase()) {
+      final idx = _records.indexWhere(
+        (r) =>
+            r.checkIn.year == inPunchTime.year &&
+            r.checkIn.month == inPunchTime.month &&
+            r.checkIn.day == inPunchTime.day &&
+            r.checkIn.hour == inPunchTime.hour &&
+            r.checkIn.minute == inPunchTime.minute,
+      );
       if (idx != -1) {
         _records[idx] = survivingRecord;
       } else {
@@ -5998,15 +6916,22 @@ class AttendanceProvider with ChangeNotifier {
     notifyListeners();
 
     // 3. Blacklist only outPunchTime
-    recordDeletedPunchSignature(cleanEmpId, outPunchTime, companyCode: cleanComp);
+    recordDeletedPunchSignature(
+      cleanEmpId,
+      outPunchTime,
+      companyCode: cleanComp,
+    );
 
     // 4. Remove matching missing punch request for outPunchTime if any
     final outH = outPunchTime.hour.toString().padLeft(2, '0');
     final outM = outPunchTime.minute.toString().padLeft(2, '0');
     final outStr = '$outH:$outM';
     final matchingRequests = _allCompanyRequests.where((req) {
-      if (req.employeeId == null || req.employeeId!.trim().toLowerCase() != cleanEmpId) return false;
-      if (req.type != 'Missing Punch' && req.type != 'Forgot to Clock Out') return false;
+      if (req.employeeId == null ||
+          req.employeeId!.trim().toLowerCase() != cleanEmpId)
+        return false;
+      if (req.type != 'Missing Punch' && req.type != 'Forgot to Clock Out')
+        return false;
       return req.duration.contains(outStr);
     }).toList();
 
@@ -6016,16 +6941,22 @@ class AttendanceProvider with ChangeNotifier {
 
     // 5. Update Firebase
     if (_firebaseService.isAvailable) {
-      await _firebaseService.clearRecordCheckOut(employeeId, record, companyCode: record.companyCode);
+      await _firebaseService.clearRecordCheckOut(
+        employeeId,
+        record,
+        companyCode: record.companyCode,
+      );
       try {
-        await _firebaseService.saveDeletedPunch(DeletedPunch(
-          id: '${cleanEmpId}_${outPunchTime.millisecondsSinceEpoch}',
-          employeeId: cleanEmpId,
-          companyCode: record.companyCode ?? _currentCompanyCode,
-          punchTime: outPunchTime,
-          punchType: 'checkOut',
-          reason: reason,
-        ));
+        await _firebaseService.saveDeletedPunch(
+          DeletedPunch(
+            id: '${cleanEmpId}_${outPunchTime.millisecondsSinceEpoch}',
+            employeeId: cleanEmpId,
+            companyCode: record.companyCode ?? _currentCompanyCode,
+            punchTime: outPunchTime,
+            punchType: 'checkOut',
+            reason: reason,
+          ),
+        );
       } catch (e) {
         debugPrint('Error saving deleted punch tombstone: $e');
       }
@@ -6043,7 +6974,9 @@ class AttendanceProvider with ChangeNotifier {
 
     _allCompanyRecords.removeWhere((r) {
       if (r.employeeId?.trim().toLowerCase() != cleanEmpId) return false;
-      if (cleanComp.isNotEmpty && r.companyCode != null && r.companyCode!.trim().isNotEmpty) {
+      if (cleanComp.isNotEmpty &&
+          r.companyCode != null &&
+          r.companyCode!.trim().isNotEmpty) {
         if (r.companyCode!.trim().toLowerCase() != cleanComp) return false;
       }
       return r.checkIn.year == record.checkIn.year &&
@@ -6054,18 +6987,22 @@ class AttendanceProvider with ChangeNotifier {
     });
 
     final currentComp = _currentCompanyCode.trim().toLowerCase();
-    final bool matchesCurrentCompany = cleanComp.isEmpty ||
+    final bool matchesCurrentCompany =
+        cleanComp.isEmpty ||
         currentComp.isEmpty ||
         currentComp == 'all' ||
         cleanComp == currentComp;
 
-    if (matchesCurrentCompany && cleanEmpId == _employeeId.trim().toLowerCase()) {
-      _records.removeWhere((r) =>
-          r.checkIn.year == record.checkIn.year &&
-          r.checkIn.month == record.checkIn.month &&
-          r.checkIn.day == record.checkIn.day &&
-          r.checkIn.hour == record.checkIn.hour &&
-          r.checkIn.minute == record.checkIn.minute);
+    if (matchesCurrentCompany &&
+        cleanEmpId == _employeeId.trim().toLowerCase()) {
+      _records.removeWhere(
+        (r) =>
+            r.checkIn.year == record.checkIn.year &&
+            r.checkIn.month == record.checkIn.month &&
+            r.checkIn.day == record.checkIn.day &&
+            r.checkIn.hour == record.checkIn.hour &&
+            r.checkIn.minute == record.checkIn.minute,
+      );
     }
   }
 
@@ -6083,13 +7020,21 @@ class AttendanceProvider with ChangeNotifier {
     }
 
     final cleanEmpId = employeeId.trim().toLowerCase();
-    final cleanComp = (currentRecord.companyCode ?? _currentCompanyCode).trim().toLowerCase();
-    final targetPrevDay = DateTime(punchTime.year, punchTime.month, punchTime.day).subtract(const Duration(days: 1));
+    final cleanComp = (currentRecord.companyCode ?? _currentCompanyCode)
+        .trim()
+        .toLowerCase();
+    final targetPrevDay = DateTime(
+      punchTime.year,
+      punchTime.month,
+      punchTime.day,
+    ).subtract(const Duration(days: 1));
 
     // 1. Locate existing records for this employee on previous day
     final prevDayRecords = _allCompanyRecords.where((r) {
       if (r.employeeId?.trim().toLowerCase() != cleanEmpId) return false;
-      if (cleanComp.isNotEmpty && r.companyCode != null && r.companyCode!.trim().isNotEmpty) {
+      if (cleanComp.isNotEmpty &&
+          r.companyCode != null &&
+          r.companyCode!.trim().isNotEmpty) {
         if (r.companyCode!.trim().toLowerCase() != cleanComp) return false;
       }
       return r.checkIn.year == targetPrevDay.year &&
@@ -6106,7 +7051,9 @@ class AttendanceProvider with ChangeNotifier {
         break;
       }
     }
-    targetRecord ??= prevDayRecords.where((r) => r.checkIn == r.checkOut).firstOrNull;
+    targetRecord ??= prevDayRecords
+        .where((r) => r.checkIn == r.checkOut)
+        .firstOrNull;
     targetRecord ??= prevDayRecords.isNotEmpty ? prevDayRecords.last : null;
 
     if (targetRecord != null) {
@@ -6117,7 +7064,11 @@ class AttendanceProvider with ChangeNotifier {
       );
       upsertRecordLocally(updatedPrevRecord);
       if (_firebaseService.isAvailable) {
-        await _firebaseService.saveRecord(employeeId, updatedPrevRecord, companyCode: cleanComp);
+        await _firebaseService.saveRecord(
+          employeeId,
+          updatedPrevRecord,
+          companyCode: cleanComp,
+        );
       }
     } else {
       // No record existed yesterday; create a check-out-only record representing this punch
@@ -6129,26 +7080,43 @@ class AttendanceProvider with ChangeNotifier {
       );
       upsertRecordLocally(newPrevRecord);
       if (_firebaseService.isAvailable) {
-        await _firebaseService.saveRecord(employeeId, newPrevRecord, companyCode: cleanComp);
+        await _firebaseService.saveRecord(
+          employeeId,
+          newPrevRecord,
+          companyCode: cleanComp,
+        );
       }
     }
 
     // 2. Adjust today's record
-    final bool hasBothPunches = currentRecord.checkOut != null && currentRecord.checkIn != currentRecord.checkOut;
+    final bool hasBothPunches =
+        currentRecord.checkOut != null &&
+        currentRecord.checkIn != currentRecord.checkOut;
 
     if (hasBothPunches) {
-      final isPunchCheckIn = currentRecord.checkIn.year == punchTime.year &&
+      final isPunchCheckIn =
+          currentRecord.checkIn.year == punchTime.year &&
           currentRecord.checkIn.month == punchTime.month &&
           currentRecord.checkIn.day == punchTime.day &&
           currentRecord.checkIn.hour == punchTime.hour &&
           currentRecord.checkIn.minute == punchTime.minute;
 
-      final survivingPunchTime = isPunchCheckIn ? currentRecord.checkOut! : currentRecord.checkIn;
+      final survivingPunchTime = isPunchCheckIn
+          ? currentRecord.checkOut!
+          : currentRecord.checkIn;
 
       // Remove the old combined record
-      removeRecordLocally(currentRecord, employeeId: cleanEmpId, companyCode: cleanComp);
+      removeRecordLocally(
+        currentRecord,
+        employeeId: cleanEmpId,
+        companyCode: cleanComp,
+      );
       if (_firebaseService.isAvailable) {
-        await _firebaseService.deleteRecord(employeeId, currentRecord, companyCode: cleanComp);
+        await _firebaseService.deleteRecord(
+          employeeId,
+          currentRecord,
+          companyCode: cleanComp,
+        );
       }
 
       // Create new open Check-In with survivingPunchTime
@@ -6160,13 +7128,25 @@ class AttendanceProvider with ChangeNotifier {
       );
       upsertRecordLocally(survivingRecord);
       if (_firebaseService.isAvailable) {
-        await _firebaseService.saveRecord(employeeId, survivingRecord, companyCode: cleanComp);
+        await _firebaseService.saveRecord(
+          employeeId,
+          survivingRecord,
+          companyCode: cleanComp,
+        );
       }
     } else {
       // The session only had this single punch; remove it completely since it moved to yesterday
-      removeRecordLocally(currentRecord, employeeId: cleanEmpId, companyCode: cleanComp);
+      removeRecordLocally(
+        currentRecord,
+        employeeId: cleanEmpId,
+        companyCode: cleanComp,
+      );
       if (_firebaseService.isAvailable) {
-        await _firebaseService.deleteRecord(employeeId, currentRecord, companyCode: cleanComp);
+        await _firebaseService.deleteRecord(
+          employeeId,
+          currentRecord,
+          companyCode: cleanComp,
+        );
       }
     }
 
@@ -6191,15 +7171,29 @@ class AttendanceProvider with ChangeNotifier {
     }
 
     final cleanEmpId = employeeId.trim().toLowerCase();
-    final cleanComp = (record.companyCode ?? _currentCompanyCode).trim().toLowerCase();
-    final nextDay = DateTime(outPunchTime.year, outPunchTime.month, outPunchTime.day);
+    final cleanComp = (record.companyCode ?? _currentCompanyCode)
+        .trim()
+        .toLowerCase();
+    final nextDay = DateTime(
+      outPunchTime.year,
+      outPunchTime.month,
+      outPunchTime.day,
+    );
 
     // 1. Adjust yesterday's session
     if (record.checkIn == record.checkOut) {
       // The session only had this punch as checkout; remove it completely
-      removeRecordLocally(record, employeeId: cleanEmpId, companyCode: cleanComp);
+      removeRecordLocally(
+        record,
+        employeeId: cleanEmpId,
+        companyCode: cleanComp,
+      );
       if (_firebaseService.isAvailable) {
-        await _firebaseService.deleteRecord(employeeId, record, companyCode: cleanComp);
+        await _firebaseService.deleteRecord(
+          employeeId,
+          record,
+          companyCode: cleanComp,
+        );
       }
     } else {
       // Clear checkOut from yesterday's record
@@ -6211,14 +7205,20 @@ class AttendanceProvider with ChangeNotifier {
       );
       upsertRecordLocally(survivingYesterdayRecord);
       if (_firebaseService.isAvailable) {
-        await _firebaseService.clearRecordCheckOut(employeeId, record, companyCode: cleanComp);
+        await _firebaseService.clearRecordCheckOut(
+          employeeId,
+          record,
+          companyCode: cleanComp,
+        );
       }
     }
 
     // 2. Look for records on nextDay for this employee
     final nextDayRecords = _allCompanyRecords.where((r) {
       if (r.employeeId?.trim().toLowerCase() != cleanEmpId) return false;
-      if (cleanComp.isNotEmpty && r.companyCode != null && r.companyCode!.trim().isNotEmpty) {
+      if (cleanComp.isNotEmpty &&
+          r.companyCode != null &&
+          r.companyCode!.trim().isNotEmpty) {
         if (r.companyCode!.trim().toLowerCase() != cleanComp) return false;
       }
       return r.checkIn.year == nextDay.year &&
@@ -6238,9 +7238,17 @@ class AttendanceProvider with ChangeNotifier {
     if (nextDayTarget != null) {
       // Re-pair: outPunchTime becomes checkIn, nextDayTarget.checkIn becomes checkOut!
       // Delete nextDayTarget document
-      removeRecordLocally(nextDayTarget, employeeId: cleanEmpId, companyCode: cleanComp);
+      removeRecordLocally(
+        nextDayTarget,
+        employeeId: cleanEmpId,
+        companyCode: cleanComp,
+      );
       if (_firebaseService.isAvailable) {
-        await _firebaseService.deleteRecord(employeeId, nextDayTarget, companyCode: cleanComp);
+        await _firebaseService.deleteRecord(
+          employeeId,
+          nextDayTarget,
+          companyCode: cleanComp,
+        );
       }
 
       final restoredNextDayRecord = AttendanceRecord(
@@ -6251,7 +7259,11 @@ class AttendanceProvider with ChangeNotifier {
       );
       upsertRecordLocally(restoredNextDayRecord);
       if (_firebaseService.isAvailable) {
-        await _firebaseService.saveRecord(employeeId, restoredNextDayRecord, companyCode: cleanComp);
+        await _firebaseService.saveRecord(
+          employeeId,
+          restoredNextDayRecord,
+          companyCode: cleanComp,
+        );
       }
     } else {
       // Create new open check-in on nextDay with outPunchTime
@@ -6263,7 +7275,11 @@ class AttendanceProvider with ChangeNotifier {
       );
       upsertRecordLocally(newNextDayRecord);
       if (_firebaseService.isAvailable) {
-        await _firebaseService.saveRecord(employeeId, newNextDayRecord, companyCode: cleanComp);
+        await _firebaseService.saveRecord(
+          employeeId,
+          newNextDayRecord,
+          companyCode: cleanComp,
+        );
       }
     }
 
@@ -6280,7 +7296,9 @@ class AttendanceProvider with ChangeNotifier {
   }) async {
     if (isMonthClosed(record.checkIn)) return false;
 
-    final cleanComp = (record.companyCode ?? _currentCompanyCode).trim().toLowerCase();
+    final cleanComp = (record.companyCode ?? _currentCompanyCode)
+        .trim()
+        .toLowerCase();
 
     if (record.checkOut == null || record.checkIn == record.checkOut) {
       // Single punch: convert to check-out only (checkIn == checkOut)
@@ -6292,13 +7310,25 @@ class AttendanceProvider with ChangeNotifier {
       );
       upsertRecordLocally(updated);
       if (_firebaseService.isAvailable) {
-        await _firebaseService.saveRecord(employeeId, updated, companyCode: cleanComp);
+        await _firebaseService.saveRecord(
+          employeeId,
+          updated,
+          companyCode: cleanComp,
+        );
       }
     } else {
       // Both punches exist: split into Check-Out only for punch 1, and Check-In only for punch 2
-      removeRecordLocally(record, employeeId: employeeId, companyCode: cleanComp);
+      removeRecordLocally(
+        record,
+        employeeId: employeeId,
+        companyCode: cleanComp,
+      );
       if (_firebaseService.isAvailable) {
-        await _firebaseService.deleteRecord(employeeId, record, companyCode: cleanComp);
+        await _firebaseService.deleteRecord(
+          employeeId,
+          record,
+          companyCode: cleanComp,
+        );
       }
 
       final r1 = AttendanceRecord(
@@ -6316,8 +7346,16 @@ class AttendanceProvider with ChangeNotifier {
       upsertRecordLocally(r1);
       upsertRecordLocally(r2);
       if (_firebaseService.isAvailable) {
-        await _firebaseService.saveRecord(employeeId, r1, companyCode: cleanComp);
-        await _firebaseService.saveRecord(employeeId, r2, companyCode: cleanComp);
+        await _firebaseService.saveRecord(
+          employeeId,
+          r1,
+          companyCode: cleanComp,
+        );
+        await _firebaseService.saveRecord(
+          employeeId,
+          r2,
+          companyCode: cleanComp,
+        );
       }
     }
 
@@ -6334,7 +7372,9 @@ class AttendanceProvider with ChangeNotifier {
   }) async {
     if (isMonthClosed(record.checkIn)) return false;
 
-    final cleanComp = (record.companyCode ?? _currentCompanyCode).trim().toLowerCase();
+    final cleanComp = (record.companyCode ?? _currentCompanyCode)
+        .trim()
+        .toLowerCase();
 
     if (record.checkIn == record.checkOut || record.checkOut == null) {
       final updated = AttendanceRecord(
@@ -6345,13 +7385,25 @@ class AttendanceProvider with ChangeNotifier {
       );
       upsertRecordLocally(updated);
       if (_firebaseService.isAvailable) {
-        await _firebaseService.clearRecordCheckOut(employeeId, record, companyCode: cleanComp);
+        await _firebaseService.clearRecordCheckOut(
+          employeeId,
+          record,
+          companyCode: cleanComp,
+        );
       }
     } else {
       // Both punches: convert punch 2 to a separate Check-In
-      removeRecordLocally(record, employeeId: employeeId, companyCode: cleanComp);
+      removeRecordLocally(
+        record,
+        employeeId: employeeId,
+        companyCode: cleanComp,
+      );
       if (_firebaseService.isAvailable) {
-        await _firebaseService.deleteRecord(employeeId, record, companyCode: cleanComp);
+        await _firebaseService.deleteRecord(
+          employeeId,
+          record,
+          companyCode: cleanComp,
+        );
       }
 
       final r1 = AttendanceRecord(
@@ -6369,8 +7421,16 @@ class AttendanceProvider with ChangeNotifier {
       upsertRecordLocally(r1);
       upsertRecordLocally(r2);
       if (_firebaseService.isAvailable) {
-        await _firebaseService.saveRecord(employeeId, r1, companyCode: cleanComp);
-        await _firebaseService.saveRecord(employeeId, r2, companyCode: cleanComp);
+        await _firebaseService.saveRecord(
+          employeeId,
+          r1,
+          companyCode: cleanComp,
+        );
+        await _firebaseService.saveRecord(
+          employeeId,
+          r2,
+          companyCode: cleanComp,
+        );
       }
     }
 
@@ -6385,13 +7445,20 @@ class AttendanceProvider with ChangeNotifier {
     required AttendanceRecord record,
   }) async {
     if (isMonthClosed(record.checkIn)) return false;
-    if (record.checkOut == null || record.checkIn == record.checkOut) return false;
+    if (record.checkOut == null || record.checkIn == record.checkOut)
+      return false;
 
-    final cleanComp = (record.companyCode ?? _currentCompanyCode).trim().toLowerCase();
+    final cleanComp = (record.companyCode ?? _currentCompanyCode)
+        .trim()
+        .toLowerCase();
 
     removeRecordLocally(record, employeeId: employeeId, companyCode: cleanComp);
     if (_firebaseService.isAvailable) {
-      await _firebaseService.deleteRecord(employeeId, record, companyCode: cleanComp);
+      await _firebaseService.deleteRecord(
+        employeeId,
+        record,
+        companyCode: cleanComp,
+      );
     }
 
     final r1 = AttendanceRecord(
@@ -6434,9 +7501,11 @@ class AttendanceProvider with ChangeNotifier {
 
   Future<void> addStructure(dynamic struct) async {
     final OrgStructure item = (struct is OrgStructure)
-        ? ((struct.companyCode.isEmpty || struct.companyCode == 'all') && _currentCompanyCode.isNotEmpty && _currentCompanyCode != 'all'
-            ? struct.copyWith(companyCode: _currentCompanyCode)
-            : struct)
+        ? ((struct.companyCode.isEmpty || struct.companyCode == 'all') &&
+                  _currentCompanyCode.isNotEmpty &&
+                  _currentCompanyCode != 'all'
+              ? struct.copyWith(companyCode: _currentCompanyCode)
+              : struct)
         : struct;
     final idx = _structures.indexWhere((s) => s.id == item.id);
     if (idx != -1) {
@@ -6450,7 +7519,8 @@ class AttendanceProvider with ChangeNotifier {
     }
   }
 
-  Future<void> updateStructure(dynamic struct) async => await addStructure(struct);
+  Future<void> updateStructure(dynamic struct) async =>
+      await addStructure(struct);
 
   Future<void> deleteShift(dynamic id) async {
     final strId = id.toString();
@@ -6463,9 +7533,11 @@ class AttendanceProvider with ChangeNotifier {
 
   Future<void> addShift(dynamic shift) async {
     final WorkShift item = (shift is WorkShift)
-        ? ((shift.companyCode.isEmpty || shift.companyCode == 'all') && _currentCompanyCode.isNotEmpty && _currentCompanyCode != 'all'
-            ? shift.copyWith(companyCode: _currentCompanyCode)
-            : shift)
+        ? ((shift.companyCode.isEmpty || shift.companyCode == 'all') &&
+                  _currentCompanyCode.isNotEmpty &&
+                  _currentCompanyCode != 'all'
+              ? shift.copyWith(companyCode: _currentCompanyCode)
+              : shift)
         : shift;
     final idx = _shifts.indexWhere((s) => s.id == item.id);
     if (idx != -1) {
@@ -6492,9 +7564,11 @@ class AttendanceProvider with ChangeNotifier {
 
   Future<void> addGroup(dynamic group) async {
     final EmployeeGroup item = (group is EmployeeGroup)
-        ? ((group.companyCode.isEmpty || group.companyCode == 'all') && _currentCompanyCode.isNotEmpty && _currentCompanyCode != 'all'
-            ? group.copyWith(companyCode: _currentCompanyCode)
-            : group)
+        ? ((group.companyCode.isEmpty || group.companyCode == 'all') &&
+                  _currentCompanyCode.isNotEmpty &&
+                  _currentCompanyCode != 'all'
+              ? group.copyWith(companyCode: _currentCompanyCode)
+              : group)
         : group;
     final idx = _groups.indexWhere((g) => g.id == item.id);
     if (idx != -1) {
@@ -6512,33 +7586,46 @@ class AttendanceProvider with ChangeNotifier {
 
   Future<void> deleteEmployee(dynamic id, {String? companyCode}) async {
     final strId = id.toString().trim();
-    final targetCode = (companyCode ?? _currentCompanyCode).trim().toLowerCase();
+    final targetCode = (companyCode ?? _currentCompanyCode)
+        .trim()
+        .toLowerCase();
 
     // Find the employee before removing to determine exact companyCode, email, and ID
     CompanyEmployee? emp;
     for (final e in _employees) {
       if (e.id.trim().toLowerCase() == strId.toLowerCase()) {
-        if (targetCode == 'all' || targetCode.isEmpty || e.companyCode.trim().toLowerCase() == targetCode) {
+        if (targetCode == 'all' ||
+            targetCode.isEmpty ||
+            e.companyCode.trim().toLowerCase() == targetCode) {
           emp = e;
           break;
         }
       }
     }
-    emp ??= _employees.where((e) => e.id.trim().toLowerCase() == strId.toLowerCase()).firstOrNull;
+    emp ??= _employees
+        .where((e) => e.id.trim().toLowerCase() == strId.toLowerCase())
+        .firstOrNull;
 
-    final effectiveCode = emp?.companyCode.isNotEmpty == true 
-        ? emp!.companyCode.trim().toLowerCase() 
+    final effectiveCode = emp?.companyCode.isNotEmpty == true
+        ? emp!.companyCode.trim().toLowerCase()
         : (targetCode == 'all' ? '' : targetCode);
 
-    _employees.removeWhere((e) =>
-        e.id.trim().toLowerCase() == strId.toLowerCase() &&
-        (effectiveCode.isEmpty || e.companyCode.trim().toLowerCase() == effectiveCode));
+    _employees.removeWhere(
+      (e) =>
+          e.id.trim().toLowerCase() == strId.toLowerCase() &&
+          (effectiveCode.isEmpty ||
+              e.companyCode.trim().toLowerCase() == effectiveCode),
+    );
 
     // Clear local attendance records and requests
-    _records.removeWhere((r) => r.employeeId == strId || (emp != null && r.employeeId == emp.id));
+    _records.removeWhere(
+      (r) => r.employeeId == strId || (emp != null && r.employeeId == emp.id),
+    );
     _allRequestsMap.remove(strId);
     if (emp != null) _allRequestsMap.remove(emp.id);
-    _allCompanyRequests.removeWhere((r) => r.employeeId == strId || (emp != null && r.employeeId == emp.id));
+    _allCompanyRequests.removeWhere(
+      (r) => r.employeeId == strId || (emp != null && r.employeeId == emp.id),
+    );
 
     notifyListeners();
     await _firebaseService.deleteEmployee(
@@ -6549,16 +7636,32 @@ class AttendanceProvider with ChangeNotifier {
   }
 
   /// Checks whether an employee ID is already taken in the target company
-  bool isEmployeeIdTaken(String id, {String? companyCode, String? excludeEmpId}) {
-    return getEmployeeConflict(id, companyCode: companyCode, excludeEmpId: excludeEmpId) != null;
+  bool isEmployeeIdTaken(
+    String id, {
+    String? companyCode,
+    String? excludeEmpId,
+  }) {
+    return getEmployeeConflict(
+          id,
+          companyCode: companyCode,
+          excludeEmpId: excludeEmpId,
+        ) !=
+        null;
   }
 
-  CompanyEmployee? getEmployeeConflict(String id, {String? companyCode, String? excludeEmpId}) {
+  CompanyEmployee? getEmployeeConflict(
+    String id, {
+    String? companyCode,
+    String? excludeEmpId,
+  }) {
     final cleanId = id.trim().toLowerCase();
     if (cleanId.isEmpty) return null;
-    final targetCode = (companyCode ?? _currentCompanyCode).trim().toLowerCase();
+    final targetCode = (companyCode ?? _currentCompanyCode)
+        .trim()
+        .toLowerCase();
     return _employees.where((e) {
-      if (excludeEmpId != null && e.id.trim().toLowerCase() == excludeEmpId.trim().toLowerCase()) {
+      if (excludeEmpId != null &&
+          e.id.trim().toLowerCase() == excludeEmpId.trim().toLowerCase()) {
         return false;
       }
       if (e.id.trim().toLowerCase() != cleanId) return false;
@@ -6602,20 +7705,32 @@ class AttendanceProvider with ChangeNotifier {
       var item = emp;
       if (item.companyCode.trim().isEmpty) {
         item = item.copyWith(
-          companyCode: _currentCompanyCode == 'all' ? 'amada' : _currentCompanyCode,
+          companyCode: _currentCompanyCode == 'all'
+              ? 'amada'
+              : _currentCompanyCode,
         );
       }
-      final targetOldId = (oldId != null && oldId.trim().isNotEmpty) ? oldId.trim() : item.id;
+      final targetOldId = (oldId != null && oldId.trim().isNotEmpty)
+          ? oldId.trim()
+          : item.id;
       final isIdChanged = targetOldId != item.id;
 
       if (isIdChanged) {
         // Remove old entry
-        _employees.removeWhere((e) =>
-            e.id == targetOldId &&
-            (e.companyCode.isEmpty || e.companyCode.toLowerCase() == item.companyCode.toLowerCase()));
-        final newIndex = _employees.indexWhere((e) =>
-            e.id == item.id &&
-            (e.companyCode.isEmpty || e.companyCode.toLowerCase() == item.companyCode.toLowerCase()));
+        _employees.removeWhere(
+          (e) =>
+              e.id == targetOldId &&
+              (e.companyCode.isEmpty ||
+                  e.companyCode.toLowerCase() ==
+                      item.companyCode.toLowerCase()),
+        );
+        final newIndex = _employees.indexWhere(
+          (e) =>
+              e.id == item.id &&
+              (e.companyCode.isEmpty ||
+                  e.companyCode.toLowerCase() ==
+                      item.companyCode.toLowerCase()),
+        );
         if (newIndex != -1) {
           _employees[newIndex] = item;
         } else {
@@ -6631,7 +7746,9 @@ class AttendanceProvider with ChangeNotifier {
         // Migrate local requests map
         final oldReqs = _allRequestsMap.remove(targetOldId);
         if (oldReqs != null) {
-          _allRequestsMap[item.id] = oldReqs.map((r) => r.copyWith(employeeId: item.id)).toList();
+          _allRequestsMap[item.id] = oldReqs
+              .map((r) => r.copyWith(employeeId: item.id))
+              .toList();
         }
 
         // Migrate local records if active
@@ -6648,12 +7765,19 @@ class AttendanceProvider with ChangeNotifier {
 
         // Migrate remote Firebase data
         await _firebaseService.migrateEmployeeId(targetOldId, item.id);
-        await _firebaseService.deleteEmployee(targetOldId, companyCode: item.companyCode);
+        await _firebaseService.deleteEmployee(
+          targetOldId,
+          companyCode: item.companyCode,
+        );
         await _firebaseService.saveEmployee(item);
       } else {
-        final index = _employees.indexWhere((e) =>
-            e.id == item.id &&
-            (e.companyCode.isEmpty || e.companyCode.toLowerCase() == item.companyCode.toLowerCase()));
+        final index = _employees.indexWhere(
+          (e) =>
+              e.id == item.id &&
+              (e.companyCode.isEmpty ||
+                  e.companyCode.toLowerCase() ==
+                      item.companyCode.toLowerCase()),
+        );
         if (index != -1) {
           _employees[index] = item;
         } else {
@@ -6684,11 +7808,16 @@ class AttendanceProvider with ChangeNotifier {
       if (toAdd.id.trim().isEmpty ||
           (toAdd.id.startsWith('emp_') && toAdd.id.length > 10) ||
           (toAdd.id.startsWith('USR_') && toAdd.id.length > 10)) {
-        toAdd = toAdd.copyWith(id: getNextEmployeeId(companyCode: toAdd.companyCode));
+        toAdd = toAdd.copyWith(
+          id: getNextEmployeeId(companyCode: toAdd.companyCode),
+        );
       }
 
       // STRICT DUPLICATE CHECK: Never allow duplicate user ID within company
-      final duplicate = getEmployeeConflict(toAdd.id, companyCode: toAdd.companyCode);
+      final duplicate = getEmployeeConflict(
+        toAdd.id,
+        companyCode: toAdd.companyCode,
+      );
       if (duplicate != null) {
         debugPrint(
           'Duplicate employee ID rejected: ID ${toAdd.id} already exists for ${duplicate.name} in company ${toAdd.companyCode}',
@@ -6709,8 +7838,14 @@ class AttendanceProvider with ChangeNotifier {
     // Sort employees: keep order of existing numeric IDs or startDate
     final sorted = List<CompanyEmployee>.from(_employees);
     sorted.sort((a, b) {
-      final numA = int.tryParse(a.id) ?? int.tryParse(a.id.replaceAll(RegExp(r'[^0-9]'), '')) ?? 999999;
-      final numB = int.tryParse(b.id) ?? int.tryParse(b.id.replaceAll(RegExp(r'[^0-9]'), '')) ?? 999999;
+      final numA =
+          int.tryParse(a.id) ??
+          int.tryParse(a.id.replaceAll(RegExp(r'[^0-9]'), '')) ??
+          999999;
+      final numB =
+          int.tryParse(b.id) ??
+          int.tryParse(b.id.replaceAll(RegExp(r'[^0-9]'), '')) ??
+          999999;
       if (numA != numB) return numA.compareTo(numB);
       return a.startDate.compareTo(b.startDate);
     });
@@ -6718,7 +7853,8 @@ class AttendanceProvider with ChangeNotifier {
     int sequence = 1;
     for (final emp in sorted) {
       // Don't modify super admin or system admin account if present
-      if (emp.id == 'admin_super_account' || isSystemAdminAccount(emp)) continue;
+      if (emp.id == 'admin_super_account' || isSystemAdminAccount(emp))
+        continue;
 
       final newId = sequence.toString();
       sequence++;
@@ -6761,8 +7897,8 @@ class AttendanceProvider with ChangeNotifier {
   Future<void> updateHoliday(dynamic holiday) async {
     final Holiday item = (holiday is Holiday)
         ? (holiday.companyCode != _currentCompanyCode
-            ? holiday.copyWith(companyCode: _currentCompanyCode)
-            : holiday)
+              ? holiday.copyWith(companyCode: _currentCompanyCode)
+              : holiday)
         : holiday;
     final idx = _holidays.indexWhere((h) => h.id == item.id);
     if (idx != -1) {
@@ -6776,7 +7912,8 @@ class AttendanceProvider with ChangeNotifier {
     }
   }
 
-  Future<void> addHoliday(dynamic holiday) async => await updateHoliday(holiday);
+  Future<void> addHoliday(dynamic holiday) async =>
+      await updateHoliday(holiday);
 
   Future<void> deleteLocation(dynamic id) async {
     final strId = id.toString();
@@ -6789,9 +7926,11 @@ class AttendanceProvider with ChangeNotifier {
 
   Future<void> updateLocation(dynamic loc) async {
     final WorkLocation item = (loc is WorkLocation)
-        ? (loc.companyCode.isEmpty && _currentCompanyCode.isNotEmpty && _currentCompanyCode != 'all'
-            ? loc.copyWith(companyCode: _currentCompanyCode)
-            : loc)
+        ? (loc.companyCode.isEmpty &&
+                  _currentCompanyCode.isNotEmpty &&
+                  _currentCompanyCode != 'all'
+              ? loc.copyWith(companyCode: _currentCompanyCode)
+              : loc)
         : loc;
     final idx = _locations.indexWhere((l) => l.id == item.id);
     if (idx != -1) {
@@ -6817,13 +7956,18 @@ class AttendanceProvider with ChangeNotifier {
   }) {
     final cleanExclude = excludeEmployeeId?.toString().trim();
     for (final emp in _employees) {
-      if (cleanExclude != null && cleanExclude.isNotEmpty && emp.id == cleanExclude) {
+      if (cleanExclude != null &&
+          cleanExclude.isNotEmpty &&
+          emp.id == cleanExclude) {
         continue;
       }
       if (emp.faceEmbedding == null || emp.faceEmbedding!.isEmpty) {
         continue;
       }
-      final dist = _faceService.calculateEuclideanDistance(emp.faceEmbedding!, embedding);
+      final dist = _faceService.calculateEuclideanDistance(
+        emp.faceEmbedding!,
+        embedding,
+      );
       if (dist < threshold) {
         return emp;
       }
@@ -6836,11 +7980,16 @@ class AttendanceProvider with ChangeNotifier {
     List<double>? embedding,
   ) async {
     if (!isHRManager) {
-      throw Exception('PERMISSION_DENIED: Only HR Managers can register or delete Face ID.');
+      throw Exception(
+        'PERMISSION_DENIED: Only HR Managers can register or delete Face ID.',
+      );
     }
     final strId = empId.toString().trim();
     if (embedding != null && embedding.isNotEmpty) {
-      final duplicate = findDuplicateFaceEmployee(embedding, excludeEmployeeId: strId);
+      final duplicate = findDuplicateFaceEmployee(
+        embedding,
+        excludeEmployeeId: strId,
+      );
       if (duplicate != null) {
         throw Exception('DUPLICATE_FACE:${duplicate.name}');
       }
@@ -6855,6 +8004,7 @@ class AttendanceProvider with ChangeNotifier {
       await updateEmployee(updated);
     }
   }
+
   Holiday? getHolidayForEmployee(dynamic arg1, dynamic arg2) {
     DateTime? date;
     String? groupId;
@@ -6868,10 +8018,14 @@ class AttendanceProvider with ChangeNotifier {
     if (date == null) return null;
     try {
       return _holidays.firstWhere((h) {
-        final isForGroup = h.groupIds.isEmpty || (groupId != null && h.groupIds.contains(groupId));
+        final isForGroup =
+            h.groupIds.isEmpty ||
+            (groupId != null && h.groupIds.contains(groupId));
         if (!isForGroup) return false;
         try {
-          final from = DateTime.parse(h.fromDate).subtract(const Duration(days: 1));
+          final from = DateTime.parse(
+            h.fromDate,
+          ).subtract(const Duration(days: 1));
           final to = DateTime.parse(h.toDate).add(const Duration(days: 1));
           return date!.isAfter(from) && date.isBefore(to);
         } catch (_) {
@@ -6882,6 +8036,7 @@ class AttendanceProvider with ChangeNotifier {
       return null;
     }
   }
+
   dynamic getApprovedLeaveForDate(dynamic date, {dynamic employeeId}) => null;
 
   // Chat implementation
@@ -6934,7 +8089,8 @@ class AttendanceProvider with ChangeNotifier {
 
     // Update in-memory first to avoid infinite callback loop
     for (int i = 0; i < messages.length; i++) {
-      if (messages[i].receiverId.trim().toLowerCase() == myId && !messages[i].isRead) {
+      if (messages[i].receiverId.trim().toLowerCase() == myId &&
+          !messages[i].isRead) {
         messages[i] = messages[i].copyWith(isRead: true);
       }
     }
@@ -6954,7 +8110,8 @@ class AttendanceProvider with ChangeNotifier {
     final List<ChatMessage> toUpdateInFirestore = [];
     for (var list in _chatMessagesMap.values) {
       for (int i = 0; i < list.length; i++) {
-        if (list[i].receiverId.trim().toLowerCase() == myId && !list[i].isRead) {
+        if (list[i].receiverId.trim().toLowerCase() == myId &&
+            !list[i].isRead) {
           final updated = list[i].copyWith(isRead: true);
           list[i] = updated;
           toUpdateInFirestore.add(updated);
@@ -6983,7 +8140,8 @@ class AttendanceProvider with ChangeNotifier {
     if (msgStr.isEmpty) return;
 
     final rId = receiverId.toString();
-    final effectiveCompanyCode = (currentEmployee?.companyCode.isNotEmpty == true)
+    final effectiveCompanyCode =
+        (currentEmployee?.companyCode.isNotEmpty == true)
         ? currentEmployee!.companyCode
         : _currentCompanyCode;
     final effectiveSenderName = _userName.isNotEmpty ? _userName : 'Colleague';
@@ -7018,7 +8176,9 @@ class AttendanceProvider with ChangeNotifier {
           );
         } catch (_) {}
 
-        if (receiverEmp != null && receiverEmp.fcmToken != null && receiverEmp.fcmToken!.isNotEmpty) {
+        if (receiverEmp != null &&
+            receiverEmp.fcmToken != null &&
+            receiverEmp.fcmToken!.isNotEmpty) {
           final senderName = _userName.isNotEmpty ? _userName : 'Colleague';
           FcmPushService.sendNotification(
             targetFcmToken: receiverEmp.fcmToken!,
