@@ -11,7 +11,6 @@ import 'package:file_saver/file_saver.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import '../../providers/attendance_provider.dart';
 import '../../models/hr_models.dart';
-import '../glass_container.dart';
 import '../glass_dialog.dart';
 import '../neu_button.dart';
 import '../compact_date_picker_dialog.dart';
@@ -103,27 +102,45 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
     final supervisorCount = allEmployees.where((e) => e.role == 'supervisor').length;
     final faceVerifiedCount = allEmployees.where((e) => e.faceEmbedding != null).length;
 
+    final cardBg = isDark ? const Color(0xFF141E30) : Colors.white;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFFE2E8F0);
+    final isWide = MediaQuery.of(context).size.width >= 768;
+
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(isWide ? 20 : 12, 8, isWide ? 20 : 12, 20),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 1. Summary KPI Cards Bar
-          _buildUserSummaryKPI(
-            context: context,
-            provider: provider,
-            isDark: isDark,
-            total: totalCount,
-            active: activeCount,
-            hrAdmins: hrCount,
-            supervisors: supervisorCount,
-            faceVerified: faceVerifiedCount,
+          // Unified Executive Toolbar Card (filters + KPI chips matching KPI & Employee Info Report)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: borderColor),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildFilterToolbar(context, provider, isDark),
+                const SizedBox(height: 10),
+                _buildUserSummaryKPI(
+                  context: context,
+                  provider: provider,
+                  isDark: isDark,
+                  total: totalCount,
+                  active: activeCount,
+                  hrAdmins: hrCount,
+                  supervisors: supervisorCount,
+                  faceVerified: faceVerifiedCount,
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 16),
-
-          // 2. Filter & Action Toolbar
-          _buildFilterToolbar(context, provider, isDark),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
 
           // 3. User Cards Grid or Empty State
           if (filteredEmployees.isEmpty)
@@ -153,54 +170,73 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
     required int supervisors,
     required int faceVerified,
   }) {
+    Widget buildCompactChip(String label, String val, Color color, IconData icon) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: isDark ? 0.16 : 0.08),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: color.withValues(alpha: 0.25)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: color),
+            const SizedBox(width: 6),
+            Text(
+              '$label: ',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: isDark ? Colors.white70 : const Color(0xFF475569),
+              ),
+            ),
+            Text(
+              val,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final isMobile = constraints.maxWidth < 600;
         final chips = [
-          _buildKpiChip(
-            context: context,
-            label: provider.translate('total_users'),
-            value: '$total',
-            icon: Icons.people_alt_rounded,
-            color: const Color(0xFF2E65FF),
-            isDark: isDark,
-            width: isMobile ? 140 : 160,
+          buildCompactChip(
+            provider.translate('total_users'),
+            '$total',
+            const Color(0xFF2563EB),
+            Icons.groups_rounded,
           ),
-          _buildKpiChip(
-            context: context,
-            label: provider.translate('active_users_quota_stat'),
-            value: provider.maxActiveUsers > 0 ? '$active / ${provider.maxActiveUsers}' : '$active',
-            icon: active >= provider.maxActiveUsers ? Icons.warning_amber_rounded : Icons.check_circle_rounded,
-            color: active >= provider.maxActiveUsers ? const Color(0xFFF59E0B) : const Color(0xFF10B981),
-            isDark: isDark,
-            width: isMobile ? 140 : 160,
+          buildCompactChip(
+            provider.translate('active_users_quota_stat'),
+            provider.maxActiveUsers > 0 ? '$active / ${provider.maxActiveUsers}' : '$active',
+            active >= provider.maxActiveUsers ? const Color(0xFFF59E0B) : const Color(0xFF10B981),
+            active >= provider.maxActiveUsers ? Icons.warning_amber_rounded : Icons.verified_user_outlined,
           ),
-          _buildKpiChip(
-            context: context,
-            label: provider.translate('hr_admins_stat'),
-            value: '$hrAdmins',
-            icon: Icons.admin_panel_settings_rounded,
-            color: const Color(0xFF8B5CF6),
-            isDark: isDark,
-            width: isMobile ? 140 : 160,
+          buildCompactChip(
+            provider.translate('hr_admins_stat'),
+            '$hrAdmins',
+            const Color(0xFF8B5CF6),
+            Icons.admin_panel_settings_outlined,
           ),
-          _buildKpiChip(
-            context: context,
-            label: provider.translate('supervisors_stat'),
-            value: '$supervisors',
-            icon: Icons.supervisor_account_rounded,
-            color: const Color(0xFFF59E0B),
-            isDark: isDark,
-            width: isMobile ? 140 : 160,
+          buildCompactChip(
+            provider.translate('supervisors_stat'),
+            '$supervisors',
+            const Color(0xFFF59E0B),
+            Icons.shield_outlined,
           ),
-          _buildKpiChip(
-            context: context,
-            label: provider.translate('face_verified_stat'),
-            value: '$faceVerified',
-            icon: Icons.face_retouching_natural,
-            color: const Color(0xFF06B6D4),
-            isDark: isDark,
-            width: isMobile ? 140 : 160,
+          buildCompactChip(
+            provider.translate('face_verified_stat'),
+            '$faceVerified',
+            const Color(0xFF0284C7),
+            Icons.face_retouching_natural,
           ),
         ];
 
@@ -212,7 +248,7 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
               children: [
                 for (int i = 0; i < chips.length; i++) ...[
                   chips[i],
-                  if (i < chips.length - 1) const SizedBox(width: 10),
+                  if (i < chips.length - 1) const SizedBox(width: 8),
                 ],
               ],
             ),
@@ -220,78 +256,11 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
         }
 
         return Wrap(
-          spacing: 12,
-          runSpacing: 12,
+          spacing: 8,
+          runSpacing: 8,
           children: chips,
         );
       },
-    );
-  }
-
-  Widget _buildKpiChip({
-    required BuildContext context,
-    required String label,
-    required String value,
-    required IconData icon,
-    required Color color,
-    required bool isDark,
-    required double width,
-  }) {
-    return Container(
-      width: width,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.08),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, size: 20, color: color),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                ),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: isDark ? Colors.white60 : Colors.black54,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -453,18 +422,20 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
           items: items,
           onChanged: onChanged,
           dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          style: TextStyle(
+          borderRadius: BorderRadius.circular(10),
+          isDense: true,
+          style: (Theme.of(context).textTheme.bodyMedium ?? const TextStyle())
+              .copyWith(
             fontSize: 12.5,
             fontWeight: FontWeight.w600,
             color: textColor,
           ),
           icon: Icon(
-            Icons.arrow_drop_down,
+            Icons.keyboard_arrow_down_rounded,
             color: isFiltered
-                ? const Color(0xFF2E65FF)
-                : (isDark ? Colors.white60 : Colors.black54),
-            size: 20,
+                ? const Color(0xFF2563EB)
+                : (isDark ? Colors.white60 : const Color(0xFF64748B)),
+            size: 18,
           ),
         ),
       ),
@@ -939,13 +910,50 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
       return _buildEmptyState(context, isDark);
     }
 
-    final textColor = isDark ? Colors.white : const Color(0xFF1E293B);
-    final dividerColor = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.08);
+    final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
+    final cardBg = isDark ? const Color(0xFF141E30) : Colors.white;
+    final headerBg =
+        isDark ? const Color(0xFF0F172A) : const Color(0xFF1E293B);
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFFE2E8F0);
+    final hoverBg = isDark
+        ? const Color(0xFF1D4ED8).withValues(alpha: 0.16)
+        : const Color(0xFFEFF6FF);
 
-    return GlassContainer(
-      padding: EdgeInsets.zero,
+    Widget actionBtn({
+      required String tooltip,
+      required IconData icon,
+      required Color color,
+      required VoidCallback onTap,
+    }) {
+      return Tooltip(
+        message: tooltip,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: color.withValues(alpha: 0.25)),
+            ),
+            child: Icon(icon, size: 17, color: color),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor, width: 1.2),
+      ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(11),
         child: LayoutBuilder(
           builder: (context, constraints) {
             return SingleChildScrollView(
@@ -955,62 +963,60 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                 constraints: BoxConstraints(minWidth: constraints.maxWidth),
                 child: Theme(
                   data: (isDark ? ThemeData.dark() : ThemeData.light()).copyWith(
-                    dividerColor: dividerColor,
+                    dividerColor: borderColor,
                   ),
                   child: DataTable(
-                    headingRowColor: WidgetStateProperty.all(
-                      isDark
-                          ? Colors.white.withValues(alpha: 0.05)
-                          : const Color(0xFFF1F5F9),
-                    ),
-                    headingRowHeight: 46,
+                    headingRowColor: WidgetStateProperty.all(headerBg),
+                    headingRowHeight: 50,
                     dataRowMaxHeight: 62,
-                    dataRowMinHeight: 52,
+                    dataRowMinHeight: 54,
                     columnSpacing: 24,
                     horizontalMargin: 20,
                     columns: [
                       DataColumn(
                         label: Text(
                           provider.translate('col_employee'),
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 13,
-                            color: textColor,
+                            color: Colors.white,
                           ),
                         ),
                       ),
                       DataColumn(
                         label: Text(
                           provider.translate('col_job_details'),
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 13,
-                            color: textColor,
+                            color: Colors.white,
                           ),
                         ),
                       ),
                       DataColumn(
                         label: Text(
                           provider.translate('col_role_access'),
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 13,
-                            color: textColor,
+                            color: Colors.white,
                           ),
                         ),
                       ),
                       DataColumn(
                         label: Text(
                           provider.translate('col_actions'),
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 13,
-                            color: textColor,
+                            color: Colors.white,
                           ),
                         ),
                       ),
                     ],
-                    rows: employees.map((employee) {
+                    rows: employees.asMap().entries.map((entry) {
+                      final rowIndex = entry.key;
+                      final employee = entry.value;
                       final structure = provider.structures.firstWhere(
                         (s) => s.id == employee.structureId,
                         orElse: () => OrgStructure(id: '', name: 'Unassigned', location: '', capacity: 0),
@@ -1020,11 +1026,24 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                       final roleColor = employee.role == 'hr' || employee.role == 'admin'
                           ? const Color(0xFF8B5CF6)
                           : employee.role == 'supervisor'
-                              ? const Color(0xFF2E65FF)
+                              ? const Color(0xFF2563EB)
                               : const Color(0xFF10B981);
 
+                      final rowBg = isUserDisabled
+                          ? Colors.red.withValues(alpha: 0.06)
+                          : (rowIndex.isOdd
+                              ? (isDark
+                                  ? Colors.white.withValues(alpha: 0.025)
+                                  : const Color(0xFFF8FAFC))
+                              : Colors.transparent);
+
                       return DataRow(
-                        color: WidgetStateProperty.all(isUserDisabled ? Colors.red.withValues(alpha: 0.05) : Colors.transparent),
+                        color: WidgetStateProperty.resolveWith<Color?>((states) {
+                          if (states.contains(WidgetState.hovered)) {
+                            return hoverBg;
+                          }
+                          return rowBg;
+                        }),
                         cells: [
                           // Employee Info
                           DataCell(
@@ -1208,88 +1227,86 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Tooltip(
-                                  message: employee.faceEmbedding != null ? 'Manage Face ID (Enrolled)' : 'Enroll Face ID',
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(6),
-                                    onTap: () => _showFaceIdManageDialog(context, employee, provider),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(5),
-                                      child: Icon(
-                                        employee.faceEmbedding != null ? Icons.face_retouching_natural : Icons.face_outlined,
-                                        size: 18,
-                                        color: employee.faceEmbedding != null ? const Color(0xFF10B981) : (isDark ? Colors.white70 : Colors.black54),
-                                      ),
-                                    ),
+                                actionBtn(
+                                  tooltip: employee.faceEmbedding != null
+                                      ? 'Manage Face ID (Enrolled)'
+                                      : 'Enroll Face ID',
+                                  icon: employee.faceEmbedding != null
+                                      ? Icons.face_retouching_natural
+                                      : Icons.face_outlined,
+                                  color: employee.faceEmbedding != null
+                                      ? const Color(0xFF10B981)
+                                      : const Color(0xFF64748B),
+                                  onTap: () => _showFaceIdManageDialog(
+                                    context,
+                                    employee,
+                                    provider,
                                   ),
                                 ),
-                                const SizedBox(width: 4),
-                                Tooltip(
-                                  message: 'View Profile',
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(6),
-                                    onTap: () => _showUserDetailsDialog(context, employee, provider, isDark),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(5),
-                                      child: Icon(Icons.visibility_outlined, size: 18, color: isDark ? Colors.white70 : Colors.black54),
-                                    ),
+                                const SizedBox(width: 6),
+                                actionBtn(
+                                  tooltip: 'View Profile',
+                                  icon: Icons.visibility_outlined,
+                                  color: const Color(0xFF6366F1),
+                                  onTap: () => _showUserDetailsDialog(
+                                    context,
+                                    employee,
+                                    provider,
+                                    isDark,
                                   ),
                                 ),
-                                const SizedBox(width: 4),
-                                Tooltip(
-                                  message: 'Edit User',
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(6),
-                                    onTap: () {
-                                      _showUserFormDialog(context: context, provider: provider, employee: employee);
-                                    },
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(5),
-                                      child: Icon(Icons.edit_outlined, size: 18, color: isDark ? Colors.white70 : Colors.black54),
-                                    ),
-                                  ),
+                                const SizedBox(width: 6),
+                                actionBtn(
+                                  tooltip: 'Edit User',
+                                  icon: Icons.edit_outlined,
+                                  color: const Color(0xFF2563EB),
+                                  onTap: () {
+                                    _showUserFormDialog(
+                                      context: context,
+                                      provider: provider,
+                                      employee: employee,
+                                    );
+                                  },
                                 ),
-                                const SizedBox(width: 4),
-                                Tooltip(
-                                  message: employee.disabled ? 'Activate User' : 'Suspend User',
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(6),
-                                    onTap: () {
-                                      final updated = employee.copyWith(disabled: !employee.disabled);
-                                      provider.updateEmployee(updated);
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            employee.disabled
-                                                ? '${employee.name}\'s account activated.'
-                                                : '${employee.name}\'s account suspended.',
-                                          ),
+                                const SizedBox(width: 6),
+                                actionBtn(
+                                  tooltip: employee.disabled
+                                      ? 'Activate User'
+                                      : 'Suspend User',
+                                  icon: employee.disabled
+                                      ? Icons.check_circle_outline
+                                      : Icons.block_outlined,
+                                  color: employee.disabled
+                                      ? const Color(0xFF10B981)
+                                      : const Color(0xFFF59E0B),
+                                  onTap: () {
+                                    final updated = employee.copyWith(
+                                      disabled: !employee.disabled,
+                                    );
+                                    provider.updateEmployee(updated);
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          employee.disabled
+                                              ? '${employee.name}\'s account activated.'
+                                              : '${employee.name}\'s account suspended.',
                                         ),
-                                      );
-                                    },
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(5),
-                                      child: Icon(
-                                        employee.disabled ? Icons.check_circle_outline : Icons.block_outlined,
-                                        size: 18,
-                                        color: employee.disabled ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
                                       ),
-                                    ),
-                                  ),
+                                    );
+                                  },
                                 ),
-                                const SizedBox(width: 4),
-                                Tooltip(
-                                  message: 'Delete User',
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(6),
-                                    onTap: () {
-                                      _showDeleteConfirm(context, employee, provider);
-                                    },
-                                    child: const Padding(
-                                      padding: EdgeInsets.all(5),
-                                      child: Icon(Icons.delete_outline, size: 18, color: Color(0xFFEF4444)),
-                                    ),
-                                  ),
+                                const SizedBox(width: 6),
+                                actionBtn(
+                                  tooltip: 'Delete User',
+                                  icon: Icons.delete_outline,
+                                  color: const Color(0xFFEF4444),
+                                  onTap: () {
+                                    _showDeleteConfirm(
+                                      context,
+                                      employee,
+                                      provider,
+                                    );
+                                  },
                                 ),
                               ],
                             ),

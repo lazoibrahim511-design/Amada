@@ -71,6 +71,7 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
       () => const AiAssistantScreen(isEmbedded: true), // index 16: AI Assistant
       () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.employeeInfoReport), // index 17: Employee Info Report
       () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.kpiDashboard), // index 18: HR KPI Dashboard (Web/Windows)
+      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.employees), // index 19: Employees
     ];
     _builtPages = List<Widget?>.filled(_pageBuilders.length, null);
   }
@@ -354,6 +355,7 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                                 _buildPopupMenuItem(5, provider.translate('structures'), Icons.business),
                                 _buildPopupMenuItem(6, provider.translate('shifts'), Icons.access_time),
                                 _buildPopupMenuItem(7, provider.translate('groups'), Icons.people),
+                                _buildPopupMenuItem(19, provider.translate('employees'), Icons.badge_outlined),
                                 _buildPopupMenuItem(9, provider.translate('holidays'), Icons.event_available),
                                 _buildPopupMenuItem(10, provider.translate('locations'), Icons.location_on),
                                 _buildPopupMenuItem(11, provider.translate('hr_payroll'), Icons.attach_money),
