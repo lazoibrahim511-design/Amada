@@ -4723,13 +4723,6 @@ class AttendanceProvider with ChangeNotifier {
     for (final emp in employees) {
       if (isSystemAdminAccount(emp) || emp.disabled) continue;
 
-      final payroll = generatePayrollReport(emp, month, bypassSnapshot: true);
-      final structName = emp.structureId != null
-          ? (structMap[emp.structureId!] ?? '-')
-          : '-';
-      final activeGroup = emp.groupId != null ? groupMap[emp.groupId!] : null;
-      final groupName = activeGroup?.name ?? '-';
-
       final empRecords = (emp.id == currentEmployee?.id &&
               (emp.companyCode.isEmpty ||
                   emp.companyCode.toLowerCase() ==
@@ -4741,6 +4734,20 @@ class AttendanceProvider with ChangeNotifier {
       final empRequests = (requestsByEmp[emp.id] ?? const <Request>[])
           .where((r) => matchesEmployeeRequest(r, emp))
           .toList();
+
+      // Reuse closed-month snapshots & pre-filtered employee records/requests
+      // so payroll calculation is O(empRecords) instead of O(allCompanyRecords).
+      final payroll = generatePayrollReport(
+        emp,
+        month,
+        customRecords: empRecords,
+        customRequests: empRequests,
+      );
+      final structName = emp.structureId != null
+          ? (structMap[emp.structureId!] ?? '-')
+          : '-';
+      final activeGroup = emp.groupId != null ? groupMap[emp.groupId!] : null;
+      final groupName = activeGroup?.name ?? '-';
 
       // Index this employee's records by day key (yyyyMMdd)
       final recsByDay = <int, List<AttendanceRecord>>{};
@@ -4786,7 +4793,12 @@ class AttendanceProvider with ChangeNotifier {
 
         final mPayroll = (mDate.year == month.year && mDate.month == month.month)
             ? payroll
-            : generatePayrollReport(emp, mDate, bypassSnapshot: true);
+            : generatePayrollReport(
+                emp,
+                mDate,
+                customRecords: empRecords,
+                customRequests: empRequests,
+              );
         totalDeficitHours += mPayroll.attendanceDeficitHours;
         totalOvertimeHours += mPayroll.overtimeHours;
         if (mPayroll.monthlyPenalties > 0 && mPayroll.basicSalary > 0) {

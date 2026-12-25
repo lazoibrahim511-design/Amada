@@ -34,10 +34,15 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
   bool _sortAsc = false;
   final TextEditingController _searchCtrl = TextEditingController();
   bool _isExporting = false;
-  int? _hoveredRow;
 
-  // Memoized scorecards cache so search, filters, sorting, tabs & sliders are instant (0ms)
+  // Memoized scorecards & derived aggregates so search, filters, sorting, hover, tabs & sliders are 0ms
   List<EmployeeKpiScorecard> _cachedScorecards = const [];
+  List<DepartmentKpiSummary> _cachedDepts = const [];
+  List<KpiAlert> _cachedAlerts = const [];
+  double _cachedAvgFinal = 0.0;
+  double _cachedAvgAtt = 0.0;
+  int _cachedEvalCount = 0;
+  int _cachedNeedsAttention = 0;
   String _cacheKey = '';
 
   // Settings tab draft state
@@ -50,7 +55,7 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
     super.dispose();
   }
 
-  List<EmployeeKpiScorecard> _getScorecardsCached(
+  void _ensureCache(
     AttendanceProvider provider,
     KpiConfig config,
   ) {
@@ -68,8 +73,33 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
     if (key != _cacheKey) {
       _cacheKey = key;
       _cachedScorecards = provider.computeKpiScorecards(_selectedMonth);
+      _cachedDepts =
+          KpiCalculator.summarizeByDepartment(_cachedScorecards, config);
+      _cachedAlerts = _cachedScorecards
+          .expand((s) => s.alerts)
+          .where((a) => a.severity != 'info')
+          .toList()
+        ..sort(
+          (a, b) => a.severity == b.severity
+              ? 0
+              : (a.severity == 'critical' ? -1 : 1),
+        );
+      if (_cachedScorecards.isEmpty) {
+        _cachedAvgFinal = 0.0;
+        _cachedAvgAtt = 0.0;
+        _cachedEvalCount = 0;
+        _cachedNeedsAttention = 0;
+      } else {
+        _cachedAvgFinal = _cachedScorecards.fold(0.0, (a, b) => a + b.finalScore) /
+            _cachedScorecards.length;
+        _cachedAvgAtt = _cachedScorecards.fold(0.0, (a, b) => a + b.attendanceRate) /
+            _cachedScorecards.length;
+        _cachedEvalCount = _cachedScorecards.where((s) => s.hasEvaluation).length;
+        _cachedNeedsAttention = _cachedScorecards
+            .where((s) => s.finalScore < config.alertLowScoreThreshold)
+            .length;
+      }
     }
-    return _cachedScorecards;
   }
 
   void _shiftMonth(int delta) {
@@ -426,32 +456,15 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
       _draftConfigCompany = provider.currentCompanyCode;
     }
 
-    final allScorecards = _getScorecardsCached(provider, config);
+    _ensureCache(provider, config);
+    final allScorecards = _cachedScorecards;
     final scorecards = _filterAndSort(allScorecards);
-    final deptSummaries =
-        KpiCalculator.summarizeByDepartment(allScorecards, config);
-    final allAlerts = allScorecards
-        .expand((s) => s.alerts)
-        .where((a) => a.severity != 'info')
-        .toList()
-      ..sort(
-        (a, b) => a.severity == b.severity
-            ? 0
-            : (a.severity == 'critical' ? -1 : 1),
-      );
-
-    final avgFinal = allScorecards.isEmpty
-        ? 0.0
-        : allScorecards.fold(0.0, (a, b) => a + b.finalScore) /
-            allScorecards.length;
-    final avgAtt = allScorecards.isEmpty
-        ? 0.0
-        : allScorecards.fold(0.0, (a, b) => a + b.attendanceRate) /
-            allScorecards.length;
-    final evaluatedCount = allScorecards.where((s) => s.hasEvaluation).length;
-    final needsAttention = allScorecards
-        .where((s) => s.finalScore < config.alertLowScoreThreshold)
-        .length;
+    final deptSummaries = _cachedDepts;
+    final allAlerts = _cachedAlerts;
+    final avgFinal = _cachedAvgFinal;
+    final avgAtt = _cachedAvgAtt;
+    final evaluatedCount = _cachedEvalCount;
+    final needsAttention = _cachedNeedsAttention;
     final topEmp = allScorecards.isNotEmpty ? allScorecards.first : null;
 
     return Padding(
@@ -1162,27 +1175,17 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
                         final warnCount = sc.alerts
                             .where((a) => a.severity != 'info')
                             .length;
-                        final rowBg = _hoveredRow == i
-                            ? hoverBg
-                            : (i.isOdd
-                                ? (isDark
-                                    ? Colors.white.withValues(alpha: 0.025)
-                                    : const Color(0xFFF8FAFC))
-                                : cardBg);
+                        final baseBg = i.isOdd
+                            ? (isDark
+                                ? Colors.white.withValues(alpha: 0.025)
+                                : const Color(0xFFF8FAFC))
+                            : cardBg;
 
-                        return MouseRegion(
-                          onEnter: (_) => setState(() => _hoveredRow = i),
-                          onExit: (_) => setState(() => _hoveredRow = null),
-                          child: Container(
-                            height: 56,
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            decoration: BoxDecoration(
-                              color: rowBg,
-                              border: Border(
-                                bottom: BorderSide(color: borderColor, width: 0.8),
-                              ),
-                            ),
-                            child: Row(
+                        return _HoverableKpiRow(
+                          baseBg: baseBg,
+                          hoverBg: hoverBg,
+                          borderColor: borderColor,
+                          child: Row(
                               children: [
                                 SizedBox(
                                   width: 36,
@@ -1403,13 +1406,13 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
                                             ? provider.translate('kpi_edit_eval_btn')
                                             : provider.translate('kpi_evaluate_btn'),
                                         onTap: () async {
-                                          await showKpiEvaluationDialog(
+                                          final saved = await showKpiEvaluationDialog(
                                             context: context,
                                             provider: provider,
                                             employee: sc.employee,
                                             month: _selectedMonth,
                                           );
-                                          if (mounted) {
+                                          if (saved && mounted) {
                                             setState(() => _cacheKey = '');
                                           }
                                         },
@@ -1451,7 +1454,6 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
                                 ),
                               ],
                             ),
-                          ),
                         );
                       },
                     ),
@@ -2014,6 +2016,48 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Isolates mouse-hover state to a single 56px row so moving the cursor
+/// never triggers a rebuild of the entire KPI dashboard.
+class _HoverableKpiRow extends StatefulWidget {
+  final Color baseBg;
+  final Color hoverBg;
+  final Color borderColor;
+  final Widget child;
+
+  const _HoverableKpiRow({
+    required this.baseBg,
+    required this.hoverBg,
+    required this.borderColor,
+    required this.child,
+  });
+
+  @override
+  State<_HoverableKpiRow> createState() => _HoverableKpiRowState();
+}
+
+class _HoverableKpiRowState extends State<_HoverableKpiRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Container(
+        height: 56,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: _hovered ? widget.hoverBg : widget.baseBg,
+          border: Border(
+            bottom: BorderSide(color: widget.borderColor, width: 0.8),
+          ),
+        ),
+        child: widget.child,
       ),
     );
   }
