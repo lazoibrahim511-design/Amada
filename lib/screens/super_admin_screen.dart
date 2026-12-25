@@ -16,17 +16,29 @@ class SuperAdminScreen extends StatefulWidget {
 }
 
 class _SuperAdminScreenState extends State<SuperAdminScreen> {
-  static const Color _primaryBlue = Color(0xFF2563EB);
-  static const Color _emerald = Color(0xFF10B981);
-  static const Color _amber = Color(0xFFF59E0B);
-  static const Color _red = Color(0xFFEF4444);
-  static const Color _violet = Color(0xFF8B5CF6);
+  // Primary green palette (matching user request while preserving Stitch canvas tokens)
+  static const Color _greenPrimary = Color(0xFF059669);
+  static const Color _greenTintLight = Color(0xFFECFDF5);
+  static const Color _greenContainerLight = Color(0xFFD1FAE5);
+  static const Color _onGreenTintLight = Color(0xFF065F46);
+  static const Color _greenDark = Color(0xFF10B981);
+
+  // Semantic accents from Stitch DESIGN.md
+  static const Color _violet = Color(0xFF6A1EDB);
+  static const Color _violetContainer = Color(0xFFEDE9FE);
+  static const Color _onVioletContainer = Color(0xFF3F008E);
+  static const Color _amber = Color(0xFFB45309);
+  static const Color _amberContainer = Color(0xFFFEF3C7);
+  static const Color _onAmberContainer = Color(0xFF78350F);
+  static const Color _red = Color(0xFFBA1A1A);
+  static const Color _redContainer = Color(0xFFFFDAD6);
+  static const Color _onRedContainer = Color(0xFF93000A);
 
   final _searchController = TextEditingController();
   List<CompanyLicense> _companies = [];
   bool _isLoading = true;
   String _searchQuery = '';
-  String _statusFilter = 'all'; // all | active | inactive | suspended | expired
+  String _statusFilter = 'all'; // all | active | suspended | expired | inactive
   String _planFilter = 'all'; // all | Starter | Standard | Professional | Enterprise
   bool _isTableView = true;
 
@@ -87,30 +99,24 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     }).toList();
   }
 
-  Color _planColor(String planName) {
-    switch (planName.trim().toLowerCase()) {
-      case 'enterprise':
-        return _violet;
-      case 'professional':
-        return _primaryBlue;
-      case 'standard':
-        return _emerald;
-      case 'starter':
-      default:
-        return const Color(0xFF64748B);
+  Color _primary(bool isDark) => isDark ? _greenDark : _greenPrimary;
+  Color _canvasBg(bool isDark) => isDark ? const Color(0xFF0F172A) : const Color(0xFFF8F9FF);
+  Color _cardBg(bool isDark) => isDark ? const Color(0xFF1E293B) : Colors.white;
+  Color _subtleBg(bool isDark) => isDark ? const Color(0xFF162032) : const Color(0xFFF1F5F9);
+  Color _outline(bool isDark) => isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFCBD5E1);
+  Color _ink(bool isDark) => isDark ? Colors.white : const Color(0xFF0B1C30);
+  Color _inkMuted(bool isDark) => isDark ? Colors.white60 : const Color(0xFF434655);
+  Color _inkHint(bool isDark) => isDark ? Colors.white54 : const Color(0xFF64748B);
+
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return 'C';
+    if (parts.length == 1) {
+      return parts[0].length >= 2
+          ? parts[0].substring(0, 2).toUpperCase()
+          : parts[0].toUpperCase();
     }
-  }
-
-  Color _statusColor(CompanyLicense comp) {
-    if (!comp.isActive) return _amber;
-    if (comp.isExpired) return _red;
-    return _emerald;
-  }
-
-  String _statusLabel(CompanyLicense comp) {
-    if (!comp.isActive) return 'Suspended';
-    if (comp.isExpired) return 'Expired';
-    return 'Active';
+    return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
   }
 
   String _moduleLabel(AttendanceProvider provider, AppModuleDefinition def) {
@@ -129,42 +135,78 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     return '${provider.translate('modules_off_prefix')}: ${offLabels.join(', ')}${extra > 0 ? ' +$extra' : ''}';
   }
 
-  TextStyle _baseTextStyle(BuildContext context, {double size = 13, FontWeight weight = FontWeight.normal, Color? color}) {
-    return (Theme.of(context).textTheme.bodyMedium ?? const TextStyle()).copyWith(
+  TextStyle _ts(
+    BuildContext context, {
+    double size = 14,
+    FontWeight weight = FontWeight.w400,
+    Color? color,
+    String? fontFamily,
+    double? letterSpacing,
+  }) {
+    final base = (Theme.of(context).textTheme.bodyMedium ?? const TextStyle()).copyWith(
       fontSize: size,
       fontWeight: weight,
       color: color,
+      letterSpacing: letterSpacing,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return fontFamily != null ? base.copyWith(fontFamily: fontFamily) : base;
+  }
+
+  InputDecoration _inputDec(
+    BuildContext context, {
+    required bool isDark,
+    String? hint,
+    Widget? prefixIcon,
+  }) {
+    final borderCol = _outline(isDark);
+    final prim = _primary(isDark);
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: _ts(context, size: 13.5, color: _inkHint(isDark)),
+      prefixIcon: prefixIcon,
+      filled: true,
+      fillColor: _cardBg(isDark),
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(color: borderCol),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(color: borderCol),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(color: prim, width: 1.5),
+      ),
     );
   }
 
-  InputDecoration _fieldDecoration({
+  Widget _buildSquareIconBtn({
+    required IconData icon,
+    required String tooltip,
     required bool isDark,
-    required String label,
-    String? hint,
-    String? helper,
-    Widget? prefixIcon,
+    required VoidCallback onTap,
+    double size = 36,
+    Color? iconColor,
   }) {
-    final borderColor = isDark ? Colors.white.withValues(alpha: 0.14) : const Color(0xFFCBD5E1);
-    return InputDecoration(
-      labelText: label,
-      hintText: hint,
-      helperText: helper,
-      prefixIcon: prefixIcon,
-      filled: true,
-      fillColor: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC),
-      isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(color: borderColor),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(color: borderColor),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: _primaryBlue, width: 1.5),
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: _cardBg(isDark),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: _outline(isDark)),
+          ),
+          child: Icon(icon, size: 18, color: iconColor ?? _inkMuted(isDark)),
+        ),
       ),
     );
   }
@@ -173,285 +215,320 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
   Widget build(BuildContext context) {
     final provider = Provider.of<AttendanceProvider>(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
-    final cardBg = isDark ? const Color(0xFF141E30) : Colors.white;
-    final headerBg = isDark ? const Color(0xFF131B2E) : Colors.white;
-    final borderColor = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0);
-    final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-    final subtextColor = isDark ? Colors.white60 : const Color(0xFF64748B);
+    final primary = _primary(isDark);
 
     final totalCompanies = _companies.length;
     final activeCompanies = _companies.where((c) => c.isActive && !c.isExpired).length;
     final inactiveCompanies = _companies.where((c) => !c.isActive || c.isExpired).length;
     final totalSeats = _companies.fold<int>(0, (sum, c) => sum + c.maxActiveUsers);
+    final healthPct = totalCompanies == 0 ? 100 : ((activeCompanies * 100) / totalCompanies).round();
     final filtered = _filteredCompanies;
 
     return Directionality(
       textDirection: provider.currentLanguageDirection,
       child: Scaffold(
-        backgroundColor: bgColor,
-        appBar: AppBar(
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          backgroundColor: headerBg,
-          surfaceTintColor: Colors.transparent,
-          toolbarHeight: 66,
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(1),
-            child: Container(height: 1, color: borderColor),
-          ),
-          leading: IconButton(
-            icon: Icon(Icons.arrow_back_rounded, color: textColor),
-            onPressed: () => Navigator.pop(context),
-          ),
-          titleSpacing: 0,
-          title: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: _primaryBlue.withValues(alpha: isDark ? 0.2 : 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: _primaryBlue.withValues(alpha: 0.25)),
-                ),
-                child: const Icon(Icons.admin_panel_settings_rounded, color: _primaryBlue, size: 20),
+        backgroundColor: _canvasBg(isDark),
+        body: Column(
+          children: [
+            // Sticky Compact Top Bar (matching Stitch canvas)
+            Container(
+              decoration: BoxDecoration(
+                color: _cardBg(isDark),
+                border: Border(bottom: BorderSide(color: _outline(isDark))),
               ),
-              const SizedBox(width: 12),
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      provider.translate('super_admin_portal'),
-                      style: _baseTextStyle(context, size: 17, weight: FontWeight.w800, color: textColor),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+              child: SafeArea(
+                bottom: false,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1360),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                      child: Row(
+                        children: [
+                          _buildSquareIconBtn(
+                            icon: Icons.arrow_back_rounded,
+                            tooltip: 'Back',
+                            isDark: isDark,
+                            onTap: () => Navigator.pop(context),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      provider.translate('super_admin_portal'),
+                                      style: _ts(context, size: 20, weight: FontWeight.w700, color: _ink(isDark), letterSpacing: -0.2),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: isDark ? _greenDark.withValues(alpha: 0.18) : _greenTintLight,
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        'Amada Super Admin',
+                                        style: _ts(
+                                          context,
+                                          size: 11.5,
+                                          weight: FontWeight.w600,
+                                          color: isDark ? _greenDark : _onGreenTintLight,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 1),
+                                Text(
+                                  'Multi-Tenant SaaS Licensing & Quota Control',
+                                  style: _ts(context, size: 12, color: _inkMuted(isDark)),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          _buildSquareIconBtn(
+                            icon: Icons.refresh_rounded,
+                            tooltip: 'Refresh client directory',
+                            isDark: isDark,
+                            onTap: _loadCompanies,
+                          ),
+                          const SizedBox(width: 10),
+                          ElevatedButton.icon(
+                            onPressed: () => _showAddCompanyDialog(context, provider),
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: Text(
+                              provider.translate('add_new_company'),
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: primary,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    Text(
-                      'Multi-Tenant SaaS Licensing & Quota Control',
-                      style: _baseTextStyle(context, size: 11.5, color: subtextColor),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ],
-          ),
-          actions: [
-            IconButton(
-              tooltip: 'Refresh list',
-              onPressed: _loadCompanies,
-              icon: Icon(Icons.refresh_rounded, color: subtextColor, size: 20),
             ),
-            const SizedBox(width: 4),
-            Padding(
-              padding: const EdgeInsets.only(right: 16, left: 4),
-              child: ElevatedButton.icon(
-                onPressed: () => _showAddCompanyDialog(context, provider),
-                icon: const Icon(Icons.add_business_rounded, size: 16),
-                label: Text(
-                  provider.translate('add_new_company'),
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _primaryBlue,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
+
+            // Main Content
+            Expanded(
+              child: _isLoading
+                  ? Center(child: CircularProgressIndicator(color: primary))
+                  : RefreshIndicator(
+                      color: primary,
+                      onRefresh: _loadCompanies,
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1360),
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                final isWide = constraints.maxWidth >= 900;
+                                final showTable = isWide && _isTableView;
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    // 1. 4 Interactive KPI Summary Cards
+                                    _buildKpiRow(
+                                      context: context,
+                                      isDark: isDark,
+                                      totalCompanies: totalCompanies,
+                                      activeCompanies: activeCompanies,
+                                      inactiveCompanies: inactiveCompanies,
+                                      totalSeats: totalSeats,
+                                      healthPct: healthPct,
+                                    ),
+                                    const SizedBox(height: 20),
+
+                                    // 2. Unified Filter Toolbar
+                                    _buildToolbar(
+                                      context: context,
+                                      isDark: isDark,
+                                      isWide: isWide,
+                                    ),
+                                    const SizedBox(height: 20),
+
+                                    // 3. Directory Table or Cards Grid
+                                    if (filtered.isEmpty)
+                                      _buildEmptyState(context, isDark)
+                                    else if (showTable)
+                                      _buildTableView(context, provider, filtered, isDark)
+                                    else
+                                      _buildCardsView(
+                                        context,
+                                        provider,
+                                        filtered,
+                                        constraints.maxWidth,
+                                        isDark,
+                                      ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
             ),
           ],
         ),
-        body: _isLoading
-            ? const Center(child: CircularProgressIndicator(color: _primaryBlue))
-            : RefreshIndicator(
-                color: _primaryBlue,
-                onRefresh: _loadCompanies,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final isWide = constraints.maxWidth >= 900;
-                    final showTable = isWide && _isTableView;
-
-                    return SingleChildScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: EdgeInsets.fromLTRB(isWide ? 20 : 12, 16, isWide ? 20 : 12, 28),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // 1. Interactive KPI Summary Cards
-                          _buildKpiRow(
-                            context: context,
-                            isDark: isDark,
-                            cardBg: cardBg,
-                            borderColor: borderColor,
-                            totalCompanies: totalCompanies,
-                            activeCompanies: activeCompanies,
-                            inactiveCompanies: inactiveCompanies,
-                            totalSeats: totalSeats,
-                          ),
-                          const SizedBox(height: 14),
-
-                          // 2. Unified Toolbar Card (Search + Status + Plan + View Toggle)
-                          _buildToolbarCard(
-                            context: context,
-                            provider: provider,
-                            isDark: isDark,
-                            cardBg: cardBg,
-                            borderColor: borderColor,
-                            isWide: isWide,
-                            resultCount: filtered.length,
-                          ),
-                          const SizedBox(height: 14),
-
-                          // 3. Companies Table or Cards View
-                          if (filtered.isEmpty)
-                            _buildEmptyState(context, isDark, cardBg, borderColor)
-                          else if (showTable)
-                            _buildCompaniesTable(
-                              context: context,
-                              provider: provider,
-                              companies: filtered,
-                              isDark: isDark,
-                              cardBg: cardBg,
-                              borderColor: borderColor,
-                            )
-                          else
-                            _buildCompaniesGrid(
-                              context: context,
-                              provider: provider,
-                              companies: filtered,
-                              maxWidth: constraints.maxWidth - (isWide ? 40 : 24),
-                              isDark: isDark,
-                              cardBg: cardBg,
-                              borderColor: borderColor,
-                            ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
       ),
     );
   }
 
+  // ===========================================================================
+  // 4 INTERACTIVE KPI SUMMARY CARDS (exact Stitch vertical card layout)
+  // ===========================================================================
+
   Widget _buildKpiRow({
     required BuildContext context,
     required bool isDark,
-    required Color cardBg,
-    required Color borderColor,
     required int totalCompanies,
     required int activeCompanies,
     required int inactiveCompanies,
     required int totalSeats,
+    required int healthPct,
   }) {
-    final cards = [
+    final primary = _primary(isDark);
+    final items = [
       (
         label: 'Total Clients',
         value: '$totalCompanies',
-        icon: Icons.business_rounded,
-        color: _primaryBlue,
-        filterKey: 'all',
+        hint: 'All tenants',
+        hintColor: primary,
+        icon: Icons.corporate_fare_rounded,
+        iconBg: isDark ? _greenDark.withValues(alpha: 0.2) : _greenTintLight,
+        iconFg: isDark ? _greenDark : _onGreenTintLight,
+        filter: 'all',
         selected: _statusFilter == 'all',
       ),
       (
         label: 'Active Clients',
         value: '$activeCompanies',
+        hint: '$healthPct% healthy',
+        hintColor: primary,
         icon: Icons.check_circle_rounded,
-        color: _emerald,
-        filterKey: 'active',
+        iconBg: isDark ? _greenDark.withValues(alpha: 0.2) : _greenContainerLight,
+        iconFg: isDark ? _greenDark : _onGreenTintLight,
+        filter: 'active',
         selected: _statusFilter == 'active',
       ),
       (
         label: 'Suspended / Expired',
         value: '$inactiveCompanies',
+        hint: inactiveCompanies == 0 ? 'No issues' : 'Needs attention',
+        hintColor: inactiveCompanies == 0 ? _inkMuted(isDark) : _amber,
         icon: Icons.pause_circle_rounded,
-        color: _red,
-        filterKey: 'inactive',
+        iconBg: isDark ? _amber.withValues(alpha: 0.22) : _amberContainer,
+        iconFg: isDark ? const Color(0xFFFBBF24) : _onAmberContainer,
+        filter: 'inactive',
         selected: _statusFilter == 'inactive' || _statusFilter == 'suspended' || _statusFilter == 'expired',
       ),
       (
         label: 'Total User Seats',
         value: '$totalSeats',
-        icon: Icons.people_alt_rounded,
-        color: _violet,
-        filterKey: null,
+        hint: 'Licensed seats',
+        hintColor: isDark ? const Color(0xFFC4B5FD) : _violet,
+        icon: Icons.group_rounded,
+        iconBg: isDark ? _violet.withValues(alpha: 0.25) : _violetContainer,
+        iconFg: isDark ? const Color(0xFFC4B5FD) : _onVioletContainer,
+        filter: null,
         selected: false,
       ),
     ];
 
-    Widget buildCard(dynamic item) {
-      final Color color = item.color;
-      final bool selected = item.selected;
-      final String? filterKey = item.filterKey;
-
+    Widget card(dynamic item) {
+      final bool isSelected = item.selected;
+      final String? filter = item.filter;
       return InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: filterKey == null
+        onTap: filter == null
             ? null
             : () {
                 setState(() {
-                  _statusFilter = (selected && filterKey != 'all') ? 'all' : filterKey;
+                  _statusFilter = (isSelected && filter != 'all') ? 'all' : filter;
                 });
               },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: selected
-                ? color.withValues(alpha: isDark ? 0.16 : 0.06)
-                : cardBg,
+            color: _cardBg(isDark),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected ? color.withValues(alpha: 0.65) : borderColor,
-              width: selected ? 1.5 : 1,
+              color: isSelected ? primary : _outline(isDark),
+              width: isSelected ? 2 : 1,
             ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: isDark ? 0.2 : 0.1),
-                  borderRadius: BorderRadius.circular(10),
+            boxShadow: [
+              if (!isDark)
+                BoxShadow(
+                  color: const Color(0xFF0B1C30).withValues(alpha: 0.04),
+                  blurRadius: 6,
+                  offset: const Offset(0, 1),
                 ),
-                child: Icon(item.icon, color: color, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      item.value,
-                      style: _baseTextStyle(
-                        context,
-                        size: 20,
-                        weight: FontWeight.w800,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
-                      ),
-                      maxLines: 1,
-                    ),
-                    Text(
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
                       item.label,
-                      style: _baseTextStyle(
-                        context,
-                        size: 11.5,
-                        weight: FontWeight.w500,
-                        color: isDark ? Colors.white60 : const Color(0xFF64748B),
-                      ),
+                      style: _ts(context, size: 13, weight: FontWeight.w600, color: _inkMuted(isDark)),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: item.iconBg,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(item.icon, size: 18, color: item.iconFg),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    item.value,
+                    style: _ts(context, size: 32, weight: FontWeight.w700, color: _ink(isDark), letterSpacing: -0.5),
+                  ),
+                  Flexible(
+                    child: Text(
+                      item.hint,
+                      style: _ts(context, size: 12, weight: FontWeight.w500, color: item.hintColor),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -460,23 +537,23 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     }
 
     return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < 720) {
+      builder: (_, box) {
+        if (box.maxWidth < 740) {
           return GridView.count(
             crossAxisCount: 2,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            mainAxisExtent: 68,
-            children: cards.map(buildCard).toList(),
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            mainAxisExtent: 112,
+            children: items.map(card).toList(),
           );
         }
         return Row(
           children: [
-            for (int i = 0; i < cards.length; i++) ...[
-              Expanded(child: buildCard(cards[i])),
-              if (i < cards.length - 1) const SizedBox(width: 12),
+            for (int i = 0; i < items.length; i++) ...[
+              Expanded(child: card(items[i])),
+              if (i < items.length - 1) const SizedBox(width: 16),
             ],
           ],
         );
@@ -484,104 +561,118 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     );
   }
 
-  Widget _buildToolbarCard({
-    required BuildContext context,
-    required AttendanceProvider provider,
-    required bool isDark,
-    required Color cardBg,
-    required Color borderColor,
-    required bool isWide,
-    required int resultCount,
-  }) {
-    final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-    final subtextColor = isDark ? Colors.white60 : const Color(0xFF64748B);
+  // ===========================================================================
+  // UNIFIED TOOLBAR (Search + Status Pills + Plan Select + Table/Cards)
+  // ===========================================================================
 
-    final searchBox = Container(
-      height: 38,
-      decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0),
-        ),
-      ),
+  Widget _buildToolbar({
+    required BuildContext context,
+    required bool isDark,
+    required bool isWide,
+  }) {
+    final searchField = ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 220, maxWidth: 420),
       child: TextField(
         controller: _searchController,
-        style: _baseTextStyle(context, size: 13, color: textColor),
-        onChanged: (val) => setState(() => _searchQuery = val),
-        decoration: InputDecoration(
-          hintText: 'Search clients by name, company code or plan...',
-          hintStyle: _baseTextStyle(context, size: 12.5, color: subtextColor),
-          prefixIcon: Icon(Icons.search_rounded, color: subtextColor, size: 18),
+        onChanged: (v) => setState(() => _searchQuery = v),
+        style: _ts(context, size: 13.5, color: _ink(isDark)),
+        decoration: _inputDec(
+          context,
+          isDark: isDark,
+          hint: 'Search clients by name, company code or plan...',
+          prefixIcon: Icon(Icons.search_rounded, size: 18, color: _inkHint(isDark)),
+        ).copyWith(
           suffixIcon: _searchQuery.isNotEmpty
               ? IconButton(
-                  icon: Icon(Icons.close_rounded, size: 16, color: subtextColor),
+                  icon: Icon(Icons.close_rounded, size: 16, color: _inkHint(isDark)),
                   onPressed: () {
                     _searchController.clear();
                     setState(() => _searchQuery = '');
                   },
                 )
               : null,
-          border: InputBorder.none,
-          isDense: true,
-          contentPadding: const EdgeInsets.symmetric(vertical: 10),
         ),
       ),
     );
 
-    final statusDropdown = _buildToolbarDropdown(
-      context: context,
-      isDark: isDark,
-      value: _statusFilter,
-      items: const [
-        DropdownMenuItem(value: 'all', child: Text('All Status')),
-        DropdownMenuItem(value: 'active', child: Text('Active')),
-        DropdownMenuItem(value: 'inactive', child: Text('Suspended / Expired')),
-        DropdownMenuItem(value: 'suspended', child: Text('Suspended')),
-        DropdownMenuItem(value: 'expired', child: Text('Expired')),
-      ],
-      onChanged: (v) {
-        if (v != null) setState(() => _statusFilter = v);
-      },
-    );
-
-    final planDropdown = _buildToolbarDropdown(
-      context: context,
-      isDark: isDark,
-      value: _planFilter,
-      items: const [
-        DropdownMenuItem(value: 'all', child: Text('All Plans')),
-        DropdownMenuItem(value: 'Starter', child: Text('Starter')),
-        DropdownMenuItem(value: 'Standard', child: Text('Standard')),
-        DropdownMenuItem(value: 'Professional', child: Text('Professional')),
-        DropdownMenuItem(value: 'Enterprise', child: Text('Enterprise')),
-      ],
-      onChanged: (v) {
-        if (v != null) setState(() => _planFilter = v);
-      },
-    );
-
-    final viewToggle = Container(
-      height: 38,
-      padding: const EdgeInsets.all(3),
+    final statusPills = Container(
+      padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: borderColor),
+        color: _subtleBg(isDark),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: _outline(isDark)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _buildViewToggleBtn(
-            icon: Icons.table_rows_rounded,
-            tooltip: 'Table View',
+          for (final (key, label) in const [
+            ('all', 'All'),
+            ('active', 'Active'),
+            ('suspended', 'Suspended'),
+            ('expired', 'Expired'),
+          ])
+            _buildSegmentBtn(
+              context: context,
+              label: label,
+              active: _statusFilter == key || (key == 'suspended' && _statusFilter == 'inactive'),
+              isDark: isDark,
+              onTap: () => setState(() => _statusFilter = key),
+            ),
+        ],
+      ),
+    );
+
+    final planDropdown = Container(
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: _cardBg(isDark),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: _outline(isDark)),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: _planFilter,
+          isDense: true,
+          dropdownColor: _cardBg(isDark),
+          borderRadius: BorderRadius.circular(8),
+          style: _ts(context, size: 13, weight: FontWeight.w500, color: _ink(isDark)),
+          items: const [
+            DropdownMenuItem(value: 'all', child: Text('All Plans')),
+            DropdownMenuItem(value: 'Starter', child: Text('Starter')),
+            DropdownMenuItem(value: 'Standard', child: Text('Standard')),
+            DropdownMenuItem(value: 'Professional', child: Text('Professional')),
+            DropdownMenuItem(value: 'Enterprise', child: Text('Enterprise')),
+          ],
+          onChanged: (v) {
+            if (v != null) setState(() => _planFilter = v);
+          },
+        ),
+      ),
+    );
+
+    final viewToggle = Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: _subtleBg(isDark),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: _outline(isDark)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildSegmentBtn(
+            context: context,
+            icon: Icons.view_list_rounded,
+            label: 'Table',
             active: _isTableView,
             isDark: isDark,
             onTap: () => setState(() => _isTableView = true),
           ),
-          _buildViewToggleBtn(
+          _buildSegmentBtn(
+            context: context,
             icon: Icons.grid_view_rounded,
-            tooltip: 'Cards View',
+            label: 'Cards',
             active: !_isTableView,
             isDark: isDark,
             onTap: () => setState(() => _isTableView = false),
@@ -591,355 +682,200 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     );
 
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: cardBg,
+        color: _cardBg(isDark),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: borderColor),
-      ),
-      child: isWide
-          ? Row(
-              children: [
-                Expanded(child: searchBox),
-                const SizedBox(width: 10),
-                statusDropdown,
-                const SizedBox(width: 8),
-                planDropdown,
-                const SizedBox(width: 10),
-                viewToggle,
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                searchBox,
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    statusDropdown,
-                    planDropdown,
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '$resultCount shown',
-                        style: _baseTextStyle(context, size: 11.5, weight: FontWeight.w600, color: subtextColor),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+        border: Border.all(color: _outline(isDark)),
+        boxShadow: [
+          if (!isDark)
+            BoxShadow(
+              color: const Color(0xFF0B1C30).withValues(alpha: 0.04),
+              blurRadius: 6,
+              offset: const Offset(0, 1),
             ),
-    );
-  }
-
-  Widget _buildToolbarDropdown({
-    required BuildContext context,
-    required bool isDark,
-    required String value,
-    required List<DropdownMenuItem<String>> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    final textColor = isDark ? Colors.white : const Color(0xFF1E293B);
-    final isFiltered = value != 'all';
-
-    return Container(
-      height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: isFiltered
-              ? _primaryBlue
-              : (isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFCBD5E1)),
-          width: isFiltered ? 1.5 : 1,
-        ),
+        ],
       ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: value,
-          items: items,
-          onChanged: onChanged,
-          isDense: true,
-          dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          borderRadius: BorderRadius.circular(10),
-          style: _baseTextStyle(context, size: 12.5, weight: FontWeight.w600, color: textColor),
-          icon: Icon(
-            Icons.keyboard_arrow_down_rounded,
-            size: 18,
-            color: isFiltered ? _primaryBlue : (isDark ? Colors.white60 : const Color(0xFF64748B)),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildViewToggleBtn({
-    required IconData icon,
-    required String tooltip,
-    required bool active,
-    required bool isDark,
-    required VoidCallback onTap,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(7),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-          decoration: BoxDecoration(
-            color: active ? _primaryBlue : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
-          ),
-          child: Icon(
-            icon,
-            size: 17,
-            color: active ? Colors.white : (isDark ? Colors.white60 : const Color(0xFF64748B)),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(BuildContext context, bool isDark, Color cardBg, Color borderColor) {
-    final hasFilter = _searchQuery.trim().isNotEmpty || _statusFilter != 'all' || _planFilter != 'all';
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: borderColor),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 10,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: _primaryBlue.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.business_outlined, size: 32, color: _primaryBlue),
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(width: isWide ? 360 : double.infinity, child: searchField),
+              SingleChildScrollView(scrollDirection: Axis.horizontal, child: statusPills),
+              planDropdown,
+            ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            'No client companies found',
-            style: _baseTextStyle(
-              context,
-              size: 15,
-              weight: FontWeight.w700,
-              color: isDark ? Colors.white : const Color(0xFF0F172A),
-            ),
-          ),
-          if (hasFilter) ...[
-            const SizedBox(height: 10),
-            TextButton.icon(
-              onPressed: () {
-                _searchController.clear();
-                setState(() {
-                  _searchQuery = '';
-                  _statusFilter = 'all';
-                  _planFilter = 'all';
-                });
-              },
-              icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
-              label: const Text('Clear Filters'),
-            ),
-          ],
+          if (isWide) viewToggle,
         ],
       ),
     );
   }
 
-  Widget _buildCompanyAvatar(CompanyLicense comp, bool isActive, {double size = 40}) {
+  Widget _buildSegmentBtn({
+    required BuildContext context,
+    IconData? icon,
+    required String label,
+    required bool active,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: active ? _cardBg(isDark) : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+          boxShadow: active && !isDark
+              ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 3, offset: const Offset(0, 1))]
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 15, color: active ? _ink(isDark) : _inkMuted(isDark)),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              label,
+              style: _ts(
+                context,
+                size: 12,
+                weight: FontWeight.w600,
+                color: active ? _ink(isDark) : _inkMuted(isDark),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // SHARED BADGES, AVATAR & OVERFLOW MENU
+  // ===========================================================================
+
+  Widget _buildCompanyAvatar(CompanyLicense comp, bool isCurrent, bool isDark, {double size = 40}) {
     final hasLogo = comp.logoBase64 != null && comp.logoBase64!.isNotEmpty;
+    final isEnterprise = comp.planName.toLowerCase() == 'enterprise';
+
+    final Color bg = isEnterprise
+        ? (isDark ? _violet.withValues(alpha: 0.28) : _violetContainer)
+        : (isCurrent
+            ? (isDark ? _greenDark.withValues(alpha: 0.25) : _greenContainerLight)
+            : (isDark ? _greenDark.withValues(alpha: 0.16) : _greenTintLight));
+    final Color fg = isEnterprise
+        ? (isDark ? const Color(0xFFD8B4FE) : _onVioletContainer)
+        : (isDark ? _greenDark : _onGreenTintLight);
+
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        gradient: hasLogo
-            ? null
-            : LinearGradient(
-                colors: isActive
-                    ? const [_primaryBlue, _violet]
-                    : [Colors.grey.shade500, Colors.grey.shade700],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
       ),
       child: hasLogo
           ? ClipRRect(
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(7),
               child: Image.memory(
                 base64Decode(comp.logoBase64!),
                 width: size,
                 height: size,
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => Center(
-                  child: Text(
-                    comp.companyName.isNotEmpty ? comp.companyName[0].toUpperCase() : 'C',
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
-                  ),
+                  child: Text(_initials(comp.companyName), style: _ts(context, size: 15, weight: FontWeight.w700, color: fg)),
                 ),
               ),
             )
           : Center(
-              child: Text(
-                comp.companyName.isNotEmpty ? comp.companyName[0].toUpperCase() : 'C',
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
-              ),
+              child: Text(_initials(comp.companyName), style: _ts(context, size: 15, weight: FontWeight.w700, color: fg)),
             ),
     );
   }
 
-  Widget _buildPlanBadge(CompanyLicense comp, bool isDark) {
-    final c = _planColor(comp.planName);
+  Widget _buildPlanBadge(BuildContext context, CompanyLicense comp, bool isDark) {
+    final isEnt = comp.planName.toLowerCase() == 'enterprise';
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
-        color: c.withValues(alpha: isDark ? 0.18 : 0.1),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: c.withValues(alpha: 0.3)),
+        color: isEnt
+            ? (isDark ? _violet.withValues(alpha: 0.25) : _violetContainer)
+            : _subtleBg(isDark),
+        borderRadius: BorderRadius.circular(999),
+        border: isEnt ? null : Border.all(color: _outline(isDark)),
       ),
       child: Text(
         comp.planName,
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c),
+        style: _ts(
+          context,
+          size: 11.5,
+          weight: FontWeight.w600,
+          color: isEnt ? (isDark ? const Color(0xFFD8B4FE) : _onVioletContainer) : _inkMuted(isDark),
+        ),
       ),
     );
   }
 
-  Widget _buildStatusBadge(CompanyLicense comp, bool isDark) {
-    final c = _statusColor(comp);
-    final label = _statusLabel(comp);
+  Widget _buildStatusBadge(BuildContext context, CompanyLicense comp, bool isDark) {
+    final isExpired = comp.isExpired;
+    final isActive = comp.isActive && !isExpired;
+    final bg = isActive
+        ? (isDark ? _greenDark.withValues(alpha: 0.2) : _greenContainerLight)
+        : (isExpired
+            ? (isDark ? _red.withValues(alpha: 0.22) : _redContainer)
+            : (isDark ? _amber.withValues(alpha: 0.22) : _amberContainer));
+    final fg = isActive
+        ? (isDark ? _greenDark : _onGreenTintLight)
+        : (isExpired
+            ? (isDark ? const Color(0xFFFCA5A5) : _onRedContainer)
+            : (isDark ? const Color(0xFFFBBF24) : _onAmberContainer));
+    final dot = isActive ? _primary(isDark) : (isExpired ? _red : _amber);
+    final label = isActive ? 'Active' : (isExpired ? 'Expired' : 'Suspended');
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
-        color: c.withValues(alpha: isDark ? 0.18 : 0.1),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: c.withValues(alpha: 0.35)),
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: c, shape: BoxShape.circle),
-          ),
+          Container(width: 6, height: 6, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: c),
-          ),
+          Text(label, style: _ts(context, size: 11.5, weight: FontWeight.w600, color: fg)),
         ],
       ),
     );
   }
 
-  Widget _buildModulesPill(BuildContext context, AttendanceProvider provider, CompanyLicense comp, bool isDark) {
-    final enabledCount = comp.enabledModulesCount;
-    final totalCount = AppModules.all.length;
-    final allOn = comp.disabledModuleKeys.isEmpty;
-    final color = allOn ? _emerald : _amber;
-
-    return Tooltip(
-      message: _disabledModulesSummary(provider, comp),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: () => _showModulesDialog(context, provider, comp),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: isDark ? 0.16 : 0.08),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: color.withValues(alpha: 0.3)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.widgets_outlined, size: 13, color: color),
-                  const SizedBox(width: 5),
-                  Text(
-                    '$enabledCount/$totalCount',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
-                  ),
-                ],
-              ),
-              if (!allOn)
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 165),
-                  child: Text(
-                    _disabledModulesSummary(provider, comp),
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: isDark ? Colors.white60 : const Color(0xFF64748B),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildIconActionBtn({
-    required IconData icon,
-    required Color color,
-    required String tooltip,
-    required bool isDark,
-    required VoidCallback onTap,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: isDark ? 0.16 : 0.08),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: color.withValues(alpha: 0.25)),
-          ),
-          child: Icon(icon, size: 16, color: color),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMoreActionsMenu(
+  Widget _buildOverflowMenu(
     BuildContext context,
     AttendanceProvider provider,
     CompanyLicense comp,
     bool isDark,
   ) {
-    final textColor = isDark ? Colors.white : const Color(0xFF1E293B);
     final isAmada = comp.companyCode.toLowerCase() == 'amada';
-
     return PopupMenuButton<String>(
-      tooltip: 'More Actions',
-      offset: const Offset(0, 36),
-      color: isDark ? const Color(0xFF1E293B) : Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      tooltip: 'More actions for ${comp.companyName}',
+      offset: const Offset(0, 38),
+      color: _cardBg(isDark),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: _outline(isDark)),
+      ),
       elevation: 8,
       onSelected: (action) async {
         switch (action) {
@@ -966,13 +902,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         width: 32,
         height: 32,
         decoration: BoxDecoration(
-          color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF1F5F9),
+          color: _cardBg(isDark),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0),
-          ),
+          border: Border.all(color: _outline(isDark)),
         ),
-        child: Icon(Icons.more_horiz_rounded, size: 18, color: textColor),
+        child: Icon(Icons.more_vert_rounded, size: 18, color: _inkMuted(isDark)),
       ),
       itemBuilder: (ctx) => [
         PopupMenuItem(
@@ -982,10 +916,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               Icon(
                 comp.isActive ? Icons.pause_circle_outline : Icons.play_circle_outline,
                 size: 18,
-                color: comp.isActive ? _amber : _emerald,
+                color: comp.isActive ? _amber : _primary(isDark),
               ),
               const SizedBox(width: 10),
-              Text(comp.isActive ? 'Suspend' : 'Activate', style: _baseTextStyle(ctx, color: textColor)),
+              Text(comp.isActive ? 'Suspend' : 'Activate', style: _ts(ctx, color: _ink(isDark))),
             ],
           ),
         ),
@@ -993,9 +927,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           value: 'limit',
           child: Row(
             children: [
-              const Icon(Icons.people_alt_outlined, size: 18, color: _violet),
+              Icon(Icons.group_outlined, size: 18, color: _inkMuted(isDark)),
               const SizedBox(width: 10),
-              Text('Set User Limit', style: _baseTextStyle(ctx, color: textColor)),
+              Text('Set User Limit', style: _ts(ctx, color: _ink(isDark))),
             ],
           ),
         ),
@@ -1003,9 +937,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           value: 'extend',
           child: Row(
             children: [
-              const Icon(Icons.more_time_rounded, size: 18, color: _primaryBlue),
+              Icon(Icons.event_repeat_rounded, size: 18, color: _inkMuted(isDark)),
               const SizedBox(width: 10),
-              Text('Extend Plan', style: _baseTextStyle(ctx, color: textColor)),
+              Text('Extend Plan', style: _ts(ctx, color: _ink(isDark))),
             ],
           ),
         ),
@@ -1013,9 +947,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           value: 'credentials',
           child: Row(
             children: [
-              Icon(Icons.vpn_key_outlined, size: 18, color: isDark ? Colors.white70 : const Color(0xFF475569)),
+              Icon(Icons.key_rounded, size: 18, color: _inkMuted(isDark)),
               const SizedBox(width: 10),
-              Text('Login Details', style: _baseTextStyle(ctx, color: textColor)),
+              Text('Login Details', style: _ts(ctx, color: _ink(isDark))),
             ],
           ),
         ),
@@ -1025,11 +959,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             value: 'delete',
             child: Row(
               children: [
-                const Icon(Icons.delete_forever_rounded, size: 18, color: _red),
+                const Icon(Icons.delete_outline_rounded, size: 18, color: _red),
                 const SizedBox(width: 10),
                 Text(
                   provider.translate('delete_company'),
-                  style: _baseTextStyle(ctx, weight: FontWeight.w600, color: _red),
+                  style: _ts(ctx, weight: FontWeight.w500, color: _red),
                 ),
               ],
             ),
@@ -1039,266 +973,30 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     );
   }
 
-  // ===========================================================================
-  // DESKTOP TABLE VIEW (matches HrEmployeesTab & HrKpiDashboardTab)
-  // ===========================================================================
-
-  Widget _buildCompaniesTable({
+  Widget _buildOutlinedActionBtn({
     required BuildContext context,
-    required AttendanceProvider provider,
-    required List<CompanyLicense> companies,
+    required IconData icon,
+    required String label,
     required bool isDark,
-    required Color cardBg,
-    required Color borderColor,
+    required VoidCallback onTap,
   }) {
-    final tableHeaderBg = isDark ? const Color(0xFF0F172A) : const Color(0xFF1E293B);
-    final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-    final subtextColor = isDark ? Colors.white60 : const Color(0xFF64748B);
-
-    const headerStyle = TextStyle(
-      color: Colors.white,
-      fontSize: 12.5,
-      fontWeight: FontWeight.w700,
-    );
-
-    return Container(
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: borderColor),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(11),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: Container(
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: _cardBg(isDark),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: _outline(isDark)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // Dark Executive Header
-            Container(
-              color: tableHeaderBg,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-              child: const Row(
-                children: [
-                  Expanded(flex: 32, child: Text('Company', style: headerStyle)),
-                  Expanded(flex: 13, child: Text('Plan', style: headerStyle)),
-                  Expanded(flex: 13, child: Text('Status', style: headerStyle)),
-                  Expanded(flex: 11, child: Text('Seats', style: headerStyle)),
-                  Expanded(flex: 15, child: Text('Expiry', style: headerStyle)),
-                  Expanded(flex: 18, child: Text('Modules', style: headerStyle)),
-                  SizedBox(width: 190, child: Text('Actions', textAlign: TextAlign.end, style: headerStyle)),
-                ],
-              ),
-            ),
-
-            // Data Rows
-            for (int i = 0; i < companies.length; i++) ...[
-              if (i > 0) Divider(height: 1, thickness: 1, color: borderColor),
-              _HoverableCompanyRow(
-                isDark: isDark,
-                zebra: i.isOdd,
-                child: Builder(
-                  builder: (_) {
-                    final comp = companies[i];
-                    final isCurrent = comp.companyCode.toLowerCase() == provider.currentCompanyCode.toLowerCase();
-                    final isActiveOk = comp.isActive && !comp.isExpired;
-
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      child: Row(
-                        children: [
-                          // Company
-                          Expanded(
-                            flex: 32,
-                            child: Row(
-                              children: [
-                                _buildCompanyAvatar(comp, isActiveOk, size: 38),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              comp.companyName,
-                                              style: _baseTextStyle(context, size: 13.5, weight: FontWeight.w700, color: textColor),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                          if (isCurrent) ...[
-                                            const SizedBox(width: 6),
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                                              decoration: BoxDecoration(
-                                                color: _primaryBlue.withValues(alpha: 0.14),
-                                                borderRadius: BorderRadius.circular(5),
-                                              ),
-                                              child: const Text(
-                                                'CURRENT',
-                                                style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: _primaryBlue),
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        comp.companyCode,
-                                        style: _baseTextStyle(context, size: 11.5, color: subtextColor),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          // Plan
-                          Expanded(
-                            flex: 13,
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: _buildPlanBadge(comp, isDark),
-                            ),
-                          ),
-
-                          // Status
-                          Expanded(
-                            flex: 13,
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: _buildStatusBadge(comp, isDark),
-                            ),
-                          ),
-
-                          // Seats
-                          Expanded(
-                            flex: 11,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  '${comp.maxActiveUsers}',
-                                  style: _baseTextStyle(context, size: 13, weight: FontWeight.w700, color: textColor),
-                                ),
-                                Text(
-                                  'max users',
-                                  style: _baseTextStyle(context, size: 10.5, color: subtextColor),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          // Expiry
-                          Expanded(
-                            flex: 15,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  DateFormat('yyyy-MM-dd').format(comp.subscriptionExpiresAt),
-                                  style: _baseTextStyle(context, size: 12.5, weight: FontWeight.w600, color: textColor),
-                                ),
-                                Text(
-                                  comp.isExpired ? 'Expired' : '${comp.daysRemaining} days left',
-                                  style: _baseTextStyle(
-                                    context,
-                                    size: 10.5,
-                                    color: comp.isExpired ? _red : subtextColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          // Modules
-                          Expanded(
-                            flex: 18,
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: _buildModulesPill(context, provider, comp, isDark),
-                            ),
-                          ),
-
-                          // Actions
-                          SizedBox(
-                            width: 190,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                if (!isCurrent)
-                                  InkWell(
-                                    borderRadius: BorderRadius.circular(8),
-                                    onTap: () => _switchWorkspace(context, provider, comp),
-                                    child: Container(
-                                      height: 32,
-                                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                                      decoration: BoxDecoration(
-                                        color: _primaryBlue.withValues(alpha: isDark ? 0.2 : 0.1),
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(color: _primaryBlue.withValues(alpha: 0.3)),
-                                      ),
-                                      child: const Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(Icons.swap_horiz_rounded, size: 15, color: _primaryBlue),
-                                          SizedBox(width: 4),
-                                          Text(
-                                            'Switch',
-                                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _primaryBlue),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  )
-                                else
-                                  Container(
-                                    height: 32,
-                                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: _emerald.withValues(alpha: isDark ? 0.16 : 0.08),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: const Text(
-                                      'Active',
-                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _emerald),
-                                    ),
-                                  ),
-                                const SizedBox(width: 6),
-                                _buildIconActionBtn(
-                                  icon: Icons.tune_rounded,
-                                  color: _violet,
-                                  tooltip: provider.translate('module_permissions'),
-                                  isDark: isDark,
-                                  onTap: () => _showModulesDialog(context, provider, comp),
-                                ),
-                                const SizedBox(width: 6),
-                                _buildIconActionBtn(
-                                  icon: Icons.edit_outlined,
-                                  color: isDark ? Colors.white70 : const Color(0xFF475569),
-                                  tooltip: 'Edit Info & Logo',
-                                  isDark: isDark,
-                                  onTap: () => _showEditCompanyDialog(context, provider, comp),
-                                ),
-                                const SizedBox(width: 6),
-                                _buildMoreActionsMenu(context, provider, comp, isDark),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
+            Icon(icon, size: 15, color: _inkMuted(isDark)),
+            const SizedBox(width: 5),
+            Text(label, style: _ts(context, size: 12.5, weight: FontWeight.w600, color: _inkMuted(isDark))),
           ],
         ),
       ),
@@ -1306,47 +1004,368 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
   }
 
   // ===========================================================================
-  // RESPONSIVE CARDS VIEW (compact, zero dead space)
+  // TABLE VIEW (exact Stitch canvas table structure with green primary)
   // ===========================================================================
 
-  Widget _buildCompaniesGrid({
-    required BuildContext context,
-    required AttendanceProvider provider,
-    required List<CompanyLicense> companies,
-    required double maxWidth,
-    required bool isDark,
-    required Color cardBg,
-    required Color borderColor,
-  }) {
-    final crossAxisCount = maxWidth > 1250 ? 3 : (maxWidth > 680 ? 2 : 1);
-    final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-    final subtextColor = isDark ? Colors.white60 : const Color(0xFF64748B);
+  Widget _buildTableView(
+    BuildContext context,
+    AttendanceProvider provider,
+    List<CompanyLicense> companies,
+    bool isDark,
+  ) {
+    final headerStyle = _ts(
+      context,
+      size: 11.5,
+      weight: FontWeight.w600,
+      color: _inkMuted(isDark),
+      letterSpacing: 0.5,
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: _cardBg(isDark),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _outline(isDark)),
+        boxShadow: [
+          if (!isDark)
+            BoxShadow(
+              color: const Color(0xFF0B1C30).withValues(alpha: 0.04),
+              blurRadius: 6,
+              offset: const Offset(0, 1),
+            ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(11),
+        child: LayoutBuilder(
+          builder: (_, box) {
+            final minTableWidth = box.maxWidth < 1180 ? 1180.0 : box.maxWidth;
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                width: minTableWidth,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Subtle light header band (exact Stitch canvas style)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: _subtleBg(isDark),
+                        border: Border(bottom: BorderSide(color: _outline(isDark))),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(flex: 24, child: Text('CLIENT COMPANY', style: headerStyle)),
+                          Expanded(flex: 18, child: Text('PLAN & STATUS', style: headerStyle)),
+                          Expanded(flex: 12, child: Text('USER SEATS', style: headerStyle)),
+                          Expanded(flex: 15, child: Text('SUBSCRIPTION EXPIRY', style: headerStyle)),
+                          Expanded(flex: 18, child: Text('MODULES', style: headerStyle)),
+                          SizedBox(
+                            width: 440,
+                            child: Text('ACTIONS', textAlign: TextAlign.end, style: headerStyle),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Rows
+                    for (int i = 0; i < companies.length; i++) ...[
+                      if (i > 0) Divider(height: 1, thickness: 1, color: _outline(isDark)),
+                      _buildTableRow(context, provider, companies[i], isDark),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTableRow(
+    BuildContext context,
+    AttendanceProvider provider,
+    CompanyLicense comp,
+    bool isDark,
+  ) {
+    final isCurrent = comp.companyCode.toLowerCase() == provider.currentCompanyCode.toLowerCase();
+    final enabledCount = comp.enabledModulesCount;
+    final totalCount = AppModules.all.length;
+    final allOn = comp.disabledModuleKeys.isEmpty;
+
+    return _HoverRow(
+      isDark: isDark,
+      isCurrent: isCurrent,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        child: Row(
+          children: [
+            // Client Company
+            Expanded(
+              flex: 24,
+              child: Row(
+                children: [
+                  _buildCompanyAvatar(comp, isCurrent, isDark),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                comp.companyName,
+                                style: _ts(context, size: 14, weight: FontWeight.w600, color: _ink(isDark)),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (isCurrent) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+                                decoration: BoxDecoration(
+                                  color: isDark ? _greenDark.withValues(alpha: 0.2) : _greenTintLight,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  'CURRENT',
+                                  style: _ts(
+                                    context,
+                                    size: 10,
+                                    weight: FontWeight.w700,
+                                    color: isDark ? _greenDark : _onGreenTintLight,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          'Code: ${comp.companyCode}',
+                          style: _ts(
+                            context,
+                            size: 12,
+                            color: _inkHint(isDark),
+                            fontFamily: 'monospace',
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Plan & Status
+            Expanded(
+              flex: 18,
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _buildPlanBadge(context, comp, isDark),
+                  _buildStatusBadge(context, comp, isDark),
+                ],
+              ),
+            ),
+
+            // User Seats
+            Expanded(
+              flex: 12,
+              child: Text(
+                '${comp.maxActiveUsers} Max Users',
+                style: _ts(context, size: 13.5, color: _ink(isDark)),
+              ),
+            ),
+
+            // Subscription Expiry
+            Expanded(
+              flex: 15,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    DateFormat('yyyy-MM-dd').format(comp.subscriptionExpiresAt),
+                    style: _ts(context, size: 13.5, color: _ink(isDark)),
+                  ),
+                  Text(
+                    comp.isExpired ? 'Expired' : '${comp.daysRemaining} days left',
+                    style: _ts(
+                      context,
+                      size: 12,
+                      color: comp.isExpired ? _red : _inkMuted(isDark),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Modules
+            Expanded(
+              flex: 18,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => _showModulesDialog(context, provider, comp),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '$enabledCount/$totalCount Modules',
+                      style: _ts(context, size: 13.5, weight: FontWeight.w600, color: _ink(isDark)),
+                    ),
+                    Text(
+                      _disabledModulesSummary(provider, comp),
+                      style: _ts(
+                        context,
+                        size: 12,
+                        color: allOn ? _primary(isDark) : _amber,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // Actions (exact Stitch labelled action hierarchy with green Switch To)
+            SizedBox(
+              width: 440,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (!isCurrent)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => _switchWorkspace(context, provider, comp),
+                      child: Container(
+                        height: 32,
+                        padding: const EdgeInsets.symmetric(horizontal: 11),
+                        decoration: BoxDecoration(
+                          color: isDark ? _greenDark.withValues(alpha: 0.2) : _greenTintLight,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.swap_horiz_rounded, size: 16, color: isDark ? _greenDark : _onGreenTintLight),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Switch To',
+                              style: _ts(
+                                context,
+                                size: 12.5,
+                                weight: FontWeight.w600,
+                                color: isDark ? _greenDark : _onGreenTintLight,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    Container(
+                      height: 32,
+                      padding: const EdgeInsets.symmetric(horizontal: 11),
+                      decoration: BoxDecoration(
+                        color: _subtleBg(isDark),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: _outline(isDark)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.check_rounded, size: 15, color: _inkMuted(isDark)),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Active Session',
+                            style: _ts(context, size: 12, weight: FontWeight.w600, color: _inkMuted(isDark)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(width: 6),
+                  _buildOutlinedActionBtn(
+                    context: context,
+                    icon: Icons.tune_rounded,
+                    label: 'Modules & Access',
+                    isDark: isDark,
+                    onTap: () => _showModulesDialog(context, provider, comp),
+                  ),
+                  const SizedBox(width: 6),
+                  _buildOutlinedActionBtn(
+                    context: context,
+                    icon: Icons.edit_outlined,
+                    label: 'Edit Info',
+                    isDark: isDark,
+                    onTap: () => _showEditCompanyDialog(context, provider, comp),
+                  ),
+                  const SizedBox(width: 6),
+                  _buildOverflowMenu(context, provider, comp, isDark),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // CARDS VIEW (compact 3-col balanced grid)
+  // ===========================================================================
+
+  Widget _buildCardsView(
+    BuildContext context,
+    AttendanceProvider provider,
+    List<CompanyLicense> companies,
+    double maxWidth,
+    bool isDark,
+  ) {
+    final crossAxisCount = maxWidth >= 1120 ? 3 : (maxWidth >= 680 ? 2 : 1);
 
     Widget buildCard(CompanyLicense comp) {
       final isCurrent = comp.companyCode.toLowerCase() == provider.currentCompanyCode.toLowerCase();
-      final isActiveOk = comp.isActive && !comp.isExpired;
       final enabledCount = comp.enabledModulesCount;
       final totalCount = AppModules.all.length;
-      final modColor = comp.disabledModuleKeys.isEmpty ? _emerald : _amber;
+      final allOn = comp.disabledModuleKeys.isEmpty;
 
       return Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: cardBg,
-          borderRadius: BorderRadius.circular(14),
+          color: _cardBg(isDark),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isCurrent ? _primaryBlue.withValues(alpha: 0.45) : borderColor,
-            width: isCurrent ? 1.4 : 1,
+            color: isCurrent ? _primary(isDark) : _outline(isDark),
+            width: isCurrent ? 1.5 : 1,
           ),
+          boxShadow: [
+            if (!isDark)
+              BoxShadow(
+                color: const Color(0xFF0B1C30).withValues(alpha: 0.04),
+                blurRadius: 6,
+                offset: const Offset(0, 1),
+              ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Header
             Row(
               children: [
-                _buildCompanyAvatar(comp, isActiveOk, size: 42),
+                _buildCompanyAvatar(comp, isCurrent, isDark),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -1357,7 +1376,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                           Flexible(
                             child: Text(
                               comp.companyName,
-                              style: _baseTextStyle(context, size: 15, weight: FontWeight.w700, color: textColor),
+                              style: _ts(context, size: 15, weight: FontWeight.w600, color: _ink(isDark)),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -1365,101 +1384,92 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                           if (isCurrent) ...[
                             const SizedBox(width: 6),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                               decoration: BoxDecoration(
-                                color: _primaryBlue.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(5),
+                                color: isDark ? _greenDark.withValues(alpha: 0.2) : _greenTintLight,
+                                borderRadius: BorderRadius.circular(999),
                               ),
-                              child: const Text(
+                              child: Text(
                                 'CURRENT',
-                                style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: _primaryBlue),
+                                style: _ts(context, size: 9.5, weight: FontWeight.w700, color: isDark ? _greenDark : _onGreenTintLight),
                               ),
                             ),
                           ],
                         ],
                       ),
-                      const SizedBox(height: 3),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(comp.companyCode, style: _baseTextStyle(context, size: 11.5, color: subtextColor)),
-                          _buildPlanBadge(comp, isDark),
-                        ],
+                      Text(
+                        'Code: ${comp.companyCode}',
+                        style: _ts(context, size: 12, color: _inkHint(isDark), fontFamily: 'monospace'),
                       ),
                     ],
                   ),
                 ),
-                _buildStatusBadge(comp, isDark),
+                _buildStatusBadge(context, comp, isDark),
               ],
             ),
-
-            Divider(height: 20, color: borderColor),
-
-            // Metrics strip
+            const SizedBox(height: 12),
             Row(
               children: [
-                Expanded(
-                  child: _buildMiniStat(
-                    icon: Icons.people_alt_outlined,
-                    color: _violet,
-                    value: '${comp.maxActiveUsers} seats',
-                    isDark: isDark,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: _buildMiniStat(
-                    icon: Icons.calendar_today_outlined,
-                    color: comp.isExpired ? _red : _amber,
-                    value: DateFormat('yyyy-MM-dd').format(comp.subscriptionExpiresAt),
-                    isDark: isDark,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => _showModulesDialog(context, provider, comp),
-                  child: _buildMiniStat(
-                    icon: Icons.widgets_outlined,
-                    color: modColor,
-                    value: '$enabledCount/$totalCount',
-                    isDark: isDark,
-                  ),
+                _buildPlanBadge(context, comp, isDark),
+                const SizedBox(width: 8),
+                Text('${comp.maxActiveUsers} Max Users', style: _ts(context, size: 12.5, color: _inkMuted(isDark))),
+                const Spacer(),
+                Text(
+                  DateFormat('yyyy-MM-dd').format(comp.subscriptionExpiresAt),
+                  style: _ts(context, size: 12.5, color: _ink(isDark)),
                 ),
               ],
             ),
-
-            if (comp.disabledModuleKeys.isNotEmpty) ...[
-              const SizedBox(height: 7),
-              Text(
-                _disabledModulesSummary(provider, comp),
-                style: _baseTextStyle(context, size: 11, color: subtextColor),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+            const SizedBox(height: 10),
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => _showModulesDialog(context, provider, comp),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: _subtleBg(isDark),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: _outline(isDark)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.tune_rounded, size: 14, color: allOn ? _primary(isDark) : _amber),
+                    const SizedBox(width: 6),
+                    Text('$enabledCount/$totalCount Modules', style: _ts(context, size: 12, weight: FontWeight.w600, color: _ink(isDark))),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _disabledModulesSummary(provider, comp),
+                        style: _ts(context, size: 11.5, color: allOn ? _primary(isDark) : _amber),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ],
-
-            Divider(height: 20, color: borderColor),
-
-            // Footer Actions (calm & uncluttered)
+            ),
+            const SizedBox(height: 12),
+            Divider(height: 1, color: _outline(isDark)),
+            const SizedBox(height: 10),
             Row(
               children: [
                 if (!isCurrent)
                   Expanded(
-                    child: SizedBox(
-                      height: 34,
-                      child: ElevatedButton.icon(
-                        onPressed: () => _switchWorkspace(context, provider, comp),
-                        icon: const Icon(Icons.swap_horiz_rounded, size: 15),
-                        label: const Text('Switch To', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _primaryBlue,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => _switchWorkspace(context, provider, comp),
+                      child: Container(
+                        height: 32,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: isDark ? _greenDark.withValues(alpha: 0.2) : _greenTintLight,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'Switch To',
+                          style: _ts(context, size: 12.5, weight: FontWeight.w600, color: isDark ? _greenDark : _onGreenTintLight),
                         ),
                       ),
                     ),
@@ -1467,37 +1477,29 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                 else
                   Expanded(
                     child: Container(
-                      height: 34,
+                      height: 32,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: _emerald.withValues(alpha: isDark ? 0.16 : 0.08),
+                        color: _subtleBg(isDark),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: _emerald.withValues(alpha: 0.3)),
+                        border: Border.all(color: _outline(isDark)),
                       ),
-                      child: const Text(
-                        'Active Workspace',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _emerald),
+                      child: Text(
+                        'Active Session',
+                        style: _ts(context, size: 12, weight: FontWeight.w600, color: _inkMuted(isDark)),
                       ),
                     ),
                   ),
-                const SizedBox(width: 8),
-                _buildIconActionBtn(
-                  icon: Icons.tune_rounded,
-                  color: _violet,
-                  tooltip: provider.translate('module_permissions'),
-                  isDark: isDark,
-                  onTap: () => _showModulesDialog(context, provider, comp),
-                ),
                 const SizedBox(width: 6),
-                _buildIconActionBtn(
+                _buildOutlinedActionBtn(
+                  context: context,
                   icon: Icons.edit_outlined,
-                  color: isDark ? Colors.white70 : const Color(0xFF475569),
-                  tooltip: 'Edit Info & Logo',
+                  label: 'Edit',
                   isDark: isDark,
                   onTap: () => _showEditCompanyDialog(context, provider, comp),
                 ),
                 const SizedBox(width: 6),
-                _buildMoreActionsMenu(context, provider, comp, isDark),
+                _buildOverflowMenu(context, provider, comp, isDark),
               ],
             ),
           ],
@@ -1520,47 +1522,45 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       physics: const NeverScrollableScrollPhysics(),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: crossAxisCount,
-        mainAxisExtent: 204,
-        crossAxisSpacing: 14,
-        mainAxisSpacing: 14,
+        mainAxisExtent: 214,
+        crossAxisSpacing: 16,
+        mainAxisSpacing: 16,
       ),
       itemCount: companies.length,
       itemBuilder: (_, i) => buildCard(companies[i]),
     );
   }
 
-  Widget _buildMiniStat({
-    required IconData icon,
-    required Color color,
-    required String value,
-    required bool isDark,
-  }) {
+  Widget _buildEmptyState(BuildContext context, bool isDark) {
+    final hasFilter = _searchQuery.trim().isNotEmpty || _statusFilter != 'all' || _planFilter != 'all';
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFE2E8F0),
-        ),
+        color: _cardBg(isDark),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _outline(isDark)),
       ),
-      child: Row(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: color),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white70 : const Color(0xFF334155),
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+          Icon(Icons.business_outlined, size: 40, color: _inkHint(isDark)),
+          const SizedBox(height: 12),
+          Text('No client companies found.', style: _ts(context, size: 15, weight: FontWeight.w600, color: _ink(isDark))),
+          if (hasFilter) ...[
+            const SizedBox(height: 10),
+            TextButton.icon(
+              onPressed: () {
+                _searchController.clear();
+                setState(() {
+                  _searchQuery = '';
+                  _statusFilter = 'all';
+                  _planFilter = 'all';
+                });
+              },
+              icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
+              label: const Text('Clear Filters'),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -1576,7 +1576,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Switched active workspace to "${comp.companyName}"'),
-          backgroundColor: _emerald,
+          backgroundColor: _greenPrimary,
         ),
       );
     }
@@ -1584,48 +1584,43 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
   }
 
   // ===========================================================================
-  // UNIFIED AMADA EXECUTIVE DIALOG SHELL
+  // STITCH CLEAN WHITE MODAL SHELL (sticky header + scrollable body + footer)
   // ===========================================================================
 
-  Future<T?> _showExecutiveDialog<T>({
+  Future<T?> _showStitchModal<T>({
     required BuildContext context,
     required AttendanceProvider provider,
-    required String title,
-    String? subtitle,
-    required IconData icon,
-    Color accentColor = _primaryBlue,
-    double maxWidth = 560,
-    required Widget content,
-    required List<Widget> actions,
+    required Widget header,
+    required Widget body,
+    required Widget footer,
+    double maxWidth = 672,
+    Color? borderColorOverride,
   }) {
     return showDialog<T>(
       context: context,
+      barrierColor: const Color(0xFF0B1C30).withValues(alpha: 0.5),
       builder: (dialogCtx) {
         final isDark = Theme.of(dialogCtx).brightness == Brightness.dark;
-        final bodyBg = isDark ? const Color(0xFF141E30) : Colors.white;
-        final headerBg = isDark ? const Color(0xFF0F172A) : const Color(0xFF1E293B);
-        final borderColor = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0);
-
         return Directionality(
           textDirection: provider.currentLanguageDirection,
           child: Dialog(
             backgroundColor: Colors.transparent,
-            insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            insetPadding: const EdgeInsets.all(24),
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxWidth: maxWidth,
-                maxHeight: MediaQuery.of(dialogCtx).size.height * 0.88,
+                maxHeight: MediaQuery.of(dialogCtx).size.height * 0.9,
               ),
               child: Container(
                 decoration: BoxDecoration(
-                  color: bodyBg,
+                  color: _cardBg(isDark),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: borderColor),
+                  border: Border.all(color: borderColorOverride ?? _outline(isDark)),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.18),
-                      blurRadius: 28,
-                      offset: const Offset(0, 12),
+                      color: const Color(0xFF0B1C30).withValues(alpha: isDark ? 0.45 : 0.16),
+                      blurRadius: 32,
+                      offset: const Offset(0, 14),
                     ),
                   ],
                 ),
@@ -1634,80 +1629,14 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Executive dark header
-                    Container(
-                      color: headerBg,
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: accentColor.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(icon, color: accentColor == _red ? const Color(0xFFFCA5A5) : Colors.white, size: 19),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  title,
-                                  style: _baseTextStyle(dialogCtx, size: 15.5, weight: FontWeight.w700, color: Colors.white),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                if (subtitle != null && subtitle.isNotEmpty) ...[
-                                  const SizedBox(height: 1),
-                                  Text(
-                                    subtitle,
-                                    style: _baseTextStyle(dialogCtx, size: 11.5, color: Colors.white70),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => Navigator.pop(dialogCtx),
-                            icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
-                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                            padding: EdgeInsets.zero,
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Scrollable body
+                    header,
                     Flexible(
                       child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(20),
-                        child: content,
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                        child: body,
                       ),
                     ),
-
-                    // Sticky footer
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white.withValues(alpha: 0.02) : const Color(0xFFF8FAFC),
-                        border: Border(top: BorderSide(color: borderColor)),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          for (int i = 0; i < actions.length; i++) ...[
-                            actions[i],
-                            if (i < actions.length - 1) const SizedBox(width: 10),
-                          ],
-                        ],
-                      ),
-                    ),
+                    footer,
                   ],
                 ),
               ),
@@ -1718,212 +1647,171 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     );
   }
 
-  // ===========================================================================
-  // DIALOG 1: DELETE COMPANY
-  // ===========================================================================
-
-  void _showDeleteCompanyDialog(
-    BuildContext context,
-    AttendanceProvider provider,
-    CompanyLicense comp,
-  ) {
-    final codeController = TextEditingController();
-    bool isDeleting = false;
-    final targetCode = comp.companyCode.trim().toLowerCase();
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (dialogCtx, setDialogState) {
-            final isDark = Theme.of(dialogCtx).brightness == Brightness.dark;
-            final bodyBg = isDark ? const Color(0xFF141E30) : Colors.white;
-            final borderColor = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0);
-            final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-            final isMatch = codeController.text.trim().toLowerCase() == targetCode;
-
-            return Directionality(
-              textDirection: provider.currentLanguageDirection,
-              child: Dialog(
-                backgroundColor: Colors.transparent,
-                insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: bodyBg,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: _red.withValues(alpha: 0.35)),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _buildModalHeader({
+    required BuildContext context,
+    required bool isDark,
+    required String title,
+    String? subtitle,
+    Widget? badge,
+    IconData? leadingIcon,
+    Color? leadingBg,
+    Color? leadingFg,
+    Color? titleColor,
+    List<Widget> trailingExtra = const [],
+    Widget? bottomSection,
+    VoidCallback? onClose,
+  }) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 16, 20, 14),
+      decoration: BoxDecoration(
+        color: _cardBg(isDark),
+        border: Border(bottom: BorderSide(color: _outline(isDark))),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (leadingIcon != null) ...[
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: leadingBg ?? _subtleBg(isDark),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(leadingIcon, size: 18, color: leadingFg ?? _inkMuted(isDark)),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Container(
-                          color: const Color(0xFF7F1D1D),
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 36,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Icon(Icons.delete_forever_rounded, color: Colors.white, size: 20),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  provider.translate('delete_company_confirm_title'),
-                                  style: _baseTextStyle(dialogCtx, size: 15.5, weight: FontWeight.w700, color: Colors.white),
-                                ),
-                              ),
-                              IconButton(
-                                onPressed: isDeleting ? null : () => Navigator.pop(ctx),
-                                icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                              ),
-                            ],
-                          ),
+                        Text(
+                          title,
+                          style: _ts(context, size: 19, weight: FontWeight.w700, color: titleColor ?? _ink(isDark), letterSpacing: -0.2),
                         ),
-                        Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: _red.withValues(alpha: 0.08),
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: _red.withValues(alpha: 0.25)),
-                                ),
-                                child: Text(
-                                  provider.translate('delete_company_confirm_msg'),
-                                  style: _baseTextStyle(dialogCtx, size: 12.5, weight: FontWeight.w600, color: _red),
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                decoration: BoxDecoration(
-                                  color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC),
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: borderColor),
-                                ),
-                                child: Row(
-                                  children: [
-                                    _buildCompanyAvatar(comp, false, size: 34),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        '${comp.companyName} (${comp.companyCode})',
-                                        style: _baseTextStyle(dialogCtx, size: 13, weight: FontWeight.w700, color: textColor),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              Text(
-                                provider.translate('delete_company_type_code').replaceAll('{code}', comp.companyCode),
-                                style: _baseTextStyle(dialogCtx, size: 12, color: isDark ? Colors.white70 : const Color(0xFF475569)),
-                              ),
-                              const SizedBox(height: 8),
-                              TextField(
-                                controller: codeController,
-                                autofocus: true,
-                                style: _baseTextStyle(dialogCtx, size: 13, color: textColor),
-                                decoration: _fieldDecoration(
-                                  isDark: isDark,
-                                  label: 'Company Code',
-                                  hint: comp.companyCode,
-                                  prefixIcon: const Icon(Icons.business_rounded, size: 18),
-                                ),
-                                onChanged: (_) => setDialogState(() {}),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                          decoration: BoxDecoration(
-                            color: isDark ? Colors.white.withValues(alpha: 0.02) : const Color(0xFFF8FAFC),
-                            border: Border(top: BorderSide(color: borderColor)),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              TextButton(
-                                onPressed: isDeleting ? null : () => Navigator.pop(ctx),
-                                child: Text(provider.translate('cancel')),
-                              ),
-                              const SizedBox(width: 10),
-                              ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFFDC2626),
-                                  foregroundColor: Colors.white,
-                                  disabledBackgroundColor: isDark ? Colors.white12 : Colors.grey.shade300,
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                                ),
-                                onPressed: (!isMatch || isDeleting)
-                                    ? null
-                                    : () async {
-                                        setDialogState(() => isDeleting = true);
-                                        try {
-                                          await provider.purgeCompany(comp.companyCode);
-                                          if (ctx.mounted) Navigator.pop(ctx);
-                                          if (context.mounted) {
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(
-                                                content: Text(provider.translate('company_deleted_success')),
-                                                backgroundColor: _emerald,
-                                              ),
-                                            );
-                                          }
-                                          _loadCompanies();
-                                        } catch (e) {
-                                          setDialogState(() => isDeleting = false);
-                                          if (context.mounted) {
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(content: Text('Error: $e'), backgroundColor: _red),
-                                            );
-                                          }
-                                        }
-                                      },
-                                icon: isDeleting
-                                    ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                    : const Icon(Icons.delete_forever_rounded, size: 17),
-                                label: Text(
-                                  isDeleting ? 'Deleting...' : provider.translate('delete_company'),
-                                  style: const TextStyle(fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                        if (badge != null) badge,
                       ],
                     ),
-                  ),
+                    if (subtitle != null && subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(subtitle, style: _ts(context, size: 12.5, color: _inkMuted(isDark))),
+                    ],
+                  ],
                 ),
               ),
-            );
-          },
-        );
-      },
+              ...trailingExtra,
+              const SizedBox(width: 8),
+              _buildSquareIconBtn(
+                icon: Icons.close_rounded,
+                tooltip: 'Close',
+                isDark: isDark,
+                size: 32,
+                onTap: onClose ?? () => Navigator.pop(context),
+              ),
+            ],
+          ),
+          if (bottomSection != null) ...[
+            const SizedBox(height: 12),
+            Divider(height: 1, color: _outline(isDark)),
+            const SizedBox(height: 12),
+            bottomSection,
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildModalFooter({
+    required bool isDark,
+    Widget? leadingNote,
+    required List<Widget> actions,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+      decoration: BoxDecoration(
+        color: _subtleBg(isDark),
+        border: Border(top: BorderSide(color: _outline(isDark))),
+      ),
+      child: Row(
+        children: [
+          if (leadingNote != null) Expanded(child: leadingNote) else const Spacer(),
+          for (int i = 0; i < actions.length; i++) ...[
+            actions[i],
+            if (i < actions.length - 1) const SizedBox(width: 10),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSecondaryBtn(BuildContext context, bool isDark, String label, VoidCallback? onTap) {
+    return OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: _ink(isDark),
+        backgroundColor: _cardBg(isDark),
+        side: BorderSide(color: _outline(isDark)),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+      child: Text(label, style: _ts(context, size: 13, weight: FontWeight.w600, color: _ink(isDark))),
+    );
+  }
+
+  Widget _buildPrimaryBtn(BuildContext context, bool isDark, String label, VoidCallback? onTap, {IconData? icon}) {
+    final btn = ElevatedButton(
+      onPressed: onTap,
+      style: ElevatedButton.styleFrom(
+        backgroundColor: _primary(isDark),
+        foregroundColor: Colors.white,
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+      child: icon == null
+          ? Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 16),
+                const SizedBox(width: 6),
+                Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              ],
+            ),
+    );
+    return btn;
+  }
+
+  Widget _buildLabeledField(BuildContext context, bool isDark, String label, Widget field, {Widget? trailing}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label, style: _ts(context, size: 13, weight: FontWeight.w600, color: _ink(isDark))),
+            if (trailing != null) trailing,
+          ],
+        ),
+        const SizedBox(height: 6),
+        field,
+      ],
     );
   }
 
   // ===========================================================================
-  // LOGO PICKER
+  // LOGO PICKER (exact Stitch light upload card)
   // ===========================================================================
 
   Future<void> _pickCompanyLogo(
@@ -1947,95 +1835,139 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     }
   }
 
-  Widget _buildLogoPickerSection({
+  Widget _buildLogoUploadCard({
     required BuildContext context,
+    required bool isDark,
     required String? logoBase64,
     required VoidCallback onPick,
     required VoidCallback onRemove,
-    required bool isDark,
-    required Color textColor,
-    required Color subtextColor,
   }) {
     final hasLogo = logoBase64 != null && logoBase64.isNotEmpty;
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
+        color: _subtleBg(isDark),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0),
-        ),
+        border: Border.all(color: _outline(isDark)),
       ),
       child: Row(
         children: [
-          InkWell(
-            onTap: onPick,
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: hasLogo ? _primaryBlue : (isDark ? Colors.white24 : const Color(0xFFCBD5E1)),
-                  width: 1.4,
-                ),
-              ),
-              child: hasLogo
-                  ? ClipRRect(
-                      borderRadius: BorderRadius.circular(10.5),
-                      child: Image.memory(base64Decode(logoBase64), fit: BoxFit.cover),
-                    )
-                  : const Icon(Icons.add_photo_alternate_outlined, size: 26, color: _primaryBlue),
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: _cardBg(isDark),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: _outline(isDark)),
             ),
+            child: hasLogo
+                ? ClipRRect(
+                    borderRadius: BorderRadius.circular(9),
+                    child: Image.memory(base64Decode(logoBase64), fit: BoxFit.cover),
+                  )
+                : Icon(Icons.business_rounded, size: 26, color: _primary(isDark)),
           ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text('Company Logo', style: _ts(context, size: 14, weight: FontWeight.w600, color: _ink(isDark))),
                 Text(
-                  'Company Logo',
-                  style: _baseTextStyle(context, size: 13, weight: FontWeight.w700, color: textColor),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'PNG, JPG or WEBP (resized to 300px)',
-                  style: _baseTextStyle(context, size: 11, color: subtextColor),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: onPick,
-                      icon: const Icon(Icons.upload_rounded, size: 14),
-                      label: Text(hasLogo ? 'Change' : 'Upload', style: const TextStyle(fontSize: 11.5)),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: _primaryBlue,
-                        side: BorderSide(color: _primaryBlue.withValues(alpha: 0.4)),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    ),
-                    if (hasLogo)
-                      TextButton.icon(
-                        onPressed: onRemove,
-                        icon: const Icon(Icons.delete_outline, size: 14, color: _red),
-                        label: const Text('Remove', style: TextStyle(fontSize: 11.5, color: _red)),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                      ),
-                  ],
+                  'PNG, JPG, or WEBP (max 300px). Shown in tenant header and reports.',
+                  style: _ts(context, size: 12, color: _inkMuted(isDark)),
                 ),
               ],
             ),
+          ),
+          const SizedBox(width: 10),
+          OutlinedButton.icon(
+            onPressed: onPick,
+            icon: const Icon(Icons.upload_rounded, size: 15),
+            label: Text(hasLogo ? 'Change Logo' : 'Upload Logo', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _ink(isDark),
+              backgroundColor: _cardBg(isDark),
+              side: BorderSide(color: _outline(isDark)),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+          ),
+          if (hasLogo) ...[
+            const SizedBox(width: 6),
+            TextButton(
+              onPressed: onRemove,
+              child: const Text('Remove', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _red)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIncludedModulesBar({
+    required BuildContext context,
+    required AttendanceProvider provider,
+    required bool isDark,
+    required String planName,
+    required Set<String> selectedModules,
+    required VoidCallback onCustomize,
+  }) {
+    final disabledKeys = AppModules.all.where((m) => !selectedModules.contains(m.key)).map((m) => m.key).toList();
+    final summary = disabledKeys.isEmpty
+        ? provider.translate('all_modules_enabled')
+        : '$planName preset • ${provider.translate('modules_off_prefix')}: ${disabledKeys.take(2).map((k) {
+            final d = AppModules.findByKey(k);
+            return d != null ? _moduleLabel(provider, d) : k;
+          }).join(', ')}${disabledKeys.length > 2 ? ' +${disabledKeys.length - 2}' : ''}';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: isDark ? _greenDark.withValues(alpha: 0.1) : _greenTintLight.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _outline(isDark)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: isDark ? _greenDark.withValues(alpha: 0.2) : _greenContainerLight,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(Icons.tune_rounded, size: 18, color: isDark ? _greenDark : _onGreenTintLight),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Included Modules: ${selectedModules.length} of ${AppModules.all.length} Enabled',
+                  style: _ts(context, size: 13.5, weight: FontWeight.w600, color: _ink(isDark)),
+                ),
+                Text(
+                  summary,
+                  style: _ts(context, size: 12, color: _inkMuted(isDark)),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          OutlinedButton(
+            onPressed: onCustomize,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _primary(isDark),
+              backgroundColor: _cardBg(isDark),
+              side: BorderSide(color: _outline(isDark)),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            child: Text(provider.translate('customize_modules'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
           ),
         ],
       ),
@@ -2043,7 +1975,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
   }
 
   // ===========================================================================
-  // DIALOG 2: ADD / EDIT COMPANY
+  // MODAL: ADD NEW CLIENT COMPANY
   // ===========================================================================
 
   void _showAddCompanyDialog(BuildContext context, AttendanceProvider provider) {
@@ -2060,139 +1992,154 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     Set<String> selectedModules = AppModules.presetForPlan(selectedPlan).toSet();
     bool modulesCustomized = false;
 
-    _showExecutiveDialog(
+    final isDarkNow = Theme.of(context).brightness == Brightness.dark;
+
+    _showStitchModal(
       context: context,
       provider: provider,
-      title: 'Add New Client Company',
-      subtitle: 'Create a new tenant with license, quota, modules and branding',
-      icon: Icons.add_business_rounded,
-      maxWidth: 620,
-      content: StatefulBuilder(
+      maxWidth: 680,
+      header: _buildModalHeader(
+        context: context,
+        isDark: isDarkNow,
+        title: 'Add New Client Company',
+        subtitle: 'Provision a new Amada HR & Attendance tenant with licensing limits and module defaults.',
+      ),
+      body: StatefulBuilder(
         builder: (ctx, setDialogState) {
           final isDark = Theme.of(ctx).brightness == Brightness.dark;
-          final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-          final subtextColor = isDark ? Colors.white60 : const Color(0xFF64748B);
-
           return Column(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildLogoPickerSection(
+              _buildLogoUploadCard(
                 context: ctx,
+                isDark: isDark,
                 logoBase64: logoBase64,
                 onPick: () => _pickCompanyLogo(setDialogState, (b64) => logoBase64 = b64),
                 onRemove: () => setDialogState(() => logoBase64 = null),
-                isDark: isDark,
-                textColor: textColor,
-                subtextColor: subtextColor,
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 18),
               Row(
                 children: [
                   Expanded(
-                    flex: 3,
-                    child: TextField(
-                      controller: nameCtrl,
-                      style: _baseTextStyle(ctx, color: textColor),
-                      onChanged: (val) {
-                        if (codeCtrl.text.isEmpty ||
-                            codeCtrl.text == nameCtrl.text.toLowerCase().replaceAll(' ', '_')) {
-                          setDialogState(() {
-                            codeCtrl.text = val.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_');
-                          });
-                        }
-                      },
-                      decoration: _fieldDecoration(
-                        isDark: isDark,
-                        label: 'Company Name',
-                        hint: 'e.g. Acme Corporation',
+                    child: _buildLabeledField(
+                      ctx,
+                      isDark,
+                      'Company Name',
+                      TextField(
+                        controller: nameCtrl,
+                        style: _ts(ctx, size: 13.5, color: _ink(isDark)),
+                        onChanged: (val) {
+                          if (codeCtrl.text.isEmpty ||
+                              codeCtrl.text == nameCtrl.text.toLowerCase().replaceAll(' ', '_')) {
+                            setDialogState(() {
+                              codeCtrl.text = val.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_');
+                            });
+                          }
+                        },
+                        decoration: _inputDec(ctx, isDark: isDark, hint: 'e.g. Acme Trading'),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 16),
                   Expanded(
-                    flex: 2,
-                    child: TextField(
-                      controller: codeCtrl,
-                      style: _baseTextStyle(ctx, color: textColor),
-                      decoration: _fieldDecoration(
-                        isDark: isDark,
-                        label: 'Company Code',
-                        hint: 'e.g. acme',
+                    child: _buildLabeledField(
+                      ctx,
+                      isDark,
+                      'Company Code / Slug',
+                      TextField(
+                        controller: codeCtrl,
+                        style: _ts(ctx, size: 13, color: _ink(isDark), fontFamily: 'monospace'),
+                        decoration: _inputDec(ctx, isDark: isDark, hint: 'e.g. acme'),
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   Expanded(
-                    child: DropdownButtonFormField<String>(
-                      initialValue: selectedPlan,
-                      dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                      style: _baseTextStyle(ctx, color: textColor),
-                      decoration: _fieldDecoration(isDark: isDark, label: 'Plan'),
-                      items: const [
-                        DropdownMenuItem(value: 'Starter', child: Text('Starter')),
-                        DropdownMenuItem(value: 'Standard', child: Text('Standard')),
-                        DropdownMenuItem(value: 'Professional', child: Text('Professional')),
-                        DropdownMenuItem(value: 'Enterprise', child: Text('Enterprise')),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) {
-                          setDialogState(() {
-                            selectedPlan = v;
-                            if (!modulesCustomized) {
-                              selectedModules = AppModules.presetForPlan(v).toSet();
-                            }
-                          });
-                        }
-                      },
+                    child: _buildLabeledField(
+                      ctx,
+                      isDark,
+                      'Subscription Plan',
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedPlan,
+                        dropdownColor: _cardBg(isDark),
+                        style: _ts(ctx, size: 13.5, color: _ink(isDark)),
+                        decoration: _inputDec(ctx, isDark: isDark),
+                        items: const [
+                          DropdownMenuItem(value: 'Starter', child: Text('Starter')),
+                          DropdownMenuItem(value: 'Standard', child: Text('Standard')),
+                          DropdownMenuItem(value: 'Professional', child: Text('Professional')),
+                          DropdownMenuItem(value: 'Enterprise', child: Text('Enterprise')),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) {
+                            setDialogState(() {
+                              selectedPlan = v;
+                              if (!modulesCustomized) {
+                                selectedModules = AppModules.presetForPlan(v).toSet();
+                              }
+                            });
+                          }
+                        },
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 14),
                   Expanded(
-                    child: TextField(
-                      controller: maxUsersCtrl,
-                      keyboardType: TextInputType.number,
-                      style: _baseTextStyle(ctx, color: textColor),
-                      decoration: _fieldDecoration(isDark: isDark, label: 'Max Users Limit', hint: '50'),
+                    child: _buildLabeledField(
+                      ctx,
+                      isDark,
+                      'Max Users Limit',
+                      TextField(
+                        controller: maxUsersCtrl,
+                        keyboardType: TextInputType.number,
+                        style: _ts(ctx, size: 13.5, color: _ink(isDark)),
+                        decoration: _inputDec(ctx, isDark: isDark, hint: '50'),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 14),
                   Expanded(
-                    child: DropdownButtonFormField<int>(
-                      initialValue: selectedDurationMonths,
-                      dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                      style: _baseTextStyle(ctx, color: textColor),
-                      decoration: _fieldDecoration(isDark: isDark, label: 'Duration'),
-                      items: const [
-                        DropdownMenuItem(value: 1, child: Text('1 Month')),
-                        DropdownMenuItem(value: 3, child: Text('3 Months')),
-                        DropdownMenuItem(value: 6, child: Text('6 Months')),
-                        DropdownMenuItem(value: 12, child: Text('1 Year')),
-                        DropdownMenuItem(value: 24, child: Text('2 Years')),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setDialogState(() => selectedDurationMonths = v);
-                      },
+                    child: _buildLabeledField(
+                      ctx,
+                      isDark,
+                      'Subscription Duration',
+                      DropdownButtonFormField<int>(
+                        initialValue: selectedDurationMonths,
+                        dropdownColor: _cardBg(isDark),
+                        style: _ts(ctx, size: 13.5, color: _ink(isDark)),
+                        decoration: _inputDec(ctx, isDark: isDark),
+                        items: const [
+                          DropdownMenuItem(value: 1, child: Text('1 Month')),
+                          DropdownMenuItem(value: 3, child: Text('3 Months')),
+                          DropdownMenuItem(value: 6, child: Text('6 Months')),
+                          DropdownMenuItem(value: 12, child: Text('1 Year (12 Months)')),
+                          DropdownMenuItem(value: 24, child: Text('2 Years (24 Months)')),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setDialogState(() => selectedDurationMonths = v);
+                        },
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               _buildIncludedModulesBar(
                 context: ctx,
                 provider: provider,
                 isDark: isDark,
-                selectedCount: selectedModules.length,
+                planName: selectedPlan,
+                selectedModules: selectedModules,
                 onCustomize: () {
                   _showModulesPickerSheet(
                     context: ctx,
                     provider: provider,
-                    title: provider.translate('included_modules'),
-                    subtitle: nameCtrl.text.trim().isNotEmpty ? nameCtrl.text.trim() : selectedPlan,
+                    companyName: nameCtrl.text.trim().isNotEmpty ? nameCtrl.text.trim() : 'New Company',
+                    companyCode: codeCtrl.text.trim().isNotEmpty ? codeCtrl.text.trim() : selectedPlan.toLowerCase(),
                     initialModules: selectedModules,
                     onSave: (updated) {
                       setDialogState(() {
@@ -2203,59 +2150,68 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   );
                 },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
-                      controller: emailCtrl,
-                      style: _baseTextStyle(ctx, color: textColor),
-                      decoration: _fieldDecoration(isDark: isDark, label: 'Owner Email (Optional)', hint: 'admin@acme.com'),
+                    child: _buildLabeledField(
+                      ctx,
+                      isDark,
+                      'Owner Email',
+                      TextField(
+                        controller: emailCtrl,
+                        style: _ts(ctx, size: 13.5, color: _ink(isDark)),
+                        decoration: _inputDec(ctx, isDark: isDark, hint: 'owner@company.com'),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 16),
                   Expanded(
-                    child: TextField(
-                      controller: phoneCtrl,
-                      style: _baseTextStyle(ctx, color: textColor),
-                      decoration: _fieldDecoration(isDark: isDark, label: 'Owner Phone (Optional)', hint: '+964 ...'),
+                    child: _buildLabeledField(
+                      ctx,
+                      isDark,
+                      'Owner Phone',
+                      TextField(
+                        controller: phoneCtrl,
+                        style: _ts(ctx, size: 13.5, color: _ink(isDark)),
+                        decoration: _inputDec(ctx, isDark: isDark, hint: '+964 750 000 0000'),
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: addressCtrl,
-                style: _baseTextStyle(ctx, color: textColor),
-                decoration: _fieldDecoration(isDark: isDark, label: 'Physical Address (Optional)'),
+              const SizedBox(height: 16),
+              _buildLabeledField(
+                ctx,
+                isDark,
+                'Physical Address',
+                TextField(
+                  controller: addressCtrl,
+                  style: _ts(ctx, size: 13.5, color: _ink(isDark)),
+                  decoration: _inputDec(ctx, isDark: isDark, hint: 'Street, building, city'),
+                ),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: notesCtrl,
-                maxLines: 2,
-                style: _baseTextStyle(ctx, color: textColor),
-                decoration: _fieldDecoration(isDark: isDark, label: 'Notes / Remarks (Optional)'),
+              const SizedBox(height: 16),
+              _buildLabeledField(
+                ctx,
+                isDark,
+                'Notes / Remarks',
+                TextField(
+                  controller: notesCtrl,
+                  maxLines: 2,
+                  style: _ts(ctx, size: 13.5, color: _ink(isDark)),
+                  decoration: _inputDec(ctx, isDark: isDark, hint: 'Internal billing notes, hardware count, or onboarding remarks...'),
+                ),
               ),
             ],
           );
         },
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(provider.translate('cancel')),
-        ),
-        ElevatedButton.icon(
-          icon: const Icon(Icons.check_rounded, size: 17),
-          label: const Text('Create Client', style: TextStyle(fontWeight: FontWeight.w700)),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _primaryBlue,
-            foregroundColor: Colors.white,
-            elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-          onPressed: () async {
+      footer: _buildModalFooter(
+        isDark: isDarkNow,
+        actions: [
+          _buildSecondaryBtn(context, isDarkNow, provider.translate('cancel'), () => Navigator.pop(context)),
+          _buildPrimaryBtn(context, isDarkNow, 'Create Client', () async {
             final name = nameCtrl.text.trim();
             final code = codeCtrl.text.trim().toLowerCase();
             final maxUsers = int.tryParse(maxUsersCtrl.text.trim()) ?? 50;
@@ -2294,14 +2250,19 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             if (context.mounted) {
               _showCredentialsDialog(context, newComp);
             }
-          },
-        ),
-      ],
+          }),
+        ],
+      ),
     );
   }
 
+  // ===========================================================================
+  // MODAL: EDIT COMPANY INFORMATION
+  // ===========================================================================
+
   void _showEditCompanyDialog(BuildContext context, AttendanceProvider provider, CompanyLicense comp) {
     final nameCtrl = TextEditingController(text: comp.companyName);
+    final codeCtrl = TextEditingController(text: comp.companyCode);
     final maxUsersCtrl = TextEditingController(text: comp.maxActiveUsers.toString());
     final emailCtrl = TextEditingController(text: comp.ownerEmail ?? '');
     final phoneCtrl = TextEditingController(text: comp.ownerPhone ?? '');
@@ -2314,116 +2275,125 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         : comp.enabledModules!.where((k) => AppModules.findByKey(k) != null).toSet();
     bool modulesChanged = false;
 
-    _showExecutiveDialog(
+    final isDarkNow = Theme.of(context).brightness == Brightness.dark;
+
+    _showStitchModal(
       context: context,
       provider: provider,
-      title: 'Edit Company Information',
-      subtitle: '${comp.companyName} (${comp.companyCode})',
-      icon: Icons.edit_note_rounded,
-      maxWidth: 620,
-      content: StatefulBuilder(
+      maxWidth: 680,
+      header: _buildModalHeader(
+        context: context,
+        isDark: isDarkNow,
+        title: 'Edit Company Information',
+        subtitle: 'Update tenant profile, contact details, seat quota, and module configuration.',
+      ),
+      body: StatefulBuilder(
         builder: (ctx, setDialogState) {
           final isDark = Theme.of(ctx).brightness == Brightness.dark;
-          final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-          final subtextColor = isDark ? Colors.white60 : const Color(0xFF64748B);
-
           return Column(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildLogoPickerSection(
+              _buildLogoUploadCard(
                 context: ctx,
+                isDark: isDark,
                 logoBase64: logoBase64,
                 onPick: () => _pickCompanyLogo(setDialogState, (b64) => logoBase64 = b64),
                 onRemove: () => setDialogState(() => logoBase64 = null),
-                isDark: isDark,
-                textColor: textColor,
-                subtextColor: subtextColor,
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 18),
               Row(
                 children: [
                   Expanded(
-                    flex: 3,
-                    child: TextField(
-                      controller: nameCtrl,
-                      style: _baseTextStyle(ctx, color: textColor),
-                      decoration: _fieldDecoration(isDark: isDark, label: 'Company Name'),
+                    child: _buildLabeledField(
+                      ctx,
+                      isDark,
+                      'Company Name',
+                      TextField(
+                        controller: nameCtrl,
+                        style: _ts(ctx, size: 13.5, color: _ink(isDark)),
+                        decoration: _inputDec(ctx, isDark: isDark),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 16),
                   Expanded(
-                    flex: 2,
-                    child: Container(
-                      height: 44,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+                    child: _buildLabeledField(
+                      ctx,
+                      isDark,
+                      'Company Code / Slug',
+                      TextField(
+                        controller: codeCtrl,
+                        readOnly: true,
+                        style: _ts(ctx, size: 13, color: _inkHint(isDark), fontFamily: 'monospace'),
+                        decoration: _inputDec(ctx, isDark: isDark).copyWith(fillColor: _subtleBg(isDark)),
+                      ),
+                      trailing: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: _subtleBg(isDark),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: _outline(isDark)),
                         ),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.tag_rounded, size: 15, color: _violet),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              comp.companyCode,
-                              style: _baseTextStyle(ctx, size: 12.5, weight: FontWeight.w700, color: textColor),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
+                        child: Text('Read-only on edit', style: _ts(ctx, size: 10.5, weight: FontWeight.w600, color: _inkHint(isDark))),
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   Expanded(
-                    child: DropdownButtonFormField<String>(
-                      initialValue: selectedPlan,
-                      dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                      style: _baseTextStyle(ctx, color: textColor),
-                      decoration: _fieldDecoration(isDark: isDark, label: 'Plan'),
-                      items: const [
-                        DropdownMenuItem(value: 'Starter', child: Text('Starter')),
-                        DropdownMenuItem(value: 'Standard', child: Text('Standard')),
-                        DropdownMenuItem(value: 'Professional', child: Text('Professional')),
-                        DropdownMenuItem(value: 'Enterprise', child: Text('Enterprise')),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setDialogState(() => selectedPlan = v);
-                      },
+                    child: _buildLabeledField(
+                      ctx,
+                      isDark,
+                      'Subscription Plan',
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedPlan,
+                        dropdownColor: _cardBg(isDark),
+                        style: _ts(ctx, size: 13.5, color: _ink(isDark)),
+                        decoration: _inputDec(ctx, isDark: isDark),
+                        items: const [
+                          DropdownMenuItem(value: 'Starter', child: Text('Starter')),
+                          DropdownMenuItem(value: 'Standard', child: Text('Standard')),
+                          DropdownMenuItem(value: 'Professional', child: Text('Professional')),
+                          DropdownMenuItem(value: 'Enterprise', child: Text('Enterprise')),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setDialogState(() => selectedPlan = v);
+                        },
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 16),
                   Expanded(
-                    child: TextField(
-                      controller: maxUsersCtrl,
-                      keyboardType: TextInputType.number,
-                      style: _baseTextStyle(ctx, color: textColor),
-                      decoration: _fieldDecoration(isDark: isDark, label: 'Max Users Limit'),
+                    child: _buildLabeledField(
+                      ctx,
+                      isDark,
+                      'Max Users Limit',
+                      TextField(
+                        controller: maxUsersCtrl,
+                        keyboardType: TextInputType.number,
+                        style: _ts(ctx, size: 13.5, color: _ink(isDark)),
+                        decoration: _inputDec(ctx, isDark: isDark),
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               _buildIncludedModulesBar(
                 context: ctx,
                 provider: provider,
                 isDark: isDark,
-                selectedCount: selectedModules.length,
+                planName: selectedPlan,
+                selectedModules: selectedModules,
                 onCustomize: () {
                   _showModulesPickerSheet(
                     context: ctx,
                     provider: provider,
-                    title: provider.translate('included_modules'),
-                    subtitle: '${comp.companyName} (${comp.companyCode})',
+                    companyName: comp.companyName,
+                    companyCode: comp.companyCode,
                     initialModules: selectedModules,
                     onSave: (updated) {
                       setDialogState(() {
@@ -2434,69 +2404,76 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   );
                 },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
-                      controller: emailCtrl,
-                      style: _baseTextStyle(ctx, color: textColor),
-                      decoration: _fieldDecoration(isDark: isDark, label: 'Owner Email'),
+                    child: _buildLabeledField(
+                      ctx,
+                      isDark,
+                      'Owner Email',
+                      TextField(
+                        controller: emailCtrl,
+                        style: _ts(ctx, size: 13.5, color: _ink(isDark)),
+                        decoration: _inputDec(ctx, isDark: isDark, hint: 'owner@company.com'),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 16),
                   Expanded(
-                    child: TextField(
-                      controller: phoneCtrl,
-                      style: _baseTextStyle(ctx, color: textColor),
-                      decoration: _fieldDecoration(isDark: isDark, label: 'Owner Phone'),
+                    child: _buildLabeledField(
+                      ctx,
+                      isDark,
+                      'Owner Phone',
+                      TextField(
+                        controller: phoneCtrl,
+                        style: _ts(ctx, size: 13.5, color: _ink(isDark)),
+                        decoration: _inputDec(ctx, isDark: isDark, hint: '+964 750 000 0000'),
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: addressCtrl,
-                style: _baseTextStyle(ctx, color: textColor),
-                decoration: _fieldDecoration(isDark: isDark, label: 'Physical Address'),
+              const SizedBox(height: 16),
+              _buildLabeledField(
+                ctx,
+                isDark,
+                'Physical Address',
+                TextField(
+                  controller: addressCtrl,
+                  style: _ts(ctx, size: 13.5, color: _ink(isDark)),
+                  decoration: _inputDec(ctx, isDark: isDark),
+                ),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: notesCtrl,
-                maxLines: 2,
-                style: _baseTextStyle(ctx, color: textColor),
-                decoration: _fieldDecoration(isDark: isDark, label: 'Notes / Remarks'),
+              const SizedBox(height: 16),
+              _buildLabeledField(
+                ctx,
+                isDark,
+                'Notes / Remarks',
+                TextField(
+                  controller: notesCtrl,
+                  maxLines: 2,
+                  style: _ts(ctx, size: 13.5, color: _ink(isDark)),
+                  decoration: _inputDec(ctx, isDark: isDark),
+                ),
               ),
             ],
           );
         },
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(provider.translate('cancel')),
-        ),
-        ElevatedButton.icon(
-          icon: const Icon(Icons.save_rounded, size: 17),
-          label: const Text('Save Changes', style: TextStyle(fontWeight: FontWeight.w700)),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _primaryBlue,
-            foregroundColor: Colors.white,
-            elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-          onPressed: () async {
+      footer: _buildModalFooter(
+        isDark: isDarkNow,
+        actions: [
+          _buildSecondaryBtn(context, isDarkNow, provider.translate('cancel'), () => Navigator.pop(context)),
+          _buildPrimaryBtn(context, isDarkNow, 'Save Changes', () async {
             final name = nameCtrl.text.trim();
             final maxUsers = int.tryParse(maxUsersCtrl.text.trim()) ?? comp.maxActiveUsers;
-
             if (name.isEmpty) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Company name cannot be empty.')),
               );
               return;
             }
-
             final updated = comp.copyWith(
               companyName: name,
               planName: selectedPlan,
@@ -2512,88 +2489,22 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   : null,
               overrideModules: modulesChanged,
             );
-
             Navigator.pop(context);
             await provider.saveCompanyLicense(updated);
             _loadCompanies();
-
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Updated "${updated.companyName}" successfully.'),
-                  backgroundColor: _emerald,
-                ),
+                SnackBar(content: Text('Updated "${updated.companyName}" successfully.'), backgroundColor: _greenPrimary),
               );
             }
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _buildIncludedModulesBar({
-    required BuildContext context,
-    required AttendanceProvider provider,
-    required bool isDark,
-    required int selectedCount,
-    required VoidCallback onCustomize,
-  }) {
-    final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-    final subtextColor = isDark ? Colors.white60 : const Color(0xFF64748B);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: _violet.withValues(alpha: isDark ? 0.12 : 0.06),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: _violet.withValues(alpha: 0.28)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: _violet.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Icon(Icons.widgets_outlined, size: 17, color: _violet),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  provider.translate('included_modules'),
-                  style: _baseTextStyle(context, size: 12.5, weight: FontWeight.w700, color: textColor),
-                ),
-                Text(
-                  provider
-                      .translate('modules_enabled_count')
-                      .replaceAll('{count}', '$selectedCount')
-                      .replaceAll('{total}', '${AppModules.all.length}'),
-                  style: _baseTextStyle(context, size: 11, color: subtextColor),
-                ),
-              ],
-            ),
-          ),
-          OutlinedButton.icon(
-            onPressed: onCustomize,
-            icon: const Icon(Icons.tune_rounded, size: 14),
-            label: Text(provider.translate('customize_modules'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _violet,
-              side: BorderSide(color: _violet.withValues(alpha: 0.45)),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-          ),
+          }),
         ],
       ),
     );
   }
 
   // ===========================================================================
-  // DIALOG 3: MODULES & ACCESS PERMISSIONS
+  // MODAL: MODULES & ACCESS PERMISSIONS (exact Stitch 3-col toggle grid)
   // ===========================================================================
 
   void _showModulesDialog(
@@ -2608,8 +2519,8 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     _showModulesPickerSheet(
       context: context,
       provider: provider,
-      title: provider.translate('module_permissions'),
-      subtitle: '${comp.companyName} (${comp.companyCode})',
+      companyName: comp.companyName,
+      companyCode: comp.companyCode,
       initialModules: initial,
       onSave: (selected) async {
         final ordered = AppModules.allKeys.where(selected.contains).toList();
@@ -2618,10 +2529,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         _loadCompanies();
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(provider.translate('modules_saved_success')),
-              backgroundColor: _emerald,
-            ),
+            SnackBar(content: Text(provider.translate('modules_saved_success')), backgroundColor: _greenPrimary),
           );
         }
       },
@@ -2635,11 +2543,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       case AppModules.payroll:
         return Icons.payments_outlined;
       case AppModules.requests:
-        return Icons.description_outlined;
+        return Icons.assignment_outlined;
       case AppModules.chat:
         return Icons.chat_bubble_outline_rounded;
       case AppModules.aiAssistant:
-        return Icons.auto_awesome_rounded;
+        return Icons.smart_toy_outlined;
       case AppModules.structures:
         return Icons.account_tree_outlined;
       case AppModules.shifts:
@@ -2651,21 +2559,21 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       case AppModules.userManagement:
         return Icons.manage_accounts_outlined;
       case AppModules.approvals:
-        return Icons.how_to_reg_outlined;
+        return Icons.fact_check_outlined;
       case AppModules.holidays:
-        return Icons.event_available_outlined;
+        return Icons.celebration_outlined;
       case AppModules.locations:
         return Icons.location_on_outlined;
       case AppModules.device:
         return Icons.fingerprint_rounded;
       case AppModules.dailyReport:
-        return Icons.bar_chart_rounded;
+        return Icons.today_outlined;
       case AppModules.periodicReport:
-        return Icons.assessment_outlined;
+        return Icons.date_range_outlined;
       case AppModules.employeeInfoReport:
         return Icons.contact_page_outlined;
       case AppModules.kpi:
-        return Icons.speed_outlined;
+        return Icons.insights_outlined;
       default:
         return Icons.extension_outlined;
     }
@@ -2674,614 +2582,812 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
   void _showModulesPickerSheet({
     required BuildContext context,
     required AttendanceProvider provider,
-    required String title,
-    required String subtitle,
+    required String companyName,
+    required String companyCode,
     required Set<String> initialModules,
     required Function(Set<String> selected) onSave,
   }) {
     final selected = Set<String>.from(initialModules);
+    String activePreset = '';
 
-    _showExecutiveDialog(
+    showDialog(
       context: context,
-      provider: provider,
-      title: title,
-      subtitle: subtitle,
-      icon: Icons.tune_rounded,
-      accentColor: _violet,
-      maxWidth: 680,
-      content: StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final isDark = Theme.of(ctx).brightness == Brightness.dark;
-          final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-          final subtextColor = isDark ? Colors.white60 : const Color(0xFF64748B);
-          final totalCount = AppModules.all.length;
-          final countLabel = provider
-              .translate('modules_enabled_count')
-              .replaceAll('{count}', '${selected.length}')
-              .replaceAll('{total}', '$totalCount');
+      barrierColor: const Color(0xFF0B1C30).withValues(alpha: 0.5),
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+            final primary = _primary(isDark);
+            final totalCount = AppModules.all.length;
+            final countLabel = '${selected.length}/$totalCount Modules';
 
-          final categories = [
-            (AppModules.categoryGeneral, provider.translate('module_category_general'), _primaryBlue),
-            (AppModules.categoryHr, provider.translate('module_category_hr'), _emerald),
-            (AppModules.categoryReports, provider.translate('module_category_reports'), _violet),
-          ];
+            final categories = [
+              (AppModules.categoryGeneral, '${provider.translate('module_category_general')} (5)'),
+              (AppModules.categoryHr, '${provider.translate('module_category_hr')} (9)'),
+              (AppModules.categoryReports, '${provider.translate('module_category_reports')} (4)'),
+            ];
 
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Summary + quick toggles bar
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: isDark ? Colors.white10 : const Color(0xFFE2E8F0)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: _primaryBlue.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            countLabel,
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _primaryBlue),
-                          ),
+            return Directionality(
+              textDirection: provider.currentLanguageDirection,
+              child: Dialog(
+                backgroundColor: Colors.transparent,
+                insetPadding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: 900,
+                    maxHeight: MediaQuery.of(ctx).size.height * 0.9,
+                  ),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: _cardBg(isDark),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: _outline(isDark)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF0B1C30).withValues(alpha: isDark ? 0.45 : 0.16),
+                          blurRadius: 32,
+                          offset: const Offset(0, 14),
                         ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            TextButton(
-                              onPressed: () {
-                                setDialogState(() {
-                                  selected
-                                    ..clear()
-                                    ..addAll(AppModules.allKeys);
-                                });
-                              },
+                      ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Header + Presets bar
+                        _buildModalHeader(
+                          context: ctx,
+                          isDark: isDark,
+                          title: provider.translate('module_permissions'),
+                          subtitle: provider.translate('module_permissions_subtitle'),
+                          onClose: () => Navigator.pop(dialogCtx),
+                          badge: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: isDark ? _greenDark.withValues(alpha: 0.2) : _greenContainerLight,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  companyName,
+                                  style: _ts(ctx, size: 11.5, weight: FontWeight.w600, color: isDark ? _greenDark : _onGreenTintLight),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: _subtleBg(isDark),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: _outline(isDark)),
+                                ),
+                                child: Text(
+                                  companyCode,
+                                  style: _ts(ctx, size: 11.5, color: _inkMuted(isDark), fontFamily: 'monospace'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          trailingExtra: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: isDark ? _greenDark.withValues(alpha: 0.2) : _greenTintLight,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
                               child: Text(
-                                provider.translate('enable_all'),
-                                style: const TextStyle(fontSize: 12, color: _emerald, fontWeight: FontWeight.w600),
+                                countLabel,
+                                style: _ts(ctx, size: 12.5, weight: FontWeight.w700, color: isDark ? _greenDark : _onGreenTintLight),
                               ),
                             ),
-                            TextButton(
-                              onPressed: () => setDialogState(() => selected.clear()),
-                              child: Text(
-                                provider.translate('disable_all'),
-                                style: const TextStyle(fontSize: 12, color: _red, fontWeight: FontWeight.w600),
+                          ],
+                          bottomSection: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    '${provider.translate('module_presets')}:',
+                                    style: _ts(ctx, size: 12, weight: FontWeight.w600, color: _inkMuted(isDark)),
+                                  ),
+                                  for (final plan in const ['Starter', 'Standard', 'Professional', 'Enterprise'])
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(999),
+                                      onTap: () {
+                                        setDialogState(() {
+                                          activePreset = plan;
+                                          selected
+                                            ..clear()
+                                            ..addAll(AppModules.presetForPlan(plan));
+                                        });
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                                        decoration: BoxDecoration(
+                                          color: activePreset == plan
+                                              ? (isDark ? _greenDark.withValues(alpha: 0.22) : _greenTintLight)
+                                              : _cardBg(isDark),
+                                          borderRadius: BorderRadius.circular(999),
+                                          border: Border.all(
+                                            color: activePreset == plan ? primary : _outline(isDark),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          plan,
+                                          style: _ts(
+                                            ctx,
+                                            size: 12,
+                                            weight: FontWeight.w600,
+                                            color: activePreset == plan
+                                                ? (isDark ? _greenDark : _onGreenTintLight)
+                                                : _inkMuted(isDark),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextButton(
+                                    onPressed: () => setDialogState(() {
+                                      activePreset = 'Enterprise';
+                                      selected
+                                        ..clear()
+                                        ..addAll(AppModules.allKeys);
+                                    }),
+                                    child: Text(
+                                      provider.translate('enable_all'),
+                                      style: _ts(ctx, size: 13, weight: FontWeight.w600, color: primary),
+                                    ),
+                                  ),
+                                  Text('|', style: TextStyle(color: _outline(isDark))),
+                                  TextButton(
+                                    onPressed: () => setDialogState(() {
+                                      activePreset = '';
+                                      selected.clear();
+                                    }),
+                                    child: Text(
+                                      provider.translate('disable_all'),
+                                      style: _ts(ctx, size: 13, weight: FontWeight.w600, color: _inkMuted(isDark)),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        // 3-Column Categorized Toggle Grids
+                        Flexible(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (int cIdx = 0; cIdx < categories.length; cIdx++) ...[
+                                  if (cIdx > 0) const SizedBox(height: 22),
+                                  Text(
+                                    categories[cIdx].$2.toUpperCase(),
+                                    style: _ts(ctx, size: 12.5, weight: FontWeight.w700, color: _inkMuted(isDark), letterSpacing: 0.5),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  LayoutBuilder(
+                                    builder: (_, box) {
+                                      final mods = AppModules.byCategory(categories[cIdx].$1);
+                                      final cols = box.maxWidth >= 680 ? 3 : (box.maxWidth >= 420 ? 2 : 1);
+                                      final itemW = (box.maxWidth - (cols - 1) * 10) / cols;
+                                      return Wrap(
+                                        spacing: 10,
+                                        runSpacing: 10,
+                                        children: [
+                                          for (final mod in mods)
+                                            SizedBox(
+                                              width: itemW,
+                                              child: Builder(
+                                                builder: (_) {
+                                                  final isOn = selected.contains(mod.key);
+                                                  return InkWell(
+                                                    borderRadius: BorderRadius.circular(8),
+                                                    onTap: () {
+                                                      setDialogState(() {
+                                                        activePreset = '';
+                                                        if (isOn) {
+                                                          selected.remove(mod.key);
+                                                        } else {
+                                                          selected.add(mod.key);
+                                                        }
+                                                      });
+                                                    },
+                                                    child: AnimatedContainer(
+                                                      duration: const Duration(milliseconds: 120),
+                                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                                      decoration: BoxDecoration(
+                                                        color: isOn ? _cardBg(isDark) : _subtleBg(isDark),
+                                                        borderRadius: BorderRadius.circular(8),
+                                                        border: Border.all(color: _outline(isDark)),
+                                                      ),
+                                                      child: Row(
+                                                        children: [
+                                                          Icon(
+                                                            _iconForModule(mod.key),
+                                                            size: 18,
+                                                            color: isOn ? primary : _inkHint(isDark),
+                                                          ),
+                                                          const SizedBox(width: 10),
+                                                          Expanded(
+                                                            child: Text(
+                                                              _moduleLabel(provider, mod),
+                                                              style: _ts(
+                                                                ctx,
+                                                                size: 13.5,
+                                                                weight: FontWeight.w500,
+                                                                color: isOn ? _ink(isDark) : _inkMuted(isDark),
+                                                              ),
+                                                              maxLines: 1,
+                                                              overflow: TextOverflow.ellipsis,
+                                                            ),
+                                                          ),
+                                                          SizedBox(
+                                                            height: 24,
+                                                            child: Transform.scale(
+                                                              scale: 0.8,
+                                                              child: Switch(
+                                                                value: isOn,
+                                                                activeThumbColor: Colors.white,
+                                                                activeTrackColor: primary,
+                                                                inactiveThumbColor: Colors.white,
+                                                                inactiveTrackColor: _outline(isDark),
+                                                                trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+                                                                onChanged: (val) {
+                                                                  setDialogState(() {
+                                                                    activePreset = '';
+                                                                    if (val) {
+                                                                      selected.add(mod.key);
+                                                                    } else {
+                                                                      selected.remove(mod.key);
+                                                                    }
+                                                                  });
+                                                                },
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  );
+                                                },
+                                              ),
+                                            ),
+                                        ],
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        // Footer
+                        _buildModalFooter(
+                          isDark: isDark,
+                          leadingNote: Text(
+                            'Changes apply immediately to all active sessions for $companyName.',
+                            style: _ts(ctx, size: 12, color: _inkMuted(isDark)),
+                          ),
+                          actions: [
+                            _buildSecondaryBtn(ctx, isDark, provider.translate('cancel'), () => Navigator.pop(dialogCtx)),
+                            _buildPrimaryBtn(ctx, isDark, provider.translate('save'), () {
+                              Navigator.pop(dialogCtx);
+                              onSave(selected);
+                            }),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ===========================================================================
+  // UTILITY POPUP 1: SET MAX USER LIMIT
+  // ===========================================================================
+
+  void _showEditUsersDialog(BuildContext context, AttendanceProvider provider, CompanyLicense comp) {
+    final ctrl = TextEditingController(text: '${comp.maxActiveUsers}');
+    final isDarkNow = Theme.of(context).brightness == Brightness.dark;
+
+    _showStitchModal(
+      context: context,
+      provider: provider,
+      maxWidth: 480,
+      header: _buildModalHeader(
+        context: context,
+        isDark: isDarkNow,
+        leadingIcon: Icons.group_rounded,
+        leadingBg: isDarkNow ? _violet.withValues(alpha: 0.25) : _violetContainer,
+        leadingFg: isDarkNow ? const Color(0xFFD8B4FE) : _onVioletContainer,
+        title: 'Set Max User Limit',
+        subtitle: '${comp.companyName} (${comp.companyCode})',
+      ),
+      body: Builder(
+        builder: (ctx) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: _subtleBg(isDark),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: _outline(isDark)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Current Quota', style: _ts(ctx, size: 12.5, color: _inkMuted(isDark))),
+                    Text('${comp.maxActiveUsers} Max Users', style: _ts(ctx, size: 13.5, weight: FontWeight.w600, color: _ink(isDark))),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              _buildLabeledField(
+                ctx,
+                isDark,
+                'New Max Users Limit',
+                TextField(
+                  controller: ctrl,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  style: _ts(ctx, size: 14, color: _ink(isDark)),
+                  decoration: _inputDec(ctx, isDark: isDark),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Updates the maximum active employee and admin seats allowed for this company.',
+                style: _ts(ctx, size: 12, color: _inkMuted(isDark)),
+              ),
+            ],
+          );
+        },
+      ),
+      footer: _buildModalFooter(
+        isDark: isDarkNow,
+        actions: [
+          _buildSecondaryBtn(context, isDarkNow, provider.translate('cancel'), () => Navigator.pop(context)),
+          _buildPrimaryBtn(context, isDarkNow, 'Save Limit', () async {
+            final val = int.tryParse(ctrl.text.trim());
+            if (val != null && val > 0) {
+              Navigator.pop(context);
+              await provider.saveCompanyLicense(comp.copyWith(maxActiveUsers: val));
+              _loadCompanies();
+            }
+          }),
+        ],
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // UTILITY POPUP 2: EXTEND SUBSCRIPTION
+  // ===========================================================================
+
+  void _showExtendDialog(BuildContext context, AttendanceProvider provider, CompanyLicense comp) {
+    int addMonths = 12;
+    final isDarkNow = Theme.of(context).brightness == Brightness.dark;
+
+    _showStitchModal(
+      context: context,
+      provider: provider,
+      maxWidth: 480,
+      header: _buildModalHeader(
+        context: context,
+        isDark: isDarkNow,
+        leadingIcon: Icons.event_repeat_rounded,
+        leadingBg: isDarkNow ? _greenDark.withValues(alpha: 0.2) : _greenTintLight,
+        leadingFg: isDarkNow ? _greenDark : _onGreenTintLight,
+        title: 'Extend Subscription',
+        subtitle: '${comp.companyName} (${comp.companyCode})',
+      ),
+      body: StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: _subtleBg(isDark),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: _outline(isDark)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Current Expiry Date', style: _ts(ctx, size: 12.5, color: _inkMuted(isDark))),
+                    Text(
+                      '${DateFormat('yyyy-MM-dd').format(comp.subscriptionExpiresAt)} (${comp.daysRemaining} days left)',
+                      style: _ts(ctx, size: 13.5, weight: FontWeight.w600, color: _ink(isDark)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              _buildLabeledField(
+                ctx,
+                isDark,
+                'Extension Period',
+                DropdownButtonFormField<int>(
+                  initialValue: addMonths,
+                  dropdownColor: _cardBg(isDark),
+                  style: _ts(ctx, size: 13.5, color: _ink(isDark)),
+                  decoration: _inputDec(ctx, isDark: isDark),
+                  items: const [
+                    DropdownMenuItem(value: 1, child: Text('+1 Month')),
+                    DropdownMenuItem(value: 3, child: Text('+3 Months')),
+                    DropdownMenuItem(value: 6, child: Text('+6 Months')),
+                    DropdownMenuItem(value: 12, child: Text('+1 Year')),
+                    DropdownMenuItem(value: 24, child: Text('+2 Years')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => addMonths = v);
+                  },
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(Icons.info_outline_rounded, size: 15, color: _primary(isDark)),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Expired or suspended tenants will automatically reactivate upon extension.',
+                      style: _ts(ctx, size: 12, color: _primary(isDark)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+      footer: _buildModalFooter(
+        isDark: isDarkNow,
+        actions: [
+          _buildSecondaryBtn(context, isDarkNow, provider.translate('cancel'), () => Navigator.pop(context)),
+          _buildPrimaryBtn(context, isDarkNow, 'Extend', () async {
+            Navigator.pop(context);
+            final base = comp.isExpired ? DateTime.now() : comp.subscriptionExpiresAt;
+            final newExpiry = DateTime(base.year, base.month + addMonths, base.day);
+            await provider.saveCompanyLicense(comp.copyWith(subscriptionExpiresAt: newExpiry, isActive: true));
+            _loadCompanies();
+          }),
+        ],
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // UTILITY POPUP 3: CLIENT LOGIN CREDENTIALS
+  // ===========================================================================
+
+  void _showCredentialsDialog(BuildContext context, CompanyLicense comp) {
+    final provider = Provider.of<AttendanceProvider>(context, listen: false);
+    final isDarkNow = Theme.of(context).brightness == Brightness.dark;
+    final adminEmail = comp.ownerEmail != null && comp.ownerEmail!.isNotEmpty
+        ? comp.ownerEmail!
+        : 'admin@${comp.companyCode}.com';
+    const defaultPassword = 'admin123';
+
+    Widget credRow(BuildContext ctx, bool isDark, String label, String val) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: _subtleBg(isDark),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: _outline(isDark)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: _ts(ctx, size: 11.5, weight: FontWeight.w600, color: _inkMuted(isDark))),
+                  const SizedBox(height: 1),
+                  SelectableText(val, style: _ts(ctx, size: 12.5, weight: FontWeight.w500, color: _ink(isDark), fontFamily: 'monospace')),
+                ],
+              ),
+            ),
+            _buildSquareIconBtn(
+              icon: Icons.content_copy_rounded,
+              tooltip: 'Copy $label',
+              isDark: isDark,
+              size: 32,
+              onTap: () {
+                Clipboard.setData(ClipboardData(text: val));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Copied $label'), duration: const Duration(seconds: 1)),
+                );
+              },
+            ),
+          ],
+        ),
+      );
+    }
+
+    _showStitchModal(
+      context: context,
+      provider: provider,
+      maxWidth: 480,
+      header: _buildModalHeader(
+        context: context,
+        isDark: isDarkNow,
+        leadingIcon: Icons.key_rounded,
+        leadingBg: isDarkNow ? _greenDark.withValues(alpha: 0.2) : _greenContainerLight,
+        leadingFg: isDarkNow ? _greenDark : _onGreenTintLight,
+        title: 'Client Login Credentials',
+        subtitle: '${comp.companyName} (${comp.companyCode})',
+      ),
+      body: Builder(
+        builder: (ctx) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              credRow(ctx, isDark, 'Company Code', comp.companyCode),
+              const SizedBox(height: 10),
+              credRow(ctx, isDark, 'Admin Email', adminEmail),
+              const SizedBox(height: 10),
+              credRow(ctx, isDark, 'Default Password', defaultPassword),
+            ],
+          );
+        },
+      ),
+      footer: _buildModalFooter(
+        isDark: isDarkNow,
+        actions: [
+          _buildSecondaryBtn(context, isDarkNow, 'Close', () => Navigator.pop(context)),
+          _buildPrimaryBtn(
+            context,
+            isDarkNow,
+            'Copy Credentials',
+            () {
+              final text =
+                  '--- ${comp.companyName} Login ---\nCompany Code: ${comp.companyCode}\nAdmin Email: $adminEmail\nPassword: $defaultPassword\n---------------------------------';
+              Clipboard.setData(ClipboardData(text: text));
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Login credentials copied to clipboard!'),
+                  backgroundColor: _greenPrimary,
+                ),
+              );
+            },
+            icon: Icons.content_copy_rounded,
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // UTILITY POPUP 4: DELETE COMPANY (destructive confirmation)
+  // ===========================================================================
+
+  void _showDeleteCompanyDialog(
+    BuildContext context,
+    AttendanceProvider provider,
+    CompanyLicense comp,
+  ) {
+    final codeController = TextEditingController();
+    bool isDeleting = false;
+    final targetCode = comp.companyCode.trim().toLowerCase();
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: const Color(0xFF0B1C30).withValues(alpha: 0.5),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (dialogCtx, setDialogState) {
+            final isDark = Theme.of(dialogCtx).brightness == Brightness.dark;
+            final isMatch = codeController.text.trim().toLowerCase() == targetCode;
+
+            return Directionality(
+              textDirection: provider.currentLanguageDirection,
+              child: Dialog(
+                backgroundColor: Colors.transparent,
+                insetPadding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: _cardBg(isDark),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: _red),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF0B1C30).withValues(alpha: isDark ? 0.45 : 0.16),
+                          blurRadius: 32,
+                          offset: const Offset(0, 14),
+                        ),
+                      ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildModalHeader(
+                          context: dialogCtx,
+                          isDark: isDark,
+                          leadingIcon: Icons.warning_amber_rounded,
+                          leadingBg: isDark ? _red.withValues(alpha: 0.22) : _redContainer,
+                          leadingFg: isDark ? const Color(0xFFFCA5A5) : _onRedContainer,
+                          title: provider.translate('delete_company'),
+                          titleColor: isDark ? const Color(0xFFFCA5A5) : _red,
+                          subtitle: '${comp.companyName} (${comp.companyCode})',
+                          onClose: isDeleting ? () {} : () => Navigator.pop(ctx),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: isDark ? _red.withValues(alpha: 0.16) : _redContainer,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: _red),
+                                ),
+                                child: Text(
+                                  provider.translate('delete_company_confirm_msg'),
+                                  style: _ts(
+                                    dialogCtx,
+                                    size: 12.5,
+                                    color: isDark ? const Color(0xFFFECACA) : _onRedContainer,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              _buildLabeledField(
+                                dialogCtx,
+                                isDark,
+                                provider.translate('delete_company_type_code').replaceAll('{code}', comp.companyCode),
+                                TextField(
+                                  controller: codeController,
+                                  autofocus: true,
+                                  style: _ts(dialogCtx, size: 13, color: _ink(isDark), fontFamily: 'monospace'),
+                                  decoration: _inputDec(dialogCtx, isDark: isDark, hint: 'Type company code...').copyWith(
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                      borderSide: const BorderSide(color: _red, width: 1.5),
+                                    ),
+                                  ),
+                                  onChanged: (_) => setDialogState(() {}),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _buildModalFooter(
+                          isDark: isDark,
+                          actions: [
+                            _buildSecondaryBtn(
+                              dialogCtx,
+                              isDark,
+                              provider.translate('cancel'),
+                              isDeleting ? null : () => Navigator.pop(ctx),
+                            ),
+                            Opacity(
+                              opacity: isMatch && !isDeleting ? 1.0 : 0.4,
+                              child: ElevatedButton(
+                                onPressed: (!isMatch || isDeleting)
+                                    ? null
+                                    : () async {
+                                        setDialogState(() => isDeleting = true);
+                                        try {
+                                          await provider.purgeCompany(comp.companyCode);
+                                          if (ctx.mounted) Navigator.pop(ctx);
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                content: Text(provider.translate('company_deleted_success')),
+                                                backgroundColor: _greenPrimary,
+                                              ),
+                                            );
+                                          }
+                                          _loadCompanies();
+                                        } catch (e) {
+                                          setDialogState(() => isDeleting = false);
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(content: Text('Error: $e'), backgroundColor: _red),
+                                            );
+                                          }
+                                        }
+                                      },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: _red,
+                                  disabledBackgroundColor: _red,
+                                  foregroundColor: Colors.white,
+                                  disabledForegroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                ),
+                                child: Text(
+                                  isDeleting ? 'Deleting...' : provider.translate('delete_company'),
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                ),
                               ),
                             ),
                           ],
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          '${provider.translate('module_presets')}:',
-                          style: _baseTextStyle(ctx, size: 11.5, weight: FontWeight.w600, color: subtextColor),
-                        ),
-                        for (final plan in const ['Starter', 'Standard', 'Professional', 'Enterprise'])
-                          ActionChip(
-                            label: Text(plan, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
-                            visualDensity: VisualDensity.compact,
-                            backgroundColor: isDark ? Colors.white.withValues(alpha: 0.06) : Colors.white,
-                            side: BorderSide(color: _planColor(plan).withValues(alpha: 0.35)),
-                            onPressed: () {
-                              setDialogState(() {
-                                selected
-                                  ..clear()
-                                  ..addAll(AppModules.presetForPlan(plan));
-                              });
-                            },
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // Categorized 2-col grids
-              for (final (catKey, catTitle, catColor) in categories) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 4, bottom: 8),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 4,
-                        height: 15,
-                        decoration: BoxDecoration(color: catColor, borderRadius: BorderRadius.circular(2)),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(catTitle, style: _baseTextStyle(ctx, size: 13, weight: FontWeight.w700, color: textColor)),
-                    ],
                   ),
                 ),
-                LayoutBuilder(
-                  builder: (_, box) {
-                    final mods = AppModules.byCategory(catKey);
-                    final twoCol = box.maxWidth >= 460;
-                    final itemWidth = twoCol ? (box.maxWidth - 10) / 2 : box.maxWidth;
-                    return Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
-                      children: [
-                        for (final mod in mods)
-                          SizedBox(
-                            width: itemWidth,
-                            child: Builder(
-                              builder: (_) {
-                                final isOn = selected.contains(mod.key);
-                                return InkWell(
-                                  borderRadius: BorderRadius.circular(10),
-                                  onTap: () {
-                                    setDialogState(() {
-                                      if (isOn) {
-                                        selected.remove(mod.key);
-                                      } else {
-                                        selected.add(mod.key);
-                                      }
-                                    });
-                                  },
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 140),
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                                    decoration: BoxDecoration(
-                                      color: isOn
-                                          ? catColor.withValues(alpha: isDark ? 0.14 : 0.06)
-                                          : (isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC)),
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: isOn
-                                            ? catColor.withValues(alpha: 0.42)
-                                            : (isDark ? Colors.white10 : const Color(0xFFE2E8F0)),
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(_iconForModule(mod.key), size: 17, color: isOn ? catColor : subtextColor),
-                                        const SizedBox(width: 9),
-                                        Expanded(
-                                          child: Text(
-                                            _moduleLabel(provider, mod),
-                                            style: _baseTextStyle(
-                                              ctx,
-                                              size: 12.5,
-                                              weight: isOn ? FontWeight.w700 : FontWeight.w500,
-                                              color: isOn ? textColor : subtextColor,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                        SizedBox(
-                                          height: 24,
-                                          child: Transform.scale(
-                                            scale: 0.78,
-                                            child: Switch(
-                                              value: isOn,
-                                              activeThumbColor: catColor,
-                                              onChanged: (val) {
-                                                setDialogState(() {
-                                                  if (val) {
-                                                    selected.add(mod.key);
-                                                  } else {
-                                                    selected.remove(mod.key);
-                                                  }
-                                                });
-                                              },
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
-              ],
-            ],
-          );
-        },
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(provider.translate('cancel')),
-        ),
-        ElevatedButton.icon(
-          icon: const Icon(Icons.check_rounded, size: 17),
-          label: Text(provider.translate('save'), style: const TextStyle(fontWeight: FontWeight.w700)),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _primaryBlue,
-            foregroundColor: Colors.white,
-            elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-          onPressed: () {
-            Navigator.pop(context);
-            onSave(selected);
-          },
-        ),
-      ],
-    );
-  }
-
-  // ===========================================================================
-  // DIALOG 4: LOGIN CREDENTIALS
-  // ===========================================================================
-
-  void _showCredentialsDialog(BuildContext context, CompanyLicense comp) {
-    final provider = Provider.of<AttendanceProvider>(context, listen: false);
-    final adminEmail = comp.ownerEmail != null && comp.ownerEmail!.isNotEmpty
-        ? comp.ownerEmail!
-        : 'admin@${comp.companyCode}.com';
-    const defaultPassword = 'admin123';
-
-    _showExecutiveDialog(
-      context: context,
-      provider: provider,
-      title: 'Client Login Credentials',
-      subtitle: comp.companyName,
-      icon: Icons.vpn_key_rounded,
-      maxWidth: 460,
-      content: Builder(
-        builder: (ctx) {
-          final isDark = Theme.of(ctx).brightness == Brightness.dark;
-          final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-          final subtextColor = isDark ? Colors.white60 : const Color(0xFF64748B);
-          final borderColor = isDark ? Colors.white10 : const Color(0xFFE2E8F0);
-
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Share these credentials with the client administrator:',
-                style: _baseTextStyle(ctx, size: 12.5, color: subtextColor),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: borderColor),
-                ),
-                child: Column(
-                  children: [
-                    _buildCredentialRow(ctx, 'Company Code', comp.companyCode, isDark, textColor),
-                    Divider(height: 16, color: borderColor),
-                    _buildCredentialRow(ctx, 'Admin Email', adminEmail, isDark, textColor),
-                    Divider(height: 16, color: borderColor),
-                    _buildCredentialRow(ctx, 'Default Password', defaultPassword, isDark, textColor),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-        ElevatedButton.icon(
-          icon: const Icon(Icons.copy_rounded, size: 16),
-          label: const Text('Copy Credentials', style: TextStyle(fontWeight: FontWeight.w700)),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _primaryBlue,
-            foregroundColor: Colors.white,
-            elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-          onPressed: () {
-            final text =
-                '--- ${comp.companyName} Login ---\nCompany Code: ${comp.companyCode}\nAdmin Email: $adminEmail\nPassword: $defaultPassword\n---------------------------------';
-            Clipboard.setData(ClipboardData(text: text));
-            Navigator.pop(context);
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Login credentials copied to clipboard!'),
-                backgroundColor: _emerald,
               ),
             );
           },
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCredentialRow(
-    BuildContext context,
-    String label,
-    String value,
-    bool isDark,
-    Color textColor,
-  ) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: _baseTextStyle(context, size: 12, color: isDark ? Colors.white60 : const Color(0xFF64748B)),
-        ),
-        Flexible(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: SelectableText(
-                  value,
-                  style: _baseTextStyle(context, size: 13, weight: FontWeight.w700, color: textColor),
-                ),
-              ),
-              const SizedBox(width: 6),
-              InkWell(
-                borderRadius: BorderRadius.circular(6),
-                onTap: () {
-                  Clipboard.setData(ClipboardData(text: value));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Copied $label'), duration: const Duration(seconds: 1)),
-                  );
-                },
-                child: const Padding(
-                  padding: EdgeInsets.all(4),
-                  child: Icon(Icons.copy_rounded, size: 15, color: _primaryBlue),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ===========================================================================
-  // DIALOG 5: SET MAX USER LIMIT
-  // ===========================================================================
-
-  void _showEditUsersDialog(BuildContext context, AttendanceProvider provider, CompanyLicense comp) {
-    final ctrl = TextEditingController(text: '${comp.maxActiveUsers}');
-
-    _showExecutiveDialog(
-      context: context,
-      provider: provider,
-      title: 'Set Max User Limit',
-      subtitle: comp.companyName,
-      icon: Icons.people_alt_rounded,
-      accentColor: _violet,
-      maxWidth: 420,
-      content: Builder(
-        builder: (ctx) {
-          final isDark = Theme.of(ctx).brightness == Brightness.dark;
-          final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: _violet.withValues(alpha: isDark ? 0.14 : 0.08),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.group_outlined, size: 18, color: _violet),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Current limit: ${comp.maxActiveUsers} active users',
-                      style: _baseTextStyle(ctx, size: 12.5, weight: FontWeight.w700, color: _violet),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: ctrl,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                style: _baseTextStyle(ctx, color: textColor),
-                decoration: _fieldDecoration(
-                  isDark: isDark,
-                  label: 'Allowed Active Employees',
-                  helper: 'Maximum workforce accounts this company can activate',
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(provider.translate('cancel'))),
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _primaryBlue,
-            foregroundColor: Colors.white,
-            elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-          onPressed: () async {
-            final val = int.tryParse(ctrl.text.trim());
-            if (val != null && val > 0) {
-              Navigator.pop(context);
-              final updated = comp.copyWith(maxActiveUsers: val);
-              await provider.saveCompanyLicense(updated);
-              _loadCompanies();
-            }
-          },
-          child: const Text('Save Limit', style: TextStyle(fontWeight: FontWeight.w700)),
-        ),
-      ],
-    );
-  }
-
-  // ===========================================================================
-  // DIALOG 6: EXTEND SUBSCRIPTION
-  // ===========================================================================
-
-  void _showExtendDialog(BuildContext context, AttendanceProvider provider, CompanyLicense comp) {
-    int addMonths = 12;
-
-    _showExecutiveDialog(
-      context: context,
-      provider: provider,
-      title: 'Extend Subscription',
-      subtitle: comp.companyName,
-      icon: Icons.more_time_rounded,
-      maxWidth: 440,
-      content: StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final isDark = Theme.of(ctx).brightness == Brightness.dark;
-          final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-          final subtextColor = isDark ? Colors.white60 : const Color(0xFF64748B);
-          final base = comp.isExpired ? DateTime.now() : comp.subscriptionExpiresAt;
-          final previewExpiry = DateTime(base.year, base.month + addMonths, base.day);
-
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: isDark ? Colors.white10 : const Color(0xFFE2E8F0)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Current Expiry', style: _baseTextStyle(ctx, size: 11, color: subtextColor)),
-                        const SizedBox(height: 2),
-                        Text(
-                          DateFormat('yyyy-MM-dd').format(comp.subscriptionExpiresAt),
-                          style: _baseTextStyle(ctx, size: 13.5, weight: FontWeight.w700, color: textColor),
-                        ),
-                      ],
-                    ),
-                    const Icon(Icons.arrow_forward_rounded, size: 18, color: _primaryBlue),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text('New Expiry', style: _baseTextStyle(ctx, size: 11, color: _emerald)),
-                        const SizedBox(height: 2),
-                        Text(
-                          DateFormat('yyyy-MM-dd').format(previewExpiry),
-                          style: _baseTextStyle(ctx, size: 13.5, weight: FontWeight.w700, color: _emerald),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              DropdownButtonFormField<int>(
-                initialValue: addMonths,
-                dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                style: _baseTextStyle(ctx, color: textColor),
-                decoration: _fieldDecoration(isDark: isDark, label: 'Extension Period'),
-                items: const [
-                  DropdownMenuItem(value: 1, child: Text('+ 1 Month')),
-                  DropdownMenuItem(value: 3, child: Text('+ 3 Months')),
-                  DropdownMenuItem(value: 6, child: Text('+ 6 Months')),
-                  DropdownMenuItem(value: 12, child: Text('+ 1 Year (12 Months)')),
-                  DropdownMenuItem(value: 24, child: Text('+ 2 Years (24 Months)')),
-                ],
-                onChanged: (v) {
-                  if (v != null) setDialogState(() => addMonths = v);
-                },
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Renewing automatically reactivates suspended or expired companies.',
-                style: _baseTextStyle(ctx, size: 11.5, color: subtextColor),
-              ),
-            ],
-          );
-        },
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(provider.translate('cancel'))),
-        ElevatedButton.icon(
-          icon: const Icon(Icons.check_rounded, size: 17),
-          label: const Text('Extend', style: TextStyle(fontWeight: FontWeight.w700)),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _primaryBlue,
-            foregroundColor: Colors.white,
-            elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-          onPressed: () async {
-            Navigator.pop(context);
-            final base = comp.isExpired ? DateTime.now() : comp.subscriptionExpiresAt;
-            final newExpiry = DateTime(base.year, base.month + addMonths, base.day);
-            final updated = comp.copyWith(subscriptionExpiresAt: newExpiry, isActive: true);
-            await provider.saveCompanyLicense(updated);
-            _loadCompanies();
-          },
-        ),
-      ],
+        );
+      },
     );
   }
 }
 
-class _HoverableCompanyRow extends StatefulWidget {
+class _HoverRow extends StatefulWidget {
   final Widget child;
   final bool isDark;
-  final bool zebra;
+  final bool isCurrent;
 
-  const _HoverableCompanyRow({
+  const _HoverRow({
     required this.child,
     required this.isDark,
-    required this.zebra,
+    required this.isCurrent,
   });
 
   @override
-  State<_HoverableCompanyRow> createState() => _HoverableCompanyRowState();
+  State<_HoverRow> createState() => _HoverRowState();
 }
 
-class _HoverableCompanyRowState extends State<_HoverableCompanyRow> {
+class _HoverRowState extends State<_HoverRow> {
   bool _hovering = false;
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = widget.zebra
-        ? (widget.isDark ? Colors.white.withValues(alpha: 0.02) : const Color(0xFFF8FAFC))
+    final baseColor = widget.isCurrent
+        ? (widget.isDark
+            ? const Color(0xFF10B981).withValues(alpha: 0.08)
+            : const Color(0xFFECFDF5).withValues(alpha: 0.45))
         : Colors.transparent;
     final hoverColor = widget.isDark
-        ? const Color(0xFF2563EB).withValues(alpha: 0.1)
-        : const Color(0xFFEFF6FF);
+        ? Colors.white.withValues(alpha: 0.04)
+        : const Color(0xFFF1F5F9);
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
