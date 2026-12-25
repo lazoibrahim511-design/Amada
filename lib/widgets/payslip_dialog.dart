@@ -199,13 +199,19 @@ class _PayslipDialogContentState extends State<PayslipDialogContent> {
                             Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF102B94).withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(12),
+                                gradient: LinearGradient(
+                                  colors: isDark
+                                      ? const [Color(0xFF00F0D8), Color(0xFF00CBB4)]
+                                      : const [Color(0xFF00E5CE), Color(0xFF00BFA5)],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                ),
+                                borderRadius: BorderRadius.circular(14),
                               ),
                               child: const Icon(
                                 Icons.receipt_long_rounded,
-                                color: Color(0xFF102B94),
-                                size: 24,
+                                color: Color(0xFF0A2342),
+                                size: 22,
                               ),
                             ),
                             const SizedBox(width: 14),
@@ -677,12 +683,12 @@ class _PayslipDialogContentState extends State<PayslipDialogContent> {
                             const SizedBox(width: 12),
                             ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF102B94),
+                                backgroundColor: const Color(0xFFE11D48),
                                 foregroundColor: Colors.white,
                                 elevation: 0,
                                 padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
+                                  borderRadius: BorderRadius.circular(50),
                                 ),
                               ),
                               icon: _isExporting

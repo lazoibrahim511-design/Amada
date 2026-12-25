@@ -1148,14 +1148,18 @@ class _ManageAdjustmentsDialogContent extends StatelessWidget {
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFF2E65FF), Color(0xFF8236FE)],
+                            gradient: LinearGradient(
+                              colors: isDark
+                                  ? const [Color(0xFF00F0D8), Color(0xFF00CBB4)]
+                                  : const [Color(0xFF00E5CE), Color(0xFF00BFA5)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
                             ),
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                           child: const Icon(
                             Icons.tune_rounded,
-                            color: Colors.white,
+                            color: Color(0xFF0A2342),
                             size: 22,
                           ),
                         ),
