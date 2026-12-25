@@ -4826,7 +4826,8 @@ class AttendanceProvider with ChangeNotifier {
 
         final bool isHireMonth =
             startLimit != null && startLimit.isAfter(monthStart);
-        if (isHireMonth) startedMidMonth = true;
+        final bool isCurrentPartialMonth = cutoffDay < daysInMonth;
+        if (isHireMonth || isCurrentPartialMonth) startedMidMonth = true;
 
         final mPayroll = (mDate.year == month.year && mDate.month == month.month)
             ? payroll
@@ -4838,9 +4839,11 @@ class AttendanceProvider with ChangeNotifier {
               );
         lastActivePayroll = mPayroll;
 
-        // Only add payroll-level aggregates for months fully within employment;
-        // partial hire/exit months use the exact day-level loop below.
-        if (!isHireMonth && (endLimit == null || !endLimit.isBefore(monthEnd))) {
+        // Only add payroll-level deficit/OT aggregates for completed full months
+        // within employment; partial hire/exit/current-up-to-today months use exact day-level totals.
+        if (!isHireMonth &&
+            !isCurrentPartialMonth &&
+            (endLimit == null || !endLimit.isBefore(monthEnd))) {
           totalDeficitHours += mPayroll.attendanceDeficitHours;
           totalOvertimeHours += mPayroll.overtimeHours;
         }
