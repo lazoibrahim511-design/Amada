@@ -119,6 +119,21 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
   }
 
+  String _planLabel(AttendanceProvider provider, String planName) {
+    switch (planName.trim().toLowerCase()) {
+      case 'starter':
+        return provider.translate('saas_plan_starter');
+      case 'standard':
+        return provider.translate('saas_plan_standard');
+      case 'professional':
+        return provider.translate('saas_plan_professional');
+      case 'enterprise':
+        return provider.translate('saas_plan_enterprise');
+      default:
+        return planName;
+    }
+  }
+
   String _moduleLabel(AttendanceProvider provider, AppModuleDefinition def) {
     final tr = provider.translate(def.translationKey);
     return tr == def.translationKey ? def.fallbackLabel : tr;
@@ -247,7 +262,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                         children: [
                           _buildSquareIconBtn(
                             icon: Icons.arrow_back_rounded,
-                            tooltip: 'Back',
+                            tooltip: provider.translate('saas_back'),
                             isDark: isDark,
                             onTap: () => Navigator.pop(context),
                           ),
@@ -273,7 +288,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                                         borderRadius: BorderRadius.circular(999),
                                       ),
                                       child: Text(
-                                        'Amada Super Admin',
+                                        provider.translate('saas_badge_super_admin'),
                                         style: _ts(
                                           context,
                                           size: 11.5,
@@ -286,7 +301,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                                 ),
                                 const SizedBox(height: 1),
                                 Text(
-                                  'Multi-Tenant SaaS Licensing & Quota Control',
+                                  provider.translate('saas_subtitle'),
                                   style: _ts(context, size: 12, color: _inkMuted(isDark)),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -297,7 +312,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                           const SizedBox(width: 12),
                           _buildSquareIconBtn(
                             icon: Icons.refresh_rounded,
-                            tooltip: 'Refresh client directory',
+                            tooltip: provider.translate('saas_refresh'),
                             isDark: isDark,
                             onTap: _loadCompanies,
                           ),
@@ -348,6 +363,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                                     // 1. 4 Interactive KPI Summary Cards
                                     _buildKpiRow(
                                       context: context,
+                                      provider: provider,
                                       isDark: isDark,
                                       totalCompanies: totalCompanies,
                                       activeCompanies: activeCompanies,
@@ -360,6 +376,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                                     // 2. Unified Filter Toolbar
                                     _buildToolbar(
                                       context: context,
+                                      provider: provider,
                                       isDark: isDark,
                                       isWide: isWide,
                                     ),
@@ -367,7 +384,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
 
                                     // 3. Directory Table or Cards Grid
                                     if (filtered.isEmpty)
-                                      _buildEmptyState(context, isDark)
+                                      _buildEmptyState(context, provider, isDark)
                                     else if (showTable)
                                       _buildTableView(context, provider, filtered, isDark)
                                     else
@@ -399,6 +416,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
 
   Widget _buildKpiRow({
     required BuildContext context,
+    required AttendanceProvider provider,
     required bool isDark,
     required int totalCompanies,
     required int activeCompanies,
@@ -409,9 +427,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     final primary = _primary(isDark);
     final items = [
       (
-        label: 'Total Clients',
+        label: provider.translate('saas_total_clients'),
         value: '$totalCompanies',
-        hint: 'All tenants',
+        hint: provider.translate('saas_all_tenants'),
         hintColor: primary,
         icon: Icons.corporate_fare_rounded,
         iconBg: isDark ? _greenDark.withValues(alpha: 0.2) : _greenTintLight,
@@ -420,9 +438,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         selected: _statusFilter == 'all',
       ),
       (
-        label: 'Active Clients',
+        label: provider.translate('saas_active_clients'),
         value: '$activeCompanies',
-        hint: '$healthPct% healthy',
+        hint: provider.translate('saas_pct_healthy').replaceAll('{pct}', '$healthPct'),
         hintColor: primary,
         icon: Icons.check_circle_rounded,
         iconBg: isDark ? _greenDark.withValues(alpha: 0.2) : _greenContainerLight,
@@ -431,9 +449,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         selected: _statusFilter == 'active',
       ),
       (
-        label: 'Suspended / Expired',
+        label: provider.translate('saas_suspended_expired'),
         value: '$inactiveCompanies',
-        hint: inactiveCompanies == 0 ? 'No issues' : 'Needs attention',
+        hint: inactiveCompanies == 0
+            ? provider.translate('saas_no_issues')
+            : provider.translate('saas_needs_attention'),
         hintColor: inactiveCompanies == 0 ? _inkMuted(isDark) : _amber,
         icon: Icons.pause_circle_rounded,
         iconBg: isDark ? _amber.withValues(alpha: 0.22) : _amberContainer,
@@ -442,9 +462,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         selected: _statusFilter == 'inactive' || _statusFilter == 'suspended' || _statusFilter == 'expired',
       ),
       (
-        label: 'Total User Seats',
+        label: provider.translate('saas_total_seats'),
         value: '$totalSeats',
-        hint: 'Licensed seats',
+        hint: provider.translate('saas_licensed_seats'),
         hintColor: isDark ? const Color(0xFFC4B5FD) : _violet,
         icon: Icons.group_rounded,
         iconBg: isDark ? _violet.withValues(alpha: 0.25) : _violetContainer,
@@ -567,6 +587,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
 
   Widget _buildToolbar({
     required BuildContext context,
+    required AttendanceProvider provider,
     required bool isDark,
     required bool isWide,
   }) {
@@ -579,7 +600,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         decoration: _inputDec(
           context,
           isDark: isDark,
-          hint: 'Search clients by name, company code or plan...',
+          hint: provider.translate('saas_search_hint'),
           prefixIcon: Icon(Icons.search_rounded, size: 18, color: _inkHint(isDark)),
         ).copyWith(
           suffixIcon: _searchQuery.isNotEmpty
@@ -605,11 +626,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final (key, label) in const [
-            ('all', 'All'),
-            ('active', 'Active'),
-            ('suspended', 'Suspended'),
-            ('expired', 'Expired'),
+          for (final (key, label) in [
+            ('all', provider.translate('all')),
+            ('active', provider.translate('active')),
+            ('suspended', provider.translate('saas_suspended')),
+            ('expired', provider.translate('saas_expired')),
           ])
             _buildSegmentBtn(
               context: context,
@@ -637,12 +658,12 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           dropdownColor: _cardBg(isDark),
           borderRadius: BorderRadius.circular(8),
           style: _ts(context, size: 13, weight: FontWeight.w500, color: _ink(isDark)),
-          items: const [
-            DropdownMenuItem(value: 'all', child: Text('All Plans')),
-            DropdownMenuItem(value: 'Starter', child: Text('Starter')),
-            DropdownMenuItem(value: 'Standard', child: Text('Standard')),
-            DropdownMenuItem(value: 'Professional', child: Text('Professional')),
-            DropdownMenuItem(value: 'Enterprise', child: Text('Enterprise')),
+          items: [
+            DropdownMenuItem(value: 'all', child: Text(provider.translate('saas_all_plans'))),
+            DropdownMenuItem(value: 'Starter', child: Text(provider.translate('saas_plan_starter'))),
+            DropdownMenuItem(value: 'Standard', child: Text(provider.translate('saas_plan_standard'))),
+            DropdownMenuItem(value: 'Professional', child: Text(provider.translate('saas_plan_professional'))),
+            DropdownMenuItem(value: 'Enterprise', child: Text(provider.translate('saas_plan_enterprise'))),
           ],
           onChanged: (v) {
             if (v != null) setState(() => _planFilter = v);
@@ -664,7 +685,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           _buildSegmentBtn(
             context: context,
             icon: Icons.view_list_rounded,
-            label: 'Table',
+            label: provider.translate('saas_view_table'),
             active: _isTableView,
             isDark: isDark,
             onTap: () => setState(() => _isTableView = true),
@@ -672,7 +693,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           _buildSegmentBtn(
             context: context,
             icon: Icons.grid_view_rounded,
-            label: 'Cards',
+            label: provider.translate('saas_view_cards'),
             active: !_isTableView,
             isDark: isDark,
             onTap: () => setState(() => _isTableView = false),
@@ -805,7 +826,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     );
   }
 
-  Widget _buildPlanBadge(BuildContext context, CompanyLicense comp, bool isDark) {
+  Widget _buildPlanBadge(BuildContext context, AttendanceProvider provider, CompanyLicense comp, bool isDark) {
     final isEnt = comp.planName.toLowerCase() == 'enterprise';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -817,7 +838,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         border: isEnt ? null : Border.all(color: _outline(isDark)),
       ),
       child: Text(
-        comp.planName,
+        _planLabel(provider, comp.planName),
         style: _ts(
           context,
           size: 11.5,
@@ -828,7 +849,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     );
   }
 
-  Widget _buildStatusBadge(BuildContext context, CompanyLicense comp, bool isDark) {
+  Widget _buildStatusBadge(BuildContext context, AttendanceProvider provider, CompanyLicense comp, bool isDark) {
     final isExpired = comp.isExpired;
     final isActive = comp.isActive && !isExpired;
     final bg = isActive
@@ -842,7 +863,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             ? (isDark ? const Color(0xFFFCA5A5) : _onRedContainer)
             : (isDark ? const Color(0xFFFBBF24) : _onAmberContainer));
     final dot = isActive ? _primary(isDark) : (isExpired ? _red : _amber);
-    final label = isActive ? 'Active' : (isExpired ? 'Expired' : 'Suspended');
+    final label = isActive
+        ? provider.translate('active')
+        : (isExpired ? provider.translate('saas_expired') : provider.translate('saas_suspended'));
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -869,7 +892,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
   ) {
     final isAmada = comp.companyCode.toLowerCase() == 'amada';
     return PopupMenuButton<String>(
-      tooltip: 'More actions for ${comp.companyName}',
+      tooltip: provider.translate('saas_more_actions').replaceAll('{name}', comp.companyName),
       offset: const Offset(0, 38),
       color: _cardBg(isDark),
       shape: RoundedRectangleBorder(
@@ -919,7 +942,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                 color: comp.isActive ? _amber : _primary(isDark),
               ),
               const SizedBox(width: 10),
-              Text(comp.isActive ? 'Suspend' : 'Activate', style: _ts(ctx, color: _ink(isDark))),
+              Text(
+                comp.isActive ? provider.translate('saas_suspend') : provider.translate('saas_activate'),
+                style: _ts(ctx, color: _ink(isDark)),
+              ),
             ],
           ),
         ),
@@ -929,7 +955,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             children: [
               Icon(Icons.group_outlined, size: 18, color: _inkMuted(isDark)),
               const SizedBox(width: 10),
-              Text('Set User Limit', style: _ts(ctx, color: _ink(isDark))),
+              Text(provider.translate('saas_set_user_limit'), style: _ts(ctx, color: _ink(isDark))),
             ],
           ),
         ),
@@ -939,7 +965,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             children: [
               Icon(Icons.event_repeat_rounded, size: 18, color: _inkMuted(isDark)),
               const SizedBox(width: 10),
-              Text('Extend Plan', style: _ts(ctx, color: _ink(isDark))),
+              Text(provider.translate('saas_extend_plan'), style: _ts(ctx, color: _ink(isDark))),
             ],
           ),
         ),
@@ -949,7 +975,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             children: [
               Icon(Icons.key_rounded, size: 18, color: _inkMuted(isDark)),
               const SizedBox(width: 10),
-              Text('Login Details', style: _ts(ctx, color: _ink(isDark))),
+              Text(provider.translate('saas_login_details'), style: _ts(ctx, color: _ink(isDark))),
             ],
           ),
         ),
@@ -1056,14 +1082,14 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                       ),
                       child: Row(
                         children: [
-                          Expanded(flex: 24, child: Text('CLIENT COMPANY', style: headerStyle)),
-                          Expanded(flex: 18, child: Text('PLAN & STATUS', style: headerStyle)),
-                          Expanded(flex: 12, child: Text('USER SEATS', style: headerStyle)),
-                          Expanded(flex: 15, child: Text('SUBSCRIPTION EXPIRY', style: headerStyle)),
-                          Expanded(flex: 18, child: Text('MODULES', style: headerStyle)),
+                          Expanded(flex: 24, child: Text(provider.translate('saas_col_company'), style: headerStyle)),
+                          Expanded(flex: 18, child: Text(provider.translate('saas_col_plan_status'), style: headerStyle)),
+                          Expanded(flex: 12, child: Text(provider.translate('saas_col_seats'), style: headerStyle)),
+                          Expanded(flex: 15, child: Text(provider.translate('saas_col_expiry'), style: headerStyle)),
+                          Expanded(flex: 18, child: Text(provider.translate('saas_col_modules'), style: headerStyle)),
                           SizedBox(
                             width: 440,
-                            child: Text('ACTIONS', textAlign: TextAlign.end, style: headerStyle),
+                            child: Text(provider.translate('saas_col_actions'), textAlign: TextAlign.end, style: headerStyle),
                           ),
                         ],
                       ),
@@ -1133,7 +1159,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Text(
-                                  'CURRENT',
+                                  provider.translate('saas_current'),
                                   style: _ts(
                                     context,
                                     size: 10,
@@ -1147,7 +1173,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                         ),
                         const SizedBox(height: 1),
                         Text(
-                          'Code: ${comp.companyCode}',
+                          provider.translate('saas_code_prefix').replaceAll('{code}', comp.companyCode),
                           style: _ts(
                             context,
                             size: 12,
@@ -1172,8 +1198,8 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  _buildPlanBadge(context, comp, isDark),
-                  _buildStatusBadge(context, comp, isDark),
+                  _buildPlanBadge(context, provider, comp, isDark),
+                  _buildStatusBadge(context, provider, comp, isDark),
                 ],
               ),
             ),
@@ -1182,7 +1208,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             Expanded(
               flex: 12,
               child: Text(
-                '${comp.maxActiveUsers} Max Users',
+                provider.translate('saas_max_users').replaceAll('{count}', '${comp.maxActiveUsers}'),
                 style: _ts(context, size: 13.5, color: _ink(isDark)),
               ),
             ),
@@ -1199,7 +1225,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     style: _ts(context, size: 13.5, color: _ink(isDark)),
                   ),
                   Text(
-                    comp.isExpired ? 'Expired' : '${comp.daysRemaining} days left',
+                    comp.isExpired
+                        ? provider.translate('saas_expired')
+                        : provider.translate('saas_days_left').replaceAll('{days}', '${comp.daysRemaining}'),
                     style: _ts(
                       context,
                       size: 12,
@@ -1221,7 +1249,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      '$enabledCount/$totalCount Modules',
+                      provider
+                          .translate('modules_enabled_count')
+                          .replaceAll('{count}', '$enabledCount')
+                          .replaceAll('{total}', '$totalCount'),
                       style: _ts(context, size: 13.5, weight: FontWeight.w600, color: _ink(isDark)),
                     ),
                     Text(
@@ -1262,7 +1293,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                             Icon(Icons.swap_horiz_rounded, size: 16, color: isDark ? _greenDark : _onGreenTintLight),
                             const SizedBox(width: 5),
                             Text(
-                              'Switch To',
+                              provider.translate('saas_switch_to'),
                               style: _ts(
                                 context,
                                 size: 12.5,
@@ -1289,7 +1320,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                           Icon(Icons.check_rounded, size: 15, color: _inkMuted(isDark)),
                           const SizedBox(width: 4),
                           Text(
-                            'Active Session',
+                            provider.translate('saas_active_session'),
                             style: _ts(context, size: 12, weight: FontWeight.w600, color: _inkMuted(isDark)),
                           ),
                         ],
@@ -1299,7 +1330,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   _buildOutlinedActionBtn(
                     context: context,
                     icon: Icons.tune_rounded,
-                    label: 'Modules & Access',
+                    label: provider.translate('module_permissions'),
                     isDark: isDark,
                     onTap: () => _showModulesDialog(context, provider, comp),
                   ),
@@ -1307,7 +1338,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   _buildOutlinedActionBtn(
                     context: context,
                     icon: Icons.edit_outlined,
-                    label: 'Edit Info',
+                    label: provider.translate('saas_edit_info'),
                     isDark: isDark,
                     onTap: () => _showEditCompanyDialog(context, provider, comp),
                   ),
@@ -1390,7 +1421,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: Text(
-                                'CURRENT',
+                                provider.translate('saas_current'),
                                 style: _ts(context, size: 9.5, weight: FontWeight.w700, color: isDark ? _greenDark : _onGreenTintLight),
                               ),
                             ),
@@ -1398,21 +1429,24 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                         ],
                       ),
                       Text(
-                        'Code: ${comp.companyCode}',
+                        provider.translate('saas_code_prefix').replaceAll('{code}', comp.companyCode),
                         style: _ts(context, size: 12, color: _inkHint(isDark), fontFamily: 'monospace'),
                       ),
                     ],
                   ),
                 ),
-                _buildStatusBadge(context, comp, isDark),
+                _buildStatusBadge(context, provider, comp, isDark),
               ],
             ),
             const SizedBox(height: 12),
             Row(
               children: [
-                _buildPlanBadge(context, comp, isDark),
+                _buildPlanBadge(context, provider, comp, isDark),
                 const SizedBox(width: 8),
-                Text('${comp.maxActiveUsers} Max Users', style: _ts(context, size: 12.5, color: _inkMuted(isDark))),
+                Text(
+                  provider.translate('saas_max_users').replaceAll('{count}', '${comp.maxActiveUsers}'),
+                  style: _ts(context, size: 12.5, color: _inkMuted(isDark)),
+                ),
                 const Spacer(),
                 Text(
                   DateFormat('yyyy-MM-dd').format(comp.subscriptionExpiresAt),
@@ -1435,7 +1469,13 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   children: [
                     Icon(Icons.tune_rounded, size: 14, color: allOn ? _primary(isDark) : _amber),
                     const SizedBox(width: 6),
-                    Text('$enabledCount/$totalCount Modules', style: _ts(context, size: 12, weight: FontWeight.w600, color: _ink(isDark))),
+                    Text(
+                      provider
+                          .translate('modules_enabled_count')
+                          .replaceAll('{count}', '$enabledCount')
+                          .replaceAll('{total}', '$totalCount'),
+                      style: _ts(context, size: 12, weight: FontWeight.w600, color: _ink(isDark)),
+                    ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -1468,7 +1508,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
-                          'Switch To',
+                          provider.translate('saas_switch_to'),
                           style: _ts(context, size: 12.5, weight: FontWeight.w600, color: isDark ? _greenDark : _onGreenTintLight),
                         ),
                       ),
@@ -1485,7 +1525,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                         border: Border.all(color: _outline(isDark)),
                       ),
                       child: Text(
-                        'Active Session',
+                        provider.translate('saas_active_session'),
                         style: _ts(context, size: 12, weight: FontWeight.w600, color: _inkMuted(isDark)),
                       ),
                     ),
@@ -1494,7 +1534,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                 _buildOutlinedActionBtn(
                   context: context,
                   icon: Icons.edit_outlined,
-                  label: 'Edit',
+                  label: provider.translate('edit'),
                   isDark: isDark,
                   onTap: () => _showEditCompanyDialog(context, provider, comp),
                 ),
@@ -1531,7 +1571,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     );
   }
 
-  Widget _buildEmptyState(BuildContext context, bool isDark) {
+  Widget _buildEmptyState(BuildContext context, AttendanceProvider provider, bool isDark) {
     final hasFilter = _searchQuery.trim().isNotEmpty || _statusFilter != 'all' || _planFilter != 'all';
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
@@ -1545,7 +1585,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         children: [
           Icon(Icons.business_outlined, size: 40, color: _inkHint(isDark)),
           const SizedBox(height: 12),
-          Text('No client companies found.', style: _ts(context, size: 15, weight: FontWeight.w600, color: _ink(isDark))),
+          Text(
+            provider.translate('saas_no_companies'),
+            style: _ts(context, size: 15, weight: FontWeight.w600, color: _ink(isDark)),
+          ),
           if (hasFilter) ...[
             const SizedBox(height: 10),
             TextButton.icon(
@@ -1558,7 +1601,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                 });
               },
               icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
-              label: const Text('Clear Filters'),
+              label: Text(provider.translate('saas_clear_filters')),
             ),
           ],
         ],
@@ -1575,7 +1618,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Switched active workspace to "${comp.companyName}"'),
+          content: Text(provider.translate('saas_switched_workspace').replaceAll('{name}', comp.companyName)),
           backgroundColor: _greenPrimary,
         ),
       );
@@ -1713,7 +1756,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               const SizedBox(width: 8),
               _buildSquareIconBtn(
                 icon: Icons.close_rounded,
-                tooltip: 'Close',
+                tooltip: Provider.of<AttendanceProvider>(context, listen: false).translate('close'),
                 isDark: isDark,
                 size: 32,
                 onTap: onClose ?? () => Navigator.pop(context),
@@ -1837,6 +1880,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
 
   Widget _buildLogoUploadCard({
     required BuildContext context,
+    required AttendanceProvider provider,
     required bool isDark,
     required String? logoBase64,
     required VoidCallback onPick,
@@ -1872,9 +1916,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Company Logo', style: _ts(context, size: 14, weight: FontWeight.w600, color: _ink(isDark))),
+                Text(provider.translate('saas_company_logo'), style: _ts(context, size: 14, weight: FontWeight.w600, color: _ink(isDark))),
                 Text(
-                  'PNG, JPG, or WEBP (max 300px). Shown in tenant header and reports.',
+                  provider.translate('saas_logo_hint'),
                   style: _ts(context, size: 12, color: _inkMuted(isDark)),
                 ),
               ],
@@ -1884,7 +1928,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           OutlinedButton.icon(
             onPressed: onPick,
             icon: const Icon(Icons.upload_rounded, size: 15),
-            label: Text(hasLogo ? 'Change Logo' : 'Upload Logo', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+            label: Text(
+              hasLogo ? provider.translate('saas_change_logo') : provider.translate('saas_upload_logo'),
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+            ),
             style: OutlinedButton.styleFrom(
               foregroundColor: _ink(isDark),
               backgroundColor: _cardBg(isDark),
@@ -1897,7 +1944,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             const SizedBox(width: 6),
             TextButton(
               onPressed: onRemove,
-              child: const Text('Remove', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _red)),
+              child: Text(provider.translate('saas_remove'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _red)),
             ),
           ],
         ],
@@ -1916,7 +1963,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     final disabledKeys = AppModules.all.where((m) => !selectedModules.contains(m.key)).map((m) => m.key).toList();
     final summary = disabledKeys.isEmpty
         ? provider.translate('all_modules_enabled')
-        : '$planName preset • ${provider.translate('modules_off_prefix')}: ${disabledKeys.take(2).map((k) {
+        : '${provider.translate('saas_preset_summary').replaceAll('{plan}', _planLabel(provider, planName))} • ${provider.translate('modules_off_prefix')}: ${disabledKeys.take(2).map((k) {
             final d = AppModules.findByKey(k);
             return d != null ? _moduleLabel(provider, d) : k;
           }).join(', ')}${disabledKeys.length > 2 ? ' +${disabledKeys.length - 2}' : ''}';
@@ -1945,7 +1992,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Included Modules: ${selectedModules.length} of ${AppModules.all.length} Enabled',
+                  provider
+                      .translate('saas_included_modules_of')
+                      .replaceAll('{count}', '${selectedModules.length}')
+                      .replaceAll('{total}', '${AppModules.all.length}'),
                   style: _ts(context, size: 13.5, weight: FontWeight.w600, color: _ink(isDark)),
                 ),
                 Text(
@@ -2001,8 +2051,8 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       header: _buildModalHeader(
         context: context,
         isDark: isDarkNow,
-        title: 'Add New Client Company',
-        subtitle: 'Provision a new Amada HR & Attendance tenant with licensing limits and module defaults.',
+        title: provider.translate('saas_add_company_title'),
+        subtitle: provider.translate('saas_add_company_subtitle'),
       ),
       body: StatefulBuilder(
         builder: (ctx, setDialogState) {
@@ -2012,6 +2062,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             children: [
               _buildLogoUploadCard(
                 context: ctx,
+                provider: provider,
                 isDark: isDark,
                 logoBase64: logoBase64,
                 onPick: () => _pickCompanyLogo(setDialogState, (b64) => logoBase64 = b64),
@@ -2024,7 +2075,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     child: _buildLabeledField(
                       ctx,
                       isDark,
-                      'Company Name',
+                      provider.translate('company_name'),
                       TextField(
                         controller: nameCtrl,
                         style: _ts(ctx, size: 13.5, color: _ink(isDark)),
@@ -2036,7 +2087,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                             });
                           }
                         },
-                        decoration: _inputDec(ctx, isDark: isDark, hint: 'e.g. Acme Trading'),
+                        decoration: _inputDec(ctx, isDark: isDark, hint: provider.translate('saas_company_name_hint')),
                       ),
                     ),
                   ),
@@ -2045,11 +2096,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     child: _buildLabeledField(
                       ctx,
                       isDark,
-                      'Company Code / Slug',
+                      provider.translate('saas_company_slug_label'),
                       TextField(
                         controller: codeCtrl,
                         style: _ts(ctx, size: 13, color: _ink(isDark), fontFamily: 'monospace'),
-                        decoration: _inputDec(ctx, isDark: isDark, hint: 'e.g. acme'),
+                        decoration: _inputDec(ctx, isDark: isDark, hint: provider.translate('saas_company_slug_hint')),
                       ),
                     ),
                   ),
@@ -2062,17 +2113,17 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     child: _buildLabeledField(
                       ctx,
                       isDark,
-                      'Subscription Plan',
+                      provider.translate('saas_subscription_plan'),
                       DropdownButtonFormField<String>(
                         initialValue: selectedPlan,
                         dropdownColor: _cardBg(isDark),
                         style: _ts(ctx, size: 13.5, color: _ink(isDark)),
                         decoration: _inputDec(ctx, isDark: isDark),
-                        items: const [
-                          DropdownMenuItem(value: 'Starter', child: Text('Starter')),
-                          DropdownMenuItem(value: 'Standard', child: Text('Standard')),
-                          DropdownMenuItem(value: 'Professional', child: Text('Professional')),
-                          DropdownMenuItem(value: 'Enterprise', child: Text('Enterprise')),
+                        items: [
+                          DropdownMenuItem(value: 'Starter', child: Text(provider.translate('saas_plan_starter'))),
+                          DropdownMenuItem(value: 'Standard', child: Text(provider.translate('saas_plan_standard'))),
+                          DropdownMenuItem(value: 'Professional', child: Text(provider.translate('saas_plan_professional'))),
+                          DropdownMenuItem(value: 'Enterprise', child: Text(provider.translate('saas_plan_enterprise'))),
                         ],
                         onChanged: (v) {
                           if (v != null) {
@@ -2092,7 +2143,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     child: _buildLabeledField(
                       ctx,
                       isDark,
-                      'Max Users Limit',
+                      provider.translate('saas_max_users_limit'),
                       TextField(
                         controller: maxUsersCtrl,
                         keyboardType: TextInputType.number,
@@ -2106,18 +2157,18 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     child: _buildLabeledField(
                       ctx,
                       isDark,
-                      'Subscription Duration',
+                      provider.translate('saas_subscription_duration'),
                       DropdownButtonFormField<int>(
                         initialValue: selectedDurationMonths,
                         dropdownColor: _cardBg(isDark),
                         style: _ts(ctx, size: 13.5, color: _ink(isDark)),
                         decoration: _inputDec(ctx, isDark: isDark),
-                        items: const [
-                          DropdownMenuItem(value: 1, child: Text('1 Month')),
-                          DropdownMenuItem(value: 3, child: Text('3 Months')),
-                          DropdownMenuItem(value: 6, child: Text('6 Months')),
-                          DropdownMenuItem(value: 12, child: Text('1 Year (12 Months)')),
-                          DropdownMenuItem(value: 24, child: Text('2 Years (24 Months)')),
+                        items: [
+                          DropdownMenuItem(value: 1, child: Text(provider.translate('saas_dur_1m'))),
+                          DropdownMenuItem(value: 3, child: Text(provider.translate('saas_dur_3m'))),
+                          DropdownMenuItem(value: 6, child: Text(provider.translate('saas_dur_6m'))),
+                          DropdownMenuItem(value: 12, child: Text(provider.translate('saas_dur_12m'))),
+                          DropdownMenuItem(value: 24, child: Text(provider.translate('saas_dur_24m'))),
                         ],
                         onChanged: (v) {
                           if (v != null) setDialogState(() => selectedDurationMonths = v);
@@ -2138,7 +2189,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   _showModulesPickerSheet(
                     context: ctx,
                     provider: provider,
-                    companyName: nameCtrl.text.trim().isNotEmpty ? nameCtrl.text.trim() : 'New Company',
+                    companyName: nameCtrl.text.trim().isNotEmpty
+                        ? nameCtrl.text.trim()
+                        : provider.translate('saas_new_company_fallback'),
                     companyCode: codeCtrl.text.trim().isNotEmpty ? codeCtrl.text.trim() : selectedPlan.toLowerCase(),
                     initialModules: selectedModules,
                     onSave: (updated) {
@@ -2157,7 +2210,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     child: _buildLabeledField(
                       ctx,
                       isDark,
-                      'Owner Email',
+                      provider.translate('saas_owner_email'),
                       TextField(
                         controller: emailCtrl,
                         style: _ts(ctx, size: 13.5, color: _ink(isDark)),
@@ -2170,7 +2223,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     child: _buildLabeledField(
                       ctx,
                       isDark,
-                      'Owner Phone',
+                      provider.translate('saas_owner_phone'),
                       TextField(
                         controller: phoneCtrl,
                         style: _ts(ctx, size: 13.5, color: _ink(isDark)),
@@ -2184,23 +2237,23 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               _buildLabeledField(
                 ctx,
                 isDark,
-                'Physical Address',
+                provider.translate('saas_physical_address'),
                 TextField(
                   controller: addressCtrl,
                   style: _ts(ctx, size: 13.5, color: _ink(isDark)),
-                  decoration: _inputDec(ctx, isDark: isDark, hint: 'Street, building, city'),
+                  decoration: _inputDec(ctx, isDark: isDark, hint: provider.translate('saas_address_hint')),
                 ),
               ),
               const SizedBox(height: 16),
               _buildLabeledField(
                 ctx,
                 isDark,
-                'Notes / Remarks',
+                provider.translate('saas_notes_remarks'),
                 TextField(
                   controller: notesCtrl,
                   maxLines: 2,
                   style: _ts(ctx, size: 13.5, color: _ink(isDark)),
-                  decoration: _inputDec(ctx, isDark: isDark, hint: 'Internal billing notes, hardware count, or onboarding remarks...'),
+                  decoration: _inputDec(ctx, isDark: isDark, hint: provider.translate('saas_notes_hint')),
                 ),
               ),
             ],
@@ -2211,14 +2264,14 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         isDark: isDarkNow,
         actions: [
           _buildSecondaryBtn(context, isDarkNow, provider.translate('cancel'), () => Navigator.pop(context)),
-          _buildPrimaryBtn(context, isDarkNow, 'Create Client', () async {
+          _buildPrimaryBtn(context, isDarkNow, provider.translate('saas_create_client'), () async {
             final name = nameCtrl.text.trim();
             final code = codeCtrl.text.trim().toLowerCase();
             final maxUsers = int.tryParse(maxUsersCtrl.text.trim()) ?? 50;
 
             if (name.isEmpty || code.isEmpty) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Please enter company name and code.')),
+                SnackBar(content: Text(provider.translate('saas_enter_name_code'))),
               );
               return;
             }
@@ -2284,8 +2337,8 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       header: _buildModalHeader(
         context: context,
         isDark: isDarkNow,
-        title: 'Edit Company Information',
-        subtitle: 'Update tenant profile, contact details, seat quota, and module configuration.',
+        title: provider.translate('saas_edit_company_title'),
+        subtitle: provider.translate('saas_edit_company_subtitle'),
       ),
       body: StatefulBuilder(
         builder: (ctx, setDialogState) {
@@ -2295,6 +2348,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             children: [
               _buildLogoUploadCard(
                 context: ctx,
+                provider: provider,
                 isDark: isDark,
                 logoBase64: logoBase64,
                 onPick: () => _pickCompanyLogo(setDialogState, (b64) => logoBase64 = b64),
@@ -2307,7 +2361,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     child: _buildLabeledField(
                       ctx,
                       isDark,
-                      'Company Name',
+                      provider.translate('company_name'),
                       TextField(
                         controller: nameCtrl,
                         style: _ts(ctx, size: 13.5, color: _ink(isDark)),
@@ -2320,7 +2374,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     child: _buildLabeledField(
                       ctx,
                       isDark,
-                      'Company Code / Slug',
+                      provider.translate('saas_company_slug_label'),
                       TextField(
                         controller: codeCtrl,
                         readOnly: true,
@@ -2334,7 +2388,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                           borderRadius: BorderRadius.circular(999),
                           border: Border.all(color: _outline(isDark)),
                         ),
-                        child: Text('Read-only on edit', style: _ts(ctx, size: 10.5, weight: FontWeight.w600, color: _inkHint(isDark))),
+                        child: Text(
+                          provider.translate('saas_readonly_on_edit'),
+                          style: _ts(ctx, size: 10.5, weight: FontWeight.w600, color: _inkHint(isDark)),
+                        ),
                       ),
                     ),
                   ),
@@ -2347,17 +2404,17 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     child: _buildLabeledField(
                       ctx,
                       isDark,
-                      'Subscription Plan',
+                      provider.translate('saas_subscription_plan'),
                       DropdownButtonFormField<String>(
                         initialValue: selectedPlan,
                         dropdownColor: _cardBg(isDark),
                         style: _ts(ctx, size: 13.5, color: _ink(isDark)),
                         decoration: _inputDec(ctx, isDark: isDark),
-                        items: const [
-                          DropdownMenuItem(value: 'Starter', child: Text('Starter')),
-                          DropdownMenuItem(value: 'Standard', child: Text('Standard')),
-                          DropdownMenuItem(value: 'Professional', child: Text('Professional')),
-                          DropdownMenuItem(value: 'Enterprise', child: Text('Enterprise')),
+                        items: [
+                          DropdownMenuItem(value: 'Starter', child: Text(provider.translate('saas_plan_starter'))),
+                          DropdownMenuItem(value: 'Standard', child: Text(provider.translate('saas_plan_standard'))),
+                          DropdownMenuItem(value: 'Professional', child: Text(provider.translate('saas_plan_professional'))),
+                          DropdownMenuItem(value: 'Enterprise', child: Text(provider.translate('saas_plan_enterprise'))),
                         ],
                         onChanged: (v) {
                           if (v != null) setDialogState(() => selectedPlan = v);
@@ -2370,7 +2427,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     child: _buildLabeledField(
                       ctx,
                       isDark,
-                      'Max Users Limit',
+                      provider.translate('saas_max_users_limit'),
                       TextField(
                         controller: maxUsersCtrl,
                         keyboardType: TextInputType.number,
@@ -2411,7 +2468,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     child: _buildLabeledField(
                       ctx,
                       isDark,
-                      'Owner Email',
+                      provider.translate('saas_owner_email'),
                       TextField(
                         controller: emailCtrl,
                         style: _ts(ctx, size: 13.5, color: _ink(isDark)),
@@ -2424,7 +2481,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     child: _buildLabeledField(
                       ctx,
                       isDark,
-                      'Owner Phone',
+                      provider.translate('saas_owner_phone'),
                       TextField(
                         controller: phoneCtrl,
                         style: _ts(ctx, size: 13.5, color: _ink(isDark)),
@@ -2438,7 +2495,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               _buildLabeledField(
                 ctx,
                 isDark,
-                'Physical Address',
+                provider.translate('saas_physical_address'),
                 TextField(
                   controller: addressCtrl,
                   style: _ts(ctx, size: 13.5, color: _ink(isDark)),
@@ -2449,7 +2506,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               _buildLabeledField(
                 ctx,
                 isDark,
-                'Notes / Remarks',
+                provider.translate('saas_notes_remarks'),
                 TextField(
                   controller: notesCtrl,
                   maxLines: 2,
@@ -2465,12 +2522,12 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         isDark: isDarkNow,
         actions: [
           _buildSecondaryBtn(context, isDarkNow, provider.translate('cancel'), () => Navigator.pop(context)),
-          _buildPrimaryBtn(context, isDarkNow, 'Save Changes', () async {
+          _buildPrimaryBtn(context, isDarkNow, provider.translate('save_changes'), () async {
             final name = nameCtrl.text.trim();
             final maxUsers = int.tryParse(maxUsersCtrl.text.trim()) ?? comp.maxActiveUsers;
             if (name.isEmpty) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Company name cannot be empty.')),
+                SnackBar(content: Text(provider.translate('saas_name_empty'))),
               );
               return;
             }
@@ -2494,7 +2551,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             _loadCompanies();
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Updated "${updated.companyName}" successfully.'), backgroundColor: _greenPrimary),
+                SnackBar(
+                  content: Text(provider.translate('saas_updated_success').replaceAll('{name}', updated.companyName)),
+                  backgroundColor: _greenPrimary,
+                ),
               );
             }
           }),
@@ -2599,7 +2659,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             final isDark = Theme.of(ctx).brightness == Brightness.dark;
             final primary = _primary(isDark);
             final totalCount = AppModules.all.length;
-            final countLabel = '${selected.length}/$totalCount Modules';
+            final countLabel = provider
+                .translate('modules_enabled_count')
+                .replaceAll('{count}', '${selected.length}')
+                .replaceAll('{total}', '$totalCount');
 
             final categories = [
               (AppModules.categoryGeneral, '${provider.translate('module_category_general')} (5)'),
@@ -2722,7 +2785,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                                           ),
                                         ),
                                         child: Text(
-                                          plan,
+                                          _planLabel(provider, plan),
                                           style: _ts(
                                             ctx,
                                             size: 12,
@@ -2883,7 +2946,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                         _buildModalFooter(
                           isDark: isDark,
                           leadingNote: Text(
-                            'Changes apply immediately to all active sessions for $companyName.',
+                            provider.translate('saas_modules_apply_note').replaceAll('{name}', companyName),
                             style: _ts(ctx, size: 12, color: _inkMuted(isDark)),
                           ),
                           actions: [
@@ -2924,7 +2987,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         leadingIcon: Icons.group_rounded,
         leadingBg: isDarkNow ? _violet.withValues(alpha: 0.25) : _violetContainer,
         leadingFg: isDarkNow ? const Color(0xFFD8B4FE) : _onVioletContainer,
-        title: 'Set Max User Limit',
+        title: provider.translate('saas_set_max_user_limit_title'),
         subtitle: '${comp.companyName} (${comp.companyCode})',
       ),
       body: Builder(
@@ -2943,8 +3006,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Current Quota', style: _ts(ctx, size: 12.5, color: _inkMuted(isDark))),
-                    Text('${comp.maxActiveUsers} Max Users', style: _ts(ctx, size: 13.5, weight: FontWeight.w600, color: _ink(isDark))),
+                    Text(provider.translate('saas_current_quota'), style: _ts(ctx, size: 12.5, color: _inkMuted(isDark))),
+                    Text(
+                      provider.translate('saas_max_users').replaceAll('{count}', '${comp.maxActiveUsers}'),
+                      style: _ts(ctx, size: 13.5, weight: FontWeight.w600, color: _ink(isDark)),
+                    ),
                   ],
                 ),
               ),
@@ -2952,7 +3018,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               _buildLabeledField(
                 ctx,
                 isDark,
-                'New Max Users Limit',
+                provider.translate('saas_new_max_users_limit'),
                 TextField(
                   controller: ctrl,
                   autofocus: true,
@@ -2963,7 +3029,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Updates the maximum active employee and admin seats allowed for this company.',
+                provider.translate('saas_max_users_helper'),
                 style: _ts(ctx, size: 12, color: _inkMuted(isDark)),
               ),
             ],
@@ -2974,7 +3040,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         isDark: isDarkNow,
         actions: [
           _buildSecondaryBtn(context, isDarkNow, provider.translate('cancel'), () => Navigator.pop(context)),
-          _buildPrimaryBtn(context, isDarkNow, 'Save Limit', () async {
+          _buildPrimaryBtn(context, isDarkNow, provider.translate('saas_save_limit'), () async {
             final val = int.tryParse(ctrl.text.trim());
             if (val != null && val > 0) {
               Navigator.pop(context);
@@ -3005,7 +3071,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         leadingIcon: Icons.event_repeat_rounded,
         leadingBg: isDarkNow ? _greenDark.withValues(alpha: 0.2) : _greenTintLight,
         leadingFg: isDarkNow ? _greenDark : _onGreenTintLight,
-        title: 'Extend Subscription',
+        title: provider.translate('saas_extend_subscription_title'),
         subtitle: '${comp.companyName} (${comp.companyCode})',
       ),
       body: StatefulBuilder(
@@ -3024,9 +3090,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Current Expiry Date', style: _ts(ctx, size: 12.5, color: _inkMuted(isDark))),
+                    Text(provider.translate('saas_current_expiry_date'), style: _ts(ctx, size: 12.5, color: _inkMuted(isDark))),
                     Text(
-                      '${DateFormat('yyyy-MM-dd').format(comp.subscriptionExpiresAt)} (${comp.daysRemaining} days left)',
+                      '${DateFormat('yyyy-MM-dd').format(comp.subscriptionExpiresAt)} (${provider.translate('saas_days_left').replaceAll('{days}', '${comp.daysRemaining}')})',
                       style: _ts(ctx, size: 13.5, weight: FontWeight.w600, color: _ink(isDark)),
                     ),
                   ],
@@ -3036,18 +3102,18 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               _buildLabeledField(
                 ctx,
                 isDark,
-                'Extension Period',
+                provider.translate('saas_extension_period'),
                 DropdownButtonFormField<int>(
                   initialValue: addMonths,
                   dropdownColor: _cardBg(isDark),
                   style: _ts(ctx, size: 13.5, color: _ink(isDark)),
                   decoration: _inputDec(ctx, isDark: isDark),
-                  items: const [
-                    DropdownMenuItem(value: 1, child: Text('+1 Month')),
-                    DropdownMenuItem(value: 3, child: Text('+3 Months')),
-                    DropdownMenuItem(value: 6, child: Text('+6 Months')),
-                    DropdownMenuItem(value: 12, child: Text('+1 Year')),
-                    DropdownMenuItem(value: 24, child: Text('+2 Years')),
+                  items: [
+                    DropdownMenuItem(value: 1, child: Text(provider.translate('saas_ext_1m'))),
+                    DropdownMenuItem(value: 3, child: Text(provider.translate('saas_ext_3m'))),
+                    DropdownMenuItem(value: 6, child: Text(provider.translate('saas_ext_6m'))),
+                    DropdownMenuItem(value: 12, child: Text(provider.translate('saas_ext_12m'))),
+                    DropdownMenuItem(value: 24, child: Text(provider.translate('saas_ext_24m'))),
                   ],
                   onChanged: (v) {
                     if (v != null) setDialogState(() => addMonths = v);
@@ -3061,7 +3127,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Expired or suspended tenants will automatically reactivate upon extension.',
+                      provider.translate('saas_extend_autoreactivate_note'),
                       style: _ts(ctx, size: 12, color: _primary(isDark)),
                     ),
                   ),
@@ -3075,7 +3141,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         isDark: isDarkNow,
         actions: [
           _buildSecondaryBtn(context, isDarkNow, provider.translate('cancel'), () => Navigator.pop(context)),
-          _buildPrimaryBtn(context, isDarkNow, 'Extend', () async {
+          _buildPrimaryBtn(context, isDarkNow, provider.translate('saas_extend'), () async {
             Navigator.pop(context);
             final base = comp.isExpired ? DateTime.now() : comp.subscriptionExpiresAt;
             final newExpiry = DateTime(base.year, base.month + addMonths, base.day);
@@ -3121,13 +3187,16 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             ),
             _buildSquareIconBtn(
               icon: Icons.content_copy_rounded,
-              tooltip: 'Copy $label',
+              tooltip: provider.translate('saas_copy_item').replaceAll('{label}', label),
               isDark: isDark,
               size: 32,
               onTap: () {
                 Clipboard.setData(ClipboardData(text: val));
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Copied $label'), duration: const Duration(seconds: 1)),
+                  SnackBar(
+                    content: Text(provider.translate('saas_copied_item').replaceAll('{label}', label)),
+                    duration: const Duration(seconds: 1),
+                  ),
                 );
               },
             ),
@@ -3146,7 +3215,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         leadingIcon: Icons.key_rounded,
         leadingBg: isDarkNow ? _greenDark.withValues(alpha: 0.2) : _greenContainerLight,
         leadingFg: isDarkNow ? _greenDark : _onGreenTintLight,
-        title: 'Client Login Credentials',
+        title: provider.translate('saas_credentials_title'),
         subtitle: '${comp.companyName} (${comp.companyCode})',
       ),
       body: Builder(
@@ -3155,11 +3224,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              credRow(ctx, isDark, 'Company Code', comp.companyCode),
+              credRow(ctx, isDark, provider.translate('company_code'), comp.companyCode),
               const SizedBox(height: 10),
-              credRow(ctx, isDark, 'Admin Email', adminEmail),
+              credRow(ctx, isDark, provider.translate('saas_admin_email'), adminEmail),
               const SizedBox(height: 10),
-              credRow(ctx, isDark, 'Default Password', defaultPassword),
+              credRow(ctx, isDark, provider.translate('saas_default_password'), defaultPassword),
             ],
           );
         },
@@ -3167,19 +3236,19 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       footer: _buildModalFooter(
         isDark: isDarkNow,
         actions: [
-          _buildSecondaryBtn(context, isDarkNow, 'Close', () => Navigator.pop(context)),
+          _buildSecondaryBtn(context, isDarkNow, provider.translate('close'), () => Navigator.pop(context)),
           _buildPrimaryBtn(
             context,
             isDarkNow,
-            'Copy Credentials',
+            provider.translate('saas_copy_credentials'),
             () {
               final text =
                   '--- ${comp.companyName} Login ---\nCompany Code: ${comp.companyCode}\nAdmin Email: $adminEmail\nPassword: $defaultPassword\n---------------------------------';
               Clipboard.setData(ClipboardData(text: text));
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Login credentials copied to clipboard!'),
+                SnackBar(
+                  content: Text(provider.translate('saas_credentials_copied')),
                   backgroundColor: _greenPrimary,
                 ),
               );
@@ -3281,7 +3350,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                                   controller: codeController,
                                   autofocus: true,
                                   style: _ts(dialogCtx, size: 13, color: _ink(isDark), fontFamily: 'monospace'),
-                                  decoration: _inputDec(dialogCtx, isDark: isDark, hint: 'Type company code...').copyWith(
+                                  decoration: _inputDec(
+                                    dialogCtx,
+                                    isDark: isDark,
+                                    hint: provider.translate('saas_type_code_hint'),
+                                  ).copyWith(
                                     focusedBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(8),
                                       borderSide: const BorderSide(color: _red, width: 1.5),
@@ -3325,7 +3398,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                                           setDialogState(() => isDeleting = false);
                                           if (context.mounted) {
                                             ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(content: Text('Error: $e'), backgroundColor: _red),
+                                              SnackBar(
+                                                content: Text(provider.translate('saas_error_prefix').replaceAll('{error}', '$e')),
+                                                backgroundColor: _red,
+                                              ),
                                             );
                                           }
                                         }
@@ -3340,7 +3416,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                 ),
                                 child: Text(
-                                  isDeleting ? 'Deleting...' : provider.translate('delete_company'),
+                                  isDeleting ? provider.translate('saas_deleting') : provider.translate('delete_company'),
                                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                                 ),
                               ),
