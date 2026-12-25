@@ -1160,7 +1160,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                                     context,
                                     size: 10,
                                     weight: FontWeight.w700,
-                                    color: isDark ? _greenDark : _onGreenTintLight,
+                                    color: _primaryInk(isDark),
                                   ),
                                 ),
                               ),
@@ -3446,7 +3446,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                                   disabledForegroundColor: Colors.white,
                                   elevation: 0,
                                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(50)),
                                 ),
                                 child: Text(
                                   isDeleting ? provider.translate('saas_deleting') : provider.translate('delete_company'),
