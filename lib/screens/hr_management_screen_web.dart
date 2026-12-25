@@ -386,6 +386,7 @@ class _HrManagementScreenWebState extends State<HrManagementScreenWeb> {
   Widget _buildResponsiveList({
     required int itemCount,
     required Widget Function(BuildContext, int) itemBuilder,
+    double mainAxisExtent = 112,
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -397,12 +398,12 @@ class _HrManagementScreenWebState extends State<HrManagementScreenWeb> {
 
         return GridView.builder(
           physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            childAspectRatio: crossAxisCount == 1 ? 4.5 : 2.7,
+            mainAxisExtent: mainAxisExtent,
             crossAxisSpacing: 16,
-            mainAxisSpacing: 16,
+            mainAxisSpacing: 14,
           ),
           itemCount: itemCount,
           itemBuilder: itemBuilder,
@@ -4747,7 +4748,6 @@ class _HrManagementScreenWebState extends State<HrManagementScreenWeb> {
                     : 0.0;
                 final dailyRate = employee.basicSalary / 30.0;
                 return Container(
-                  margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
                     color: isDark ? const Color(0xFF1E293B) : Colors.white,
                     borderRadius: BorderRadius.circular(16),
@@ -4768,7 +4768,7 @@ class _HrManagementScreenWebState extends State<HrManagementScreenWeb> {
                     borderRadius: BorderRadius.circular(16),
                     onTap: () => _showPayrollConfigDialog(employee, provider),
                     child: Padding(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                       child: Row(
                         children: [
                           CircleAvatar(
@@ -4786,35 +4786,43 @@ class _HrManagementScreenWebState extends State<HrManagementScreenWeb> {
                                   )
                                 : null,
                           ),
-                          const SizedBox(width: 16),
+                          const SizedBox(width: 14),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
                                   employee.name,
                                   style: TextStyle(
                                     color: textColor,
-                                    fontSize: 16,
+                                    fontSize: 15.5,
                                     fontWeight: FontWeight.bold,
                                   ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: 3),
                                 Text(
                                   'Salary: ${employee.basicSalary.toStringAsFixed(2)} ${employee.salaryCurrency} | Hours: ${employee.workingHours.toStringAsFixed(1)}',
                                   style: TextStyle(
                                     color: subtextColor,
-                                    fontSize: 13,
+                                    fontSize: 12.5,
                                     fontWeight: FontWeight.w500,
                                   ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   'Hourly Rate: ${hourlyRate.toStringAsFixed(2)} ${employee.salaryCurrency}/hr | Daily Rate: ${dailyRate.toStringAsFixed(2)} ${employee.salaryCurrency}/day',
                                   style: TextStyle(
                                     color: subtextColor,
-                                    fontSize: 12.5,
+                                    fontSize: 12,
                                   ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ],
                             ),

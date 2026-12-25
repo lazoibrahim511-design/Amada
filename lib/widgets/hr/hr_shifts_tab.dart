@@ -64,11 +64,21 @@ class _HrShiftsTabState extends State<HrShiftsTab> {
           );
         }
 
+        final cardWidth = (constraints.maxWidth - 40 - (crossAxisCount - 1) * 16) / crossAxisCount;
+        final hasMultiBadge = filtered.any((s) {
+          final badgeCount = 1 +
+              (s.isRotation && s.rotationStartDate.isNotEmpty ? 1 : 0) +
+              ((s.isOvernight || (!s.isRotation && WorkShift.isTimeCrossMidnight(s.startTime, s.endTime))) ? 1 : 0) +
+              ((s.isSpecialShift || s.isOvernight) ? 1 : 0);
+          return badgeCount >= 2;
+        });
+        final mainAxisExtent = (cardWidth < 460 && hasMultiBadge) ? 226.0 : 202.0;
+
         return GridView.builder(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            childAspectRatio: crossAxisCount >= 3 ? 1.38 : (crossAxisCount == 2 ? 1.35 : 1.7),
+            mainAxisExtent: mainAxisExtent,
             crossAxisSpacing: 16,
             mainAxisSpacing: 16,
           ),
@@ -116,10 +126,11 @@ class _HrShiftsTabState extends State<HrShiftsTab> {
     }
 
     return GlassContainer(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      borderRadius: 16,
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisSize: MainAxisSize.min,
         children: [
           // Top Row: Icon badge + Title + Subtitle badge + Actions
           Row(
@@ -335,13 +346,14 @@ class _HrShiftsTabState extends State<HrShiftsTab> {
 
           // Divider
           Divider(
-            height: 10,
+            height: 16,
             thickness: 1,
             color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.06),
           ),
 
           // Details Grid
           Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               // Row 1: Work Hours & Groups
               Row(
@@ -525,7 +537,7 @@ class _HrShiftsTabState extends State<HrShiftsTab> {
     required bool isDark,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         color: isDark
             ? Colors.white.withValues(alpha: 0.04)

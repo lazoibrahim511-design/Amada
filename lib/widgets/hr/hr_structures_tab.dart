@@ -303,7 +303,7 @@ class _HrStructuresTabState extends State<HrStructuresTab> {
                           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: crossAxisCount,
-                            childAspectRatio: crossAxisCount == 2 ? 1.75 : 1.9,
+                            mainAxisExtent: 166,
                             crossAxisSpacing: 16,
                             mainAxisSpacing: 16,
                           ),
@@ -978,10 +978,11 @@ class _HrStructuresTabState extends State<HrStructuresTab> {
     final hasGeofence = structure.latitude != null && structure.longitude != null;
 
     return GlassContainer(
-      padding: const EdgeInsets.all(16),
+      borderRadius: 16,
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisSize: MainAxisSize.min,
         children: [
           // Top Row: Icon badge + Title + Actions
           Row(
@@ -1086,13 +1087,14 @@ class _HrStructuresTabState extends State<HrStructuresTab> {
 
           // Divider
           Divider(
-            height: 18,
+            height: 16,
             thickness: 1,
             color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.06),
           ),
 
           // Details Grid (Location & GPS, Workforce & Supervisor)
           Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Row(
                 children: [
@@ -1119,7 +1121,7 @@ class _HrStructuresTabState extends State<HrStructuresTab> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Row(
                 children: [
                   // Workforce & Capacity Chip
@@ -1157,7 +1159,7 @@ class _HrStructuresTabState extends State<HrStructuresTab> {
     required bool isDark,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         color: isDark
             ? Colors.white.withValues(alpha: 0.04)

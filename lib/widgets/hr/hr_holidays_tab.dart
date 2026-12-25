@@ -67,7 +67,7 @@ class _HrHolidaysTabState extends State<HrHolidaysTab> {
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            childAspectRatio: crossAxisCount == 2 ? 1.75 : 1.9,
+            mainAxisExtent: 132,
             crossAxisSpacing: 16,
             mainAxisSpacing: 16,
           ),
@@ -96,10 +96,11 @@ class _HrHolidaysTabState extends State<HrHolidaysTab> {
     final groupsCount = holiday.groupIds.isEmpty ? 'All Groups' : '${holiday.groupIds.length} Groups';
 
     return GlassContainer(
-      padding: const EdgeInsets.all(16),
+      borderRadius: 16,
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -209,7 +210,7 @@ class _HrHolidaysTabState extends State<HrHolidaysTab> {
             children: [
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
                     color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(8),
@@ -242,7 +243,7 @@ class _HrHolidaysTabState extends State<HrHolidaysTab> {
               const SizedBox(width: 8),
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
                     color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(8),

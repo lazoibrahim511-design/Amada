@@ -63,11 +63,17 @@ class _HrLocationsTabState extends State<HrLocationsTab> {
           );
         }
 
+        final hasAnyWifi = filtered.any(
+          (l) =>
+              (l.wifiSsid != null && l.wifiSsid!.isNotEmpty) ||
+              (l.wifiBssid != null && l.wifiBssid!.isNotEmpty),
+        );
+
         return GridView.builder(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            childAspectRatio: crossAxisCount == 2 ? 1.75 : 1.9,
+            mainAxisExtent: hasAnyWifi ? 166 : 132,
             crossAxisSpacing: 16,
             mainAxisSpacing: 16,
           ),
@@ -86,10 +92,11 @@ class _HrLocationsTabState extends State<HrLocationsTab> {
     final subtextColor = isDark ? Colors.white60 : const Color(0xFF64748B);
 
     return GlassContainer(
-      padding: const EdgeInsets.all(16),
+      borderRadius: 16,
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,7 +206,7 @@ class _HrLocationsTabState extends State<HrLocationsTab> {
             children: [
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
                     color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(8),
@@ -230,7 +237,7 @@ class _HrLocationsTabState extends State<HrLocationsTab> {
               const SizedBox(width: 8),
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
                     color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(8),
@@ -262,9 +269,9 @@ class _HrLocationsTabState extends State<HrLocationsTab> {
           ),
           if ((location.wifiSsid != null && location.wifiSsid!.isNotEmpty) ||
               (location.wifiBssid != null && location.wifiBssid!.isNotEmpty)) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
                 color: location.requireWifi
                     ? const Color(0xFF00CBB4).withValues(alpha: 0.1)

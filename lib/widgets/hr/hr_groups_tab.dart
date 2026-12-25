@@ -67,7 +67,7 @@ class _HrGroupsTabState extends State<HrGroupsTab> {
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            childAspectRatio: crossAxisCount == 2 ? 1.75 : 1.9,
+            mainAxisExtent: 166,
             crossAxisSpacing: 16,
             mainAxisSpacing: 16,
           ),
@@ -95,10 +95,11 @@ class _HrGroupsTabState extends State<HrGroupsTab> {
     final memberCount = provider.employees.where((e) => e.groupId == group.id).length;
 
     return GlassContainer(
-      padding: const EdgeInsets.all(16),
+      borderRadius: 16,
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisSize: MainAxisSize.min,
         children: [
           // Top Row: Group Icon + Name & Subtitle + Edit/Delete Actions
           Row(
@@ -208,6 +209,7 @@ class _HrGroupsTabState extends State<HrGroupsTab> {
 
           // Details Grid (2 rows)
           Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Row(
                 children: [
@@ -230,7 +232,7 @@ class _HrGroupsTabState extends State<HrGroupsTab> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Row(
                 children: [
                   Expanded(
@@ -269,7 +271,7 @@ class _HrGroupsTabState extends State<HrGroupsTab> {
     required bool isDark,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(8),
