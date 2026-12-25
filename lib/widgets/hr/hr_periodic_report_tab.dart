@@ -1359,7 +1359,8 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
             child: DropdownButton<String>(
               value: _selectedMetricFilter,
               isDense: true,
-              style: TextStyle(
+              style: (Theme.of(context).textTheme.bodyMedium ?? const TextStyle())
+                  .copyWith(
                 fontSize: 13,
                 fontWeight: isFiltering ? FontWeight.bold : FontWeight.w500,
                 color: isFiltering ? const Color(0xFF3B82F6) : (isDark ? Colors.white : const Color(0xFF1E293B)),
@@ -1397,7 +1398,8 @@ class _HrPeriodicReportTabState extends State<HrPeriodicReportTab> {
               child: DropdownButton<String>(
                 value: _filterOperator,
                 isDense: true,
-                style: TextStyle(
+                style: (Theme.of(context).textTheme.bodyMedium ?? const TextStyle())
+                    .copyWith(
                   fontSize: 11.5,
                   fontWeight: FontWeight.bold,
                   color: isDark ? Colors.white : const Color(0xFF0F172A),
