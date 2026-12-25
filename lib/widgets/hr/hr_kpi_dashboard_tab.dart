@@ -1,5 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/hr_models.dart';
@@ -11,6 +11,7 @@ import '../../utils/app_snackbar.dart';
 
 /// Full HR KPI & Performance Dashboard — intentionally mounted ONLY on Web & Windows
 /// so the mobile app stays lightweight (mobile supervisors use SupervisorEvaluationScreen).
+/// Visual design matches HrEmployeeInfoReportTab & HrPeriodicReportTab.
 class HrKpiDashboardTab extends StatefulWidget {
   final String searchQuery;
 
@@ -33,10 +34,21 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
   bool _sortAsc = false;
   final TextEditingController _searchCtrl = TextEditingController();
   bool _isExporting = false;
+  int? _hoveredRow;
 
   // Memoized scorecards cache so search, filters, sorting, tabs & sliders are instant (0ms)
   List<EmployeeKpiScorecard> _cachedScorecards = const [];
   String _cacheKey = '';
+
+  // Settings tab draft state
+  KpiConfig? _draftConfig;
+  String? _draftConfigCompany;
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   List<EmployeeKpiScorecard> _getScorecardsCached(
     AttendanceProvider provider,
@@ -60,16 +72,6 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
     return _cachedScorecards;
   }
 
-  // Settings tab draft state
-  KpiConfig? _draftConfig;
-  String? _draftConfigCompany;
-
-  @override
-  void dispose() {
-    _searchCtrl.dispose();
-    super.dispose();
-  }
-
   void _shiftMonth(int delta) {
     final cycle = Provider.of<AttendanceProvider>(context, listen: false)
         .kpiConfig
@@ -84,7 +86,7 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
       case 'A+':
         return const Color(0xFF10B981);
       case 'A':
-        return const Color(0xFF0EA5E9);
+        return const Color(0xFF2563EB);
       case 'B':
         return const Color(0xFF6366F1);
       case 'C':
@@ -130,6 +132,9 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
         case 'name':
           cmp = a.employee.name.compareTo(b.employee.name);
           break;
+        case 'dept':
+          cmp = a.structureName.compareTo(b.structureName);
+          break;
         case 'attendance':
           cmp = a.attendanceScore.compareTo(b.attendanceScore);
           break;
@@ -160,7 +165,7 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
         _sortAsc = !_sortAsc;
       } else {
         _sortBy = key;
-        _sortAsc = key == 'name';
+        _sortAsc = key == 'name' || key == 'dept';
       }
     });
   }
@@ -170,21 +175,28 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
     AttendanceProvider provider,
     EmployeeKpiScorecard sc,
   ) async {
-    final ym = DateFormat('yyyy-MM').format(_selectedMonth);
-    if (provider.isMonthClosedStr(ym)) {
+    final ym = KpiConfig.periodKeyFor(
+      _selectedMonth,
+      provider.kpiConfig.evaluationCycle,
+    );
+    final payrollYm =
+        '${_selectedMonth.year}-${_selectedMonth.month.toString().padLeft(2, '0')}';
+    if (provider.isMonthClosedStr(payrollYm)) {
       AppSnackBar.warning(
         ScaffoldMessenger.of(context),
         provider.translate('kpi_month_closed'),
       );
       return;
     }
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final amountCtrl = TextEditingController(
       text: sc.suggestedBonusAmount > 0
           ? sc.suggestedBonusAmount.round().toString()
           : '',
     );
     final reasonCtrl = TextEditingController(
-      text: 'KPI Bonus (${DateFormat('MMM yyyy').format(_selectedMonth)}) - Grade ${sc.grade} (${sc.finalScore.toStringAsFixed(1)}%)',
+      text:
+          'KPI Bonus (${KpiConfig.periodLabelFor(_selectedMonth, provider.kpiConfig.evaluationCycle)}) - Grade ${sc.grade} (${sc.finalScore.toStringAsFixed(1)}%)',
     );
     final cur = sc.suggestedBonusCurrency.isNotEmpty
         ? sc.suggestedBonusCurrency
@@ -193,10 +205,37 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: Text(provider.translate('kpi_bonus_dialog_title')),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.card_giftcard_rounded,
+                color: Color(0xFF10B981),
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                provider.translate('kpi_bonus_dialog_title'),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                ),
+              ),
+            ),
+          ],
+        ),
         content: SizedBox(
-          width: 400,
+          width: 420,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -235,13 +274,18 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
             onPressed: () => Navigator.pop(ctx, false),
             child: Text(provider.translate('cancel')),
           ),
-          ElevatedButton(
+          ElevatedButton.icon(
             onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.check_rounded, size: 17),
+            label: Text(provider.translate('kpi_suggest_bonus')),
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF10B981),
               foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(9),
+              ),
             ),
-            child: Text(provider.translate('kpi_suggest_bonus')),
           ),
         ],
       ),
@@ -261,8 +305,8 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
           category: 'KPI Bonus',
           amount: amount,
           currency: cur,
-          date: DateFormat('yyyy-MM-dd').format(_selectedMonth),
-          month: ym,
+          date: '$payrollYm-01',
+          month: payrollYm,
           reason: reason,
           createdBy: provider.userName,
         ),
@@ -276,16 +320,106 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
     }
   }
 
+  Widget _buildCompactDropdown({
+    required bool isDark,
+    required Color borderColor,
+    required Color labelColor,
+    required String value,
+    required List<DropdownMenuItem<String>> items,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return Container(
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.05)
+            : const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: borderColor),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: items.any((i) => i.value == value) ? value : 'all',
+          isDense: true,
+          dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: isDark ? Colors.white : const Color(0xFF0F172A),
+          ),
+          icon: Icon(
+            Icons.keyboard_arrow_down_rounded,
+            size: 17,
+            color: labelColor,
+          ),
+          items: items,
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildKpiChip(
+    String label,
+    String val,
+    Color color,
+    IconData icon,
+    bool isDark,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isDark ? 0.16 : 0.08),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: color),
+          const SizedBox(width: 6),
+          Text(
+            '$label: ',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: isDark ? Colors.white70 : const Color(0xFF475569),
+            ),
+          ),
+          Text(
+            val,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<AttendanceProvider>(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    // Exact colors matching HrEmployeeInfoReportTab & HrPeriodicReportTab
+    final cardBg = isDark ? const Color(0xFF141E30) : Colors.white;
+    final headerBg =
+        isDark ? const Color(0xFF0F172A) : const Color(0xFF1E293B);
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFFE2E8F0);
+    final labelColor = isDark ? Colors.white70 : const Color(0xFF475569);
     final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
     final subColor = isDark ? Colors.white60 : const Color(0xFF64748B);
-    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final borderColor = isDark ? Colors.white12 : const Color(0xFFE2E8F0);
-    final config = provider.kpiConfig;
+    final hoverBg = isDark
+        ? const Color(0xFF1D4ED8).withValues(alpha: 0.16)
+        : const Color(0xFFEFF6FF);
 
+    final config = provider.kpiConfig;
     if (_draftConfig == null ||
         _draftConfigCompany != provider.currentCompanyCode) {
       _draftConfig = config;
@@ -294,18 +428,22 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
 
     final allScorecards = _getScorecardsCached(provider, config);
     final scorecards = _filterAndSort(allScorecards);
-    final deptSummaries = KpiCalculator.summarizeByDepartment(allScorecards, config);
+    final deptSummaries =
+        KpiCalculator.summarizeByDepartment(allScorecards, config);
     final allAlerts = allScorecards
         .expand((s) => s.alerts)
         .where((a) => a.severity != 'info')
         .toList()
-      ..sort((a, b) => a.severity == b.severity
-          ? 0
-          : (a.severity == 'critical' ? -1 : 1));
+      ..sort(
+        (a, b) => a.severity == b.severity
+            ? 0
+            : (a.severity == 'critical' ? -1 : 1),
+      );
 
     final avgFinal = allScorecards.isEmpty
         ? 0.0
-        : allScorecards.fold(0.0, (a, b) => a + b.finalScore) / allScorecards.length;
+        : allScorecards.fold(0.0, (a, b) => a + b.finalScore) /
+            allScorecards.length;
     final avgAtt = allScorecards.isEmpty
         ? 0.0
         : allScorecards.fold(0.0, (a, b) => a + b.attendanceRate) /
@@ -316,316 +454,449 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
         .length;
     final topEmp = allScorecards.isNotEmpty ? allScorecards.first : null;
 
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Top Header & Controls
-          Wrap(
-            spacing: 12,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    provider.translate('kpi_dashboard'),
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: textColor,
-                    ),
-                  ),
-                  Text(
-                    provider.translate('kpi_subtitle'),
-                    style: TextStyle(fontSize: 12.5, color: subColor),
-                  ),
-                ],
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  // Month switcher
-                  Container(
-                    decoration: BoxDecoration(
-                      color: cardBg,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: borderColor),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+          // 1. Unified Executive Toolbar Card (matching Employee Info & Periodic Reports)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: borderColor),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    // Left: Period Switcher + Search
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        IconButton(
-                          icon: const Icon(Icons.chevron_left_rounded, size: 20),
-                          onPressed: () => _shiftMonth(-1),
-                          color: textColor,
-                          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => _shiftMonth(-1),
+                              child: const Padding(
+                                padding: EdgeInsets.all(6),
+                                child: Icon(Icons.chevron_left_rounded, size: 22),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 13,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.06)
+                                    : const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(9),
+                                border: Border.all(color: borderColor),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.calendar_today_rounded,
+                                    size: 15,
+                                    color: Color(0xFF10B981),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    KpiConfig.periodLabelFor(
+                                      _selectedMonth,
+                                      config.evaluationCycle,
+                                    ),
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: textColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => _shiftMonth(1),
+                              child: const Padding(
+                                padding: EdgeInsets.all(6),
+                                child: Icon(Icons.chevron_right_rounded, size: 22),
+                              ),
+                            ),
+                          ],
                         ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          child: Text(
-                            KpiConfig.periodLabelFor(_selectedMonth, config.evaluationCycle),
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13.5,
-                              color: textColor,
+                        SizedBox(
+                          width: 240,
+                          height: 40,
+                          child: TextField(
+                            controller: _searchCtrl,
+                            onChanged: (_) => setState(() {}),
+                            style: TextStyle(fontSize: 13.5, color: textColor),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              hintText: provider.translate('search_employees'),
+                              hintStyle: const TextStyle(fontSize: 13),
+                              prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                              suffixIcon: _searchCtrl.text.isNotEmpty
+                                  ? IconButton(
+                                      icon: const Icon(Icons.clear_rounded, size: 17),
+                                      onPressed: () {
+                                        _searchCtrl.clear();
+                                        setState(() {});
+                                      },
+                                    )
+                                  : null,
+                              filled: true,
+                              fillColor: isDark
+                                  ? Colors.white.withValues(alpha: 0.05)
+                                  : const Color(0xFFF8FAFC),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(9),
+                                borderSide: BorderSide(color: borderColor),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(9),
+                                borderSide: BorderSide(color: borderColor),
+                              ),
                             ),
                           ),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.chevron_right_rounded, size: 20),
-                          onPressed: () => _shiftMonth(1),
-                          color: textColor,
-                          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      ],
+                    ),
+
+                    // Right: Exact HR Export Action Buttons (Green Excel + Red PDF)
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF10B981),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            minimumSize: const Size(0, 40),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            elevation: 0,
+                          ),
+                          icon: const Icon(Icons.table_chart_rounded, size: 17),
+                          label: Text(
+                            provider.translate('excel_export_btn'),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                          onPressed: _isExporting || scorecards.isEmpty
+                              ? null
+                              : () async {
+                                  setState(() => _isExporting = true);
+                                  try {
+                                    await ExportService.exportKpiReportToExcel(
+                                      scorecards: scorecards,
+                                      month: _selectedMonth,
+                                      profile: provider.companyProfile,
+                                      languageCode: provider.currentLanguage,
+                                    );
+                                  } finally {
+                                    if (mounted) {
+                                      setState(() => _isExporting = false);
+                                    }
+                                  }
+                                },
+                        ),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFEF4444),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            minimumSize: const Size(0, 40),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            elevation: 0,
+                          ),
+                          icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
+                          label: Text(
+                            provider.translate('pdf_export_btn'),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                          onPressed: _isExporting || scorecards.isEmpty
+                              ? null
+                              : () async {
+                                  setState(() => _isExporting = true);
+                                  try {
+                                    await ExportService.exportKpiSummaryToPdf(
+                                      scorecards: scorecards,
+                                      month: _selectedMonth,
+                                      config: config,
+                                      profile: provider.companyProfile,
+                                      languageCode: provider.currentLanguage,
+                                    );
+                                  } finally {
+                                    if (mounted) {
+                                      setState(() => _isExporting = false);
+                                    }
+                                  }
+                                },
                         ),
                       ],
                     ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _isExporting || scorecards.isEmpty
-                        ? null
-                        : () async {
-                            setState(() => _isExporting = true);
-                            try {
-                              await ExportService.exportKpiReportToExcel(
-                                scorecards: scorecards,
-                                month: _selectedMonth,
-                                profile: provider.companyProfile,
-                                languageCode: provider.currentLanguage,
-                              );
-                            } finally {
-                              if (mounted) setState(() => _isExporting = false);
-                            }
-                          },
-                    icon: const Icon(Icons.table_chart_outlined, size: 17),
-                    label: Text(provider.translate('kpi_export_excel')),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                  ),
-                  ElevatedButton.icon(
-                    onPressed: _isExporting || scorecards.isEmpty
-                        ? null
-                        : () async {
-                            setState(() => _isExporting = true);
-                            try {
-                              await ExportService.exportKpiSummaryToPdf(
-                                scorecards: scorecards,
-                                month: _selectedMonth,
-                                config: config,
-                                profile: provider.companyProfile,
-                                languageCode: provider.currentLanguage,
-                              );
-                            } finally {
-                              if (mounted) setState(() => _isExporting = false);
-                            }
-                          },
-                    icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
-                    label: Text(provider.translate('kpi_export_pdf')),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0F172A),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
+                  ],
+                ),
+                const SizedBox(height: 10),
 
-          // Executive KPI Summary Cards
-          LayoutBuilder(
-            builder: (ctx, c) {
-              final cols = c.maxWidth >= 1150 ? 6 : (c.maxWidth >= 750 ? 3 : 2);
-              final cards = [
-                _buildSummaryTile(
-                  provider.translate('kpi_avg_score'),
-                  '${avgFinal.toStringAsFixed(1)}%',
-                  Icons.speed_rounded,
-                  const Color(0xFF0EA5E9),
-                  cardBg,
-                  borderColor,
-                  textColor,
-                  subColor,
-                ),
-                _buildSummaryTile(
-                  provider.translate('kpi_attendance_rate'),
-                  '${avgAtt.toStringAsFixed(1)}%',
-                  Icons.event_available_rounded,
-                  const Color(0xFF10B981),
-                  cardBg,
-                  borderColor,
-                  textColor,
-                  subColor,
-                ),
-                _buildSummaryTile(
-                  provider.translate('kpi_evaluated'),
-                  '$evaluatedCount / ${allScorecards.length}',
-                  Icons.fact_check_outlined,
-                  const Color(0xFF6366F1),
-                  cardBg,
-                  borderColor,
-                  textColor,
-                  subColor,
-                ),
-                _buildSummaryTile(
-                  provider.translate('kpi_top_performer'),
-                  topEmp != null ? topEmp.employee.name.split(' ').first : '-',
-                  Icons.emoji_events_outlined,
-                  const Color(0xFFF59E0B),
-                  cardBg,
-                  borderColor,
-                  textColor,
-                  subColor,
-                  subtitle: topEmp != null ? '${topEmp.finalScore.toStringAsFixed(1)}%' : null,
-                ),
-                _buildSummaryTile(
-                  provider.translate('kpi_needs_attention'),
-                  '$needsAttention',
-                  Icons.trending_down_rounded,
-                  const Color(0xFFEF4444),
-                  cardBg,
-                  borderColor,
-                  textColor,
-                  subColor,
-                ),
-                _buildSummaryTile(
-                  provider.translate('kpi_compliance_alerts'),
-                  '${allAlerts.length}',
-                  Icons.warning_amber_rounded,
-                  const Color(0xFFF97316),
-                  cardBg,
-                  borderColor,
-                  textColor,
-                  subColor,
-                ),
-              ];
-              return GridView.count(
-                crossAxisCount: cols,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: 2.35,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                children: cards,
-              );
-            },
-          ),
-          const SizedBox(height: 16),
-
-          // Sub-Tabs (matching HR Management teal pill style)
-          Container(
-            padding: const EdgeInsets.all(5),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: borderColor),
-            ),
-            child: Row(
-              children: [
-                _buildSubTabBtn(0, Icons.table_rows_outlined, provider.translate('kpi_tab_scorecards'), isDark),
-                _buildSubTabBtn(1, Icons.business_outlined, provider.translate('kpi_tab_departments'), isDark),
-                _buildSubTabBtn(2, Icons.notifications_active_outlined, '${provider.translate('kpi_tab_alerts')} (${allAlerts.length})', isDark),
-                _buildSubTabBtn(3, Icons.tune_rounded, provider.translate('kpi_tab_settings'), isDark),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Active sub-tab content
-          if (_activeSubTab == 0)
-            _buildScorecardsView(context, provider, scorecards, config, isDark, cardBg, borderColor, textColor, subColor)
-          else if (_activeSubTab == 1)
-            _buildDepartmentsView(provider, deptSummaries, config, isDark, cardBg, borderColor, textColor, subColor)
-          else if (_activeSubTab == 2)
-            _buildAlertsView(provider, allAlerts, isDark, cardBg, borderColor, textColor, subColor)
-          else
-            _buildSettingsView(provider, isDark, cardBg, borderColor, textColor, subColor),
-
-          const SizedBox(height: 40),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSummaryTile(
-    String label,
-    String value,
-    IconData icon,
-    Color accent,
-    Color cardBg,
-    Color borderColor,
-    Color textColor,
-    Color subColor, {
-    String? subtitle,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: borderColor),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: accent, size: 20),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(fontSize: 11, color: subColor),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Row(
+                // Sub-tabs + Compact Filters Row
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.spaceBetween,
                   children: [
-                    Flexible(
-                      child: Text(
-                        value,
-                        style: TextStyle(
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.w800,
-                          color: textColor,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    // Pill Mode Tabs (matching HR blue style)
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.06)
+                            : const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(color: borderColor),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildSubTabBtn(
+                            0,
+                            Icons.table_rows_rounded,
+                            provider.translate('kpi_tab_scorecards'),
+                            isDark,
+                          ),
+                          _buildSubTabBtn(
+                            1,
+                            Icons.business_rounded,
+                            provider.translate('kpi_tab_departments'),
+                            isDark,
+                          ),
+                          _buildSubTabBtn(
+                            2,
+                            Icons.warning_amber_rounded,
+                            '${provider.translate('kpi_tab_alerts')} (${allAlerts.length})',
+                            isDark,
+                          ),
+                          _buildSubTabBtn(
+                            3,
+                            Icons.tune_rounded,
+                            provider.translate('kpi_tab_settings'),
+                            isDark,
+                          ),
+                        ],
                       ),
                     ),
-                    if (subtitle != null) ...[
-                      const SizedBox(width: 6),
-                      Text(
-                        subtitle,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: accent,
-                        ),
+
+                    if (_activeSubTab == 0)
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _buildCompactDropdown(
+                            isDark: isDark,
+                            borderColor: borderColor,
+                            labelColor: labelColor,
+                            value: _selectedDeptId,
+                            items: [
+                              DropdownMenuItem(
+                                value: 'all',
+                                child: Text(provider.translate('all_departments')),
+                              ),
+                              ...provider.structures.map(
+                                (s) => DropdownMenuItem(
+                                  value: s.id,
+                                  child: Text(s.name),
+                                ),
+                              ),
+                            ],
+                            onChanged: (v) =>
+                                setState(() => _selectedDeptId = v ?? 'all'),
+                          ),
+                          _buildCompactDropdown(
+                            isDark: isDark,
+                            borderColor: borderColor,
+                            labelColor: labelColor,
+                            value: _selectedGrade,
+                            items: [
+                              DropdownMenuItem(
+                                value: 'all',
+                                child: Text(provider.translate('kpi_all_grades')),
+                              ),
+                              for (final g in const ['A+', 'A', 'B', 'C', 'D'])
+                                DropdownMenuItem(value: g, child: Text(g)),
+                            ],
+                            onChanged: (v) =>
+                                setState(() => _selectedGrade = v ?? 'all'),
+                          ),
+                          _buildCompactDropdown(
+                            isDark: isDark,
+                            borderColor: borderColor,
+                            labelColor: labelColor,
+                            value: _selectedEvalStatus,
+                            items: [
+                              DropdownMenuItem(
+                                value: 'all',
+                                child: Text(provider.translate('kpi_all_statuses')),
+                              ),
+                              DropdownMenuItem(
+                                value: 'evaluated',
+                                child: Text(provider.translate('kpi_evaluated_only')),
+                              ),
+                              DropdownMenuItem(
+                                value: 'pending',
+                                child: Text(provider.translate('kpi_pending_only')),
+                              ),
+                            ],
+                            onChanged: (v) => setState(
+                              () => _selectedEvalStatus = v ?? 'all',
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                  ],
+                ),
+                const SizedBox(height: 10),
+
+                // KPI Summary Chips Strip (matching Employee Info Report)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _buildKpiChip(
+                      provider.translate('kpi_avg_score'),
+                      '${avgFinal.toStringAsFixed(1)}%',
+                      const Color(0xFF0284C7),
+                      Icons.speed_rounded,
+                      isDark,
+                    ),
+                    _buildKpiChip(
+                      provider.translate('kpi_attendance_rate'),
+                      '${avgAtt.toStringAsFixed(1)}%',
+                      const Color(0xFF10B981),
+                      Icons.event_available_rounded,
+                      isDark,
+                    ),
+                    _buildKpiChip(
+                      provider.translate('kpi_evaluated'),
+                      '$evaluatedCount / ${allScorecards.length}',
+                      const Color(0xFF6366F1),
+                      Icons.fact_check_outlined,
+                      isDark,
+                    ),
+                    _buildKpiChip(
+                      provider.translate('kpi_top_performer'),
+                      topEmp != null
+                          ? '${topEmp.employee.name.split(' ').first} (${topEmp.finalScore.toStringAsFixed(0)}%)'
+                          : '-',
+                      const Color(0xFFF59E0B),
+                      Icons.emoji_events_outlined,
+                      isDark,
+                    ),
+                    _buildKpiChip(
+                      provider.translate('kpi_needs_attention'),
+                      '$needsAttention',
+                      const Color(0xFFEF4444),
+                      Icons.trending_down_rounded,
+                      isDark,
+                    ),
+                    _buildKpiChip(
+                      provider.translate('kpi_compliance_alerts'),
+                      '${allAlerts.length}',
+                      const Color(0xFFF97316),
+                      Icons.warning_amber_rounded,
+                      isDark,
+                    ),
                   ],
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 10),
+
+          // 2. Main Expanded Content Area
+          Expanded(
+            child: _activeSubTab == 0
+                ? _buildScorecardsTable(
+                    context,
+                    provider,
+                    scorecards,
+                    config,
+                    isDark,
+                    cardBg,
+                    headerBg,
+                    borderColor,
+                    hoverBg,
+                    textColor,
+                    subColor,
+                  )
+                : SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    child: _activeSubTab == 1
+                        ? _buildDepartmentsView(
+                            provider,
+                            deptSummaries,
+                            config,
+                            isDark,
+                            cardBg,
+                            borderColor,
+                            textColor,
+                            subColor,
+                          )
+                        : _activeSubTab == 2
+                            ? _buildAlertsView(
+                                provider,
+                                allAlerts,
+                                isDark,
+                                cardBg,
+                                borderColor,
+                                textColor,
+                                subColor,
+                              )
+                            : _buildSettingsView(
+                                provider,
+                                isDark,
+                                cardBg,
+                                borderColor,
+                                textColor,
+                                subColor,
+                              ),
+                  ),
           ),
         ],
       ),
@@ -634,309 +905,590 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
 
   Widget _buildSubTabBtn(int idx, IconData icon, String label, bool isDark) {
     final active = _activeSubTab == idx;
-    return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: () => setState(() => _activeSubTab = idx),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-          decoration: BoxDecoration(
-            color: active
-                ? const Color(0xFF00E5CE)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 16,
+    return InkWell(
+      borderRadius: BorderRadius.circular(7),
+      onTap: () => setState(() => _activeSubTab = idx),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 12),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFF2563EB) : Colors.transparent,
+          borderRadius: BorderRadius.circular(7),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 15,
+              color: active
+                  ? Colors.white
+                  : (isDark ? Colors.white70 : const Color(0xFF475569)),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: active ? FontWeight.bold : FontWeight.w600,
                 color: active
-                    ? const Color(0xFF0F172A)
-                    : (isDark ? Colors.white60 : const Color(0xFF64748B)),
+                    ? Colors.white
+                    : (isDark ? Colors.white70 : const Color(0xFF475569)),
               ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: active ? FontWeight.bold : FontWeight.w500,
-                    color: active
-                        ? const Color(0xFF0F172A)
-                        : (isDark ? Colors.white60 : const Color(0xFF64748B)),
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildScorecardsView(
+  Widget _buildScorecardsTable(
     BuildContext context,
     AttendanceProvider provider,
     List<EmployeeKpiScorecard> scorecards,
     KpiConfig config,
     bool isDark,
     Color cardBg,
+    Color headerBg,
     Color borderColor,
+    Color hoverBg,
     Color textColor,
     Color subColor,
   ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Filter Toolbar
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: cardBg,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: borderColor),
-          ),
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              SizedBox(
-                width: 240,
-                child: TextField(
-                  controller: _searchCtrl,
-                  onChanged: (_) => setState(() {}),
-                  style: TextStyle(color: textColor, fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: provider.translate('search'),
-                    prefixIcon: Icon(Icons.search_rounded, size: 18, color: subColor),
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                ),
-              ),
-              DropdownButton<String>(
-                value: _selectedDeptId,
-                underline: const SizedBox.shrink(),
-                dropdownColor: cardBg,
-                items: [
-                  DropdownMenuItem(value: 'all', child: Text(provider.translate('all_departments'))),
-                  ...provider.structures.map(
-                    (s) => DropdownMenuItem(value: s.id, child: Text(s.name)),
-                  ),
-                ],
-                onChanged: (v) => setState(() => _selectedDeptId = v ?? 'all'),
-              ),
-              DropdownButton<String>(
-                value: _selectedGrade,
-                underline: const SizedBox.shrink(),
-                dropdownColor: cardBg,
-                items: [
-                  DropdownMenuItem(value: 'all', child: Text(provider.translate('kpi_all_grades'))),
-                  for (final g in const ['A+', 'A', 'B', 'C', 'D'])
-                    DropdownMenuItem(value: g, child: Text(g)),
-                ],
-                onChanged: (v) => setState(() => _selectedGrade = v ?? 'all'),
-              ),
-              DropdownButton<String>(
-                value: _selectedEvalStatus,
-                underline: const SizedBox.shrink(),
-                dropdownColor: cardBg,
-                items: [
-                  DropdownMenuItem(value: 'all', child: Text(provider.translate('kpi_all_statuses'))),
-                  DropdownMenuItem(value: 'evaluated', child: Text(provider.translate('kpi_evaluated_only'))),
-                  DropdownMenuItem(value: 'pending', child: Text(provider.translate('kpi_pending_only'))),
-                ],
-                onChanged: (v) => setState(() => _selectedEvalStatus = v ?? 'all'),
-              ),
-            ],
+    if (scorecards.isEmpty) {
+      return Container(
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: borderColor),
+        ),
+        child: Center(
+          child: Text(
+            provider.translate('no_data'),
+            style: TextStyle(color: subColor, fontSize: 14),
           ),
         ),
-        const SizedBox(height: 12),
+      );
+    }
 
-        // Full-width Scorecards Table
-        Container(
-          decoration: BoxDecoration(
-            color: cardBg,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: borderColor),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              headingRowColor: WidgetStateProperty.all(
-                isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+    Widget sortHeader(String label, String key, {bool isName = false}) {
+      final isActive = _sortBy == key;
+      return InkWell(
+        onTap: () => _toggleSort(key),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment:
+              isName ? MainAxisAlignment.start : MainAxisAlignment.center,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12.5,
+                color: isActive ? const Color(0xFF34D399) : Colors.white,
               ),
-              dividerThickness: 0.6,
-              columnSpacing: 18,
-              columns: [
-                DataColumn(
-                  label: Text(provider.translate('employee_col'), style: const TextStyle(fontWeight: FontWeight.bold)),
-                  onSort: (_, __) => _toggleSort('name'),
-                ),
-                DataColumn(label: Text(provider.translate('dept_col'), style: const TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(
-                  numeric: true,
-                  label: Text('${provider.translate('kpi_attendance_rate')} (${config.attendanceWeight.round()}%)', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  onSort: (_, __) => _toggleSort('attendance'),
-                ),
-                DataColumn(
-                  numeric: true,
-                  label: Text('${provider.translate('kpi_hours_score')} (${config.hoursWeight.round()}%)', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  onSort: (_, __) => _toggleSort('hours'),
-                ),
-                DataColumn(
-                  numeric: true,
-                  label: Text('${provider.translate('kpi_discipline_score')} (${config.disciplineWeight.round()}%)', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  onSort: (_, __) => _toggleSort('discipline'),
-                ),
-                DataColumn(
-                  numeric: true,
-                  label: Text('${provider.translate('kpi_compliance_score')} (${config.complianceWeight.round()}%)', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  onSort: (_, __) => _toggleSort('compliance'),
-                ),
-                DataColumn(
-                  numeric: true,
-                  label: Text('${provider.translate('kpi_supervisor_score')} (${config.supervisorWeight.round()}%)', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  onSort: (_, __) => _toggleSort('supervisor'),
-                ),
-                DataColumn(
-                  numeric: true,
-                  label: Text(provider.translate('kpi_final_score'), style: const TextStyle(fontWeight: FontWeight.bold)),
-                  onSort: (_, __) => _toggleSort('finalScore'),
-                ),
-                DataColumn(label: Text(provider.translate('kpi_grade'), style: const TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text(provider.translate('actions'), style: const TextStyle(fontWeight: FontWeight.bold))),
-              ],
-              rows: scorecards.map((sc) {
-                final gColor = _gradeColor(sc.grade);
-                final warnCount = sc.alerts.where((a) => a.severity != 'info').length;
-                return DataRow(
-                  cells: [
-                    DataCell(
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(sc.employee.name, style: TextStyle(fontWeight: FontWeight.bold, color: textColor, fontSize: 13)),
-                              Text(sc.employee.position, style: TextStyle(fontSize: 11, color: subColor)),
-                            ],
-                          ),
-                          if (warnCount > 0) ...[
-                            const SizedBox(width: 6),
-                            Tooltip(
-                              message: sc.alerts.where((a) => a.severity != 'info').map((a) => a.detail).join('\n'),
-                              child: Icon(Icons.warning_amber_rounded, size: 16, color: const Color(0xFFF59E0B)),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    DataCell(Text(sc.structureName, style: TextStyle(color: subColor, fontSize: 12.5))),
-                    DataCell(Text('${sc.attendanceScore.toStringAsFixed(0)}%', style: TextStyle(color: textColor))),
-                    DataCell(Text('${sc.hoursScore.toStringAsFixed(0)}%', style: TextStyle(color: textColor))),
-                    DataCell(Text('${sc.disciplineScore.toStringAsFixed(0)}%', style: TextStyle(color: textColor))),
-                    DataCell(Text('${sc.complianceScore.toStringAsFixed(0)}%', style: TextStyle(color: textColor))),
-                    DataCell(
-                      sc.hasEvaluation
-                          ? Text(
-                              '${sc.supervisorScore!.toStringAsFixed(0)}%',
-                              style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0EA5E9)),
-                            )
-                          : Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                provider.translate('kpi_pending_eval'),
-                                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFFF59E0B)),
-                              ),
-                            ),
-                    ),
-                    DataCell(
-                      Text(
-                        '${sc.finalScore.toStringAsFixed(1)}%',
-                        style: TextStyle(fontWeight: FontWeight.w800, color: gColor, fontSize: 13.5),
-                      ),
-                    ),
-                    DataCell(
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: gColor.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          sc.grade,
-                          style: TextStyle(fontWeight: FontWeight.w800, color: gColor, fontSize: 12),
-                        ),
-                      ),
-                    ),
-                    DataCell(
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: sc.hasEvaluation
-                                ? provider.translate('kpi_edit_eval_btn')
-                                : provider.translate('kpi_evaluate_btn'),
-                            icon: Icon(
-                              sc.hasEvaluation ? Icons.edit_note_rounded : Icons.rate_review_outlined,
-                              color: const Color(0xFF0EA5E9),
-                              size: 20,
-                            ),
-                            onPressed: () async {
-                              await showKpiEvaluationDialog(
-                                context: context,
-                                provider: provider,
-                                employee: sc.employee,
-                                month: _selectedMonth,
-                              );
-                              if (mounted) {
-                                setState(() => _cacheKey = '');
-                              }
-                            },
-                          ),
-                          IconButton(
-                            tooltip: provider.translate('kpi_scorecard_pdf'),
-                            icon: const Icon(Icons.picture_as_pdf_outlined, color: Color(0xFF6366F1), size: 19),
-                            onPressed: () async {
-                              await ExportService.exportEmployeeKpiScorecardToPdf(
-                                scorecard: sc,
-                                month: _selectedMonth,
-                                config: config,
-                                profile: provider.companyProfile,
-                                languageCode: provider.currentLanguage,
-                              );
-                            },
-                          ),
-                          if (sc.suggestedBonusAmount > 0 || sc.grade == 'A+' || sc.grade == 'A')
-                            IconButton(
-                              tooltip: provider.translate('kpi_suggest_bonus'),
-                              icon: const Icon(Icons.card_giftcard_rounded, color: Color(0xFF10B981), size: 19),
-                              onPressed: () => _showBonusDialog(context, provider, sc),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-              }).toList(),
             ),
+            const SizedBox(width: 3),
+            Icon(
+              isActive
+                  ? (_sortAsc
+                      ? Icons.arrow_upward_rounded
+                      : Icons.arrow_downward_rounded)
+                  : Icons.unfold_more_rounded,
+              size: 14,
+              color: isActive ? const Color(0xFF34D399) : Colors.white38,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor, width: 1.2),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(11),
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            dragDevices: {
+              PointerDeviceKind.touch,
+              PointerDeviceKind.mouse,
+              PointerDeviceKind.trackpad,
+            },
+          ),
+          child: LayoutBuilder(
+            builder: (ctx, constraints) {
+              final tableWidth = constraints.maxWidth < 1100
+                  ? 1100.0
+                  : constraints.maxWidth;
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: tableWidth,
+                  height: constraints.maxHeight,
+                  child: Column(
+                    children: [
+                      // Sticky Dark Executive Header (exact match with HrEmployeeInfoReportTab)
+                      Container(
+                        width: tableWidth,
+                        height: 50,
+                        color: headerBg,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Row(
+                          children: [
+                          SizedBox(
+                            width: 36,
+                            child: Text(
+                              '#',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12.5,
+                                color: Colors.white70,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 24,
+                            child: sortHeader(
+                              provider.translate('employee_col'),
+                              'name',
+                              isName: true,
+                            ),
+                          ),
+                          Expanded(
+                            flex: 14,
+                            child: sortHeader(
+                              provider.translate('dept_col'),
+                              'dept',
+                              isName: true,
+                            ),
+                          ),
+                          Expanded(
+                            flex: 10,
+                            child: Center(
+                              child: sortHeader(
+                                '${provider.translate('kpi_attendance_rate')} (${config.attendanceWeight.round()}%)',
+                                'attendance',
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 10,
+                            child: Center(
+                              child: sortHeader(
+                                '${provider.translate('kpi_hours_score')} (${config.hoursWeight.round()}%)',
+                                'hours',
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 10,
+                            child: Center(
+                              child: sortHeader(
+                                '${provider.translate('kpi_discipline_score')} (${config.disciplineWeight.round()}%)',
+                                'discipline',
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 10,
+                            child: Center(
+                              child: sortHeader(
+                                '${provider.translate('kpi_compliance_score')} (${config.complianceWeight.round()}%)',
+                                'compliance',
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 11,
+                            child: Center(
+                              child: sortHeader(
+                                '${provider.translate('kpi_supervisor_score')} (${config.supervisorWeight.round()}%)',
+                                'supervisor',
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 10,
+                            child: Center(
+                              child: sortHeader(
+                                provider.translate('kpi_final_score'),
+                                'finalScore',
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 68,
+                            child: Center(
+                              child: Text(
+                                provider.translate('kpi_grade'),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12.5,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 124,
+                            child: Center(
+                              child: Text(
+                                provider.translate('actions'),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12.5,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                  // Scrollable Body Rows (clean horizontal dividers only — NO vertical lines)
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: scorecards.length,
+                      itemBuilder: (rowCtx, i) {
+                        final sc = scorecards[i];
+                        final gColor = _gradeColor(sc.grade);
+                        final warnCount = sc.alerts
+                            .where((a) => a.severity != 'info')
+                            .length;
+                        final rowBg = _hoveredRow == i
+                            ? hoverBg
+                            : (i.isOdd
+                                ? (isDark
+                                    ? Colors.white.withValues(alpha: 0.025)
+                                    : const Color(0xFFF8FAFC))
+                                : cardBg);
+
+                        return MouseRegion(
+                          onEnter: (_) => setState(() => _hoveredRow = i),
+                          onExit: (_) => setState(() => _hoveredRow = null),
+                          child: Container(
+                            height: 56,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            decoration: BoxDecoration(
+                              color: rowBg,
+                              border: Border(
+                                bottom: BorderSide(color: borderColor, width: 0.8),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 36,
+                                  child: Text(
+                                    '${i + 1}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: subColor,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 24,
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              sc.employee.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                color: textColor,
+                                                fontSize: 13.5,
+                                              ),
+                                            ),
+                                            Text(
+                                              sc.employee.position,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: subColor,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      if (warnCount > 0)
+                                        Tooltip(
+                                          message: sc.alerts
+                                              .where((a) => a.severity != 'info')
+                                              .map((a) => a.detail)
+                                              .join('\n'),
+                                          child: const Padding(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal: 4,
+                                            ),
+                                            child: Icon(
+                                              Icons.warning_amber_rounded,
+                                              size: 16,
+                                              color: Color(0xFFF59E0B),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 14,
+                                  child: Text(
+                                    sc.structureName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: subColor,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 10,
+                                  child: Center(
+                                    child: Text(
+                                      '${sc.attendanceScore.toStringAsFixed(0)}%',
+                                      style: TextStyle(
+                                        color: textColor,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 10,
+                                  child: Center(
+                                    child: Text(
+                                      '${sc.hoursScore.toStringAsFixed(0)}%',
+                                      style: TextStyle(
+                                        color: textColor,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 10,
+                                  child: Center(
+                                    child: Text(
+                                      '${sc.disciplineScore.toStringAsFixed(0)}%',
+                                      style: TextStyle(
+                                        color: textColor,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 10,
+                                  child: Center(
+                                    child: Text(
+                                      '${sc.complianceScore.toStringAsFixed(0)}%',
+                                      style: TextStyle(
+                                        color: textColor,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 11,
+                                  child: Center(
+                                    child: sc.hasEvaluation
+                                        ? Text(
+                                            '${sc.supervisorScore!.toStringAsFixed(0)}%',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              color: Color(0xFF2563EB),
+                                              fontSize: 13,
+                                            ),
+                                          )
+                                        : Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 9,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFF59E0B)
+                                                  .withValues(alpha: 0.14),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              border: Border.all(
+                                                color: const Color(0xFFF59E0B)
+                                                    .withValues(alpha: 0.3),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              provider.translate('kpi_pending_eval'),
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                                color: Color(0xFFF59E0B),
+                                              ),
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 10,
+                                  child: Center(
+                                    child: Text(
+                                      '${sc.finalScore.toStringAsFixed(1)}%',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        color: gColor,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: 68,
+                                  child: Center(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: gColor.withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: gColor.withValues(alpha: 0.35),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        sc.grade,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          color: gColor,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: 124,
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      _buildRowActionIcon(
+                                        icon: sc.hasEvaluation
+                                            ? Icons.edit_note_rounded
+                                            : Icons.rate_review_outlined,
+                                        color: const Color(0xFF2563EB),
+                                        tooltip: sc.hasEvaluation
+                                            ? provider.translate('kpi_edit_eval_btn')
+                                            : provider.translate('kpi_evaluate_btn'),
+                                        onTap: () async {
+                                          await showKpiEvaluationDialog(
+                                            context: context,
+                                            provider: provider,
+                                            employee: sc.employee,
+                                            month: _selectedMonth,
+                                          );
+                                          if (mounted) {
+                                            setState(() => _cacheKey = '');
+                                          }
+                                        },
+                                      ),
+                                      const SizedBox(width: 4),
+                                      _buildRowActionIcon(
+                                        icon: Icons.picture_as_pdf_outlined,
+                                        color: const Color(0xFFEF4444),
+                                        tooltip: provider.translate('kpi_scorecard_pdf'),
+                                        onTap: () async {
+                                          await ExportService
+                                              .exportEmployeeKpiScorecardToPdf(
+                                            scorecard: sc,
+                                            month: _selectedMonth,
+                                            config: config,
+                                            profile: provider.companyProfile,
+                                            languageCode: provider.currentLanguage,
+                                          );
+                                        },
+                                      ),
+                                      if (sc.suggestedBonusAmount > 0 ||
+                                          sc.grade == 'A+' ||
+                                          sc.grade == 'A') ...[
+                                        const SizedBox(width: 4),
+                                        _buildRowActionIcon(
+                                          icon: Icons.card_giftcard_rounded,
+                                          color: const Color(0xFF10B981),
+                                          tooltip:
+                                              provider.translate('kpi_suggest_bonus'),
+                                          onTap: () => _showBonusDialog(
+                                            context,
+                                            provider,
+                                            sc,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              ),
+              );
+            },
           ),
         ),
-      ],
+      ),
+    );
+  }
+
+  Widget _buildRowActionIcon({
+    required IconData icon,
+    required Color color,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: color.withValues(alpha: 0.25)),
+          ),
+          child: Icon(icon, size: 17, color: color),
+        ),
+      ),
     );
   }
 
@@ -956,11 +1508,11 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
         final gColor = _gradeColor(grade);
         final otHigh = d.overtimeRatio > config.alertOvertimeRatioPercent;
         return Container(
-          margin: const EdgeInsets.only(bottom: 12),
+          margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: cardBg,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: borderColor),
           ),
           child: Column(
@@ -975,7 +1527,11 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
                       children: [
                         Text(
                           d.structureName,
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textColor),
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.bold,
+                            color: textColor,
+                          ),
                         ),
                         Text(
                           '${d.employeeCount} ${provider.translate('employees')} • ${provider.translate('kpi_evaluated')}: ${d.evaluatedCount}/${d.employeeCount}',
@@ -986,26 +1542,44 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
                   ),
                   if (otHigh)
                     Container(
-                      margin: const EdgeInsets.only(right: 10),
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      margin: const EdgeInsets.symmetric(horizontal: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                        color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
+                        ),
                       ),
                       child: Text(
                         '${provider.translate('kpi_overtime_ratio')}: ${d.overtimeRatio.toStringAsFixed(1)}%',
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFF59E0B)),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFF59E0B),
+                        ),
                       ),
                     ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
-                      color: gColor.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(10),
+                      color: gColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(color: gColor.withValues(alpha: 0.35)),
                     ),
                     child: Text(
                       '${d.avgFinalScore.toStringAsFixed(1)}% ($grade)',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: gColor),
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: gColor,
+                      ),
                     ),
                   ),
                 ],
@@ -1016,19 +1590,40 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
                 child: LinearProgressIndicator(
                   value: (d.avgFinalScore / 100.0).clamp(0.0, 1.0),
                   minHeight: 8,
-                  backgroundColor: isDark ? Colors.white10 : const Color(0xFFE2E8F0),
+                  backgroundColor:
+                      isDark ? Colors.white10 : const Color(0xFFE2E8F0),
                   valueColor: AlwaysStoppedAnimation<Color>(gColor),
                 ),
               ),
               const SizedBox(height: 10),
               Wrap(
-                spacing: 20,
+                spacing: 18,
                 runSpacing: 6,
                 children: [
-                  Text('${provider.translate('kpi_attendance_rate')}: ${d.avgAttendanceRate.toStringAsFixed(1)}%', style: TextStyle(fontSize: 12, color: subColor)),
-                  Text('${provider.translate('kpi_compliance_score')}: ${d.avgComplianceScore.toStringAsFixed(1)}%', style: TextStyle(fontSize: 12, color: subColor)),
-                  Text('${provider.translate('kpi_overtime_ratio')}: ${d.overtimeRatio.toStringAsFixed(1)}% (${d.totalOvertimeHours.toStringAsFixed(1)}h)', style: TextStyle(fontSize: 12, color: subColor)),
-                  Text('${provider.translate('kpi_needs_attention')}: ${d.needsAttentionCount}', style: TextStyle(fontSize: 12, color: d.needsAttentionCount > 0 ? const Color(0xFFEF4444) : subColor)),
+                  Text(
+                    '${provider.translate('kpi_attendance_rate')}: ${d.avgAttendanceRate.toStringAsFixed(1)}%',
+                    style: TextStyle(fontSize: 12, color: subColor),
+                  ),
+                  Text(
+                    '${provider.translate('kpi_compliance_score')}: ${d.avgComplianceScore.toStringAsFixed(1)}%',
+                    style: TextStyle(fontSize: 12, color: subColor),
+                  ),
+                  Text(
+                    '${provider.translate('kpi_overtime_ratio')}: ${d.overtimeRatio.toStringAsFixed(1)}% (${d.totalOvertimeHours.toStringAsFixed(1)}h)',
+                    style: TextStyle(fontSize: 12, color: subColor),
+                  ),
+                  Text(
+                    '${provider.translate('kpi_needs_attention')}: ${d.needsAttentionCount}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: d.needsAttentionCount > 0
+                          ? FontWeight.bold
+                          : FontWeight.normal,
+                      color: d.needsAttentionCount > 0
+                          ? const Color(0xFFEF4444)
+                          : subColor,
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -1049,10 +1644,10 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
   ) {
     if (alerts.isEmpty) {
       return Container(
-        padding: const EdgeInsets.all(36),
+        padding: const EdgeInsets.all(40),
         decoration: BoxDecoration(
           color: cardBg,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: borderColor),
         ),
         child: Center(
@@ -1072,22 +1667,39 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: cardBg,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(11),
             border: Border.all(color: color.withValues(alpha: 0.35)),
           ),
           child: Row(
             children: [
-              Icon(
-                isCrit ? Icons.error_outline_rounded : Icons.warning_amber_rounded,
-                color: color,
-                size: 22,
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(
+                  isCrit
+                      ? Icons.error_outline_rounded
+                      : Icons.warning_amber_rounded,
+                  color: color,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(a.employeeName, style: TextStyle(fontWeight: FontWeight.bold, color: textColor, fontSize: 13.5)),
+                    Text(
+                      a.employeeName,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
+                        fontSize: 13.5,
+                      ),
+                    ),
                     Text(a.detail, style: TextStyle(fontSize: 12, color: subColor)),
                   ],
                 ),
@@ -1110,20 +1722,33 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
     final draft = _draftConfig ?? provider.kpiConfig;
     final lang = provider.currentLanguage;
 
-    Widget buildWeightSlider(String label, double val, ValueChanged<double> onChanged) {
+    Widget buildWeightSlider(
+      String label,
+      double val,
+      ValueChanged<double> onChanged,
+    ) {
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(
           children: [
-            SizedBox(width: 210, child: Text(label, style: TextStyle(color: textColor, fontSize: 13))),
+            SizedBox(
+              width: 220,
+              child: Text(label, style: TextStyle(color: textColor, fontSize: 13)),
+            ),
             Expanded(
-              child: Slider(
-                value: val.clamp(0, 100),
-                min: 0,
-                max: 60,
-                divisions: 12,
-                label: '${val.round()}%',
-                onChanged: onChanged,
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  activeTrackColor: const Color(0xFF2563EB),
+                  thumbColor: const Color(0xFF2563EB),
+                ),
+                child: Slider(
+                  value: val.clamp(0, 60),
+                  min: 0,
+                  max: 60,
+                  divisions: 12,
+                  label: '${val.round()}%',
+                  onChanged: onChanged,
+                ),
               ),
             ),
             SizedBox(
@@ -1143,21 +1768,20 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Sector Preset Templates
-          Text(
-            provider.translate('kpi_tab_settings'),
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textColor),
-          ),
-          const SizedBox(height: 12),
+          // Evaluation Cycle Selector
           Text(
             provider.translate('kpi_cycle_title'),
-            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: textColor),
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.bold,
+              color: textColor,
+            ),
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -1172,13 +1796,25 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
                 ChoiceChip(
                   label: Text(provider.translate(c.$2)),
                   selected: draft.evaluationCycle == c.$1,
+                  selectedColor: const Color(0xFF2563EB).withValues(alpha: 0.2),
                   onSelected: (_) => setState(() {
                     _draftConfig = draft.copyWith(evaluationCycle: c.$1);
                   }),
                 ),
             ],
           ),
-          const Divider(height: 24),
+          const Divider(height: 26),
+
+          // Sector Preset Templates
+          Text(
+            provider.translate('kpi_tab_settings'),
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.bold,
+              color: textColor,
+            ),
+          ),
+          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -1192,6 +1828,7 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
                 ChoiceChip(
                   label: Text(provider.translate(p.$2)),
                   selected: draft.presetKey == p.$1,
+                  selectedColor: const Color(0xFF2563EB).withValues(alpha: 0.2),
                   onSelected: (_) => setState(() {
                     _draftConfig = draft.copyWith(
                       presetKey: p.$1,
@@ -1201,15 +1838,22 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
                 ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: draft.criteria
-                .map((c) => Chip(label: Text(c.labelFor(lang), style: const TextStyle(fontSize: 12))))
+                .map(
+                  (c) => Chip(
+                    label: Text(
+                      c.labelFor(lang),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                )
                 .toList(),
           ),
-          const Divider(height: 28),
+          const Divider(height: 26),
 
           // Weights
           Text(
@@ -1222,58 +1866,122 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
                   : const Color(0xFFF59E0B),
             ),
           ),
-          buildWeightSlider(provider.translate('kpi_attendance_rate'), draft.attendanceWeight,
-              (v) => setState(() => _draftConfig = draft.copyWith(attendanceWeight: v))),
-          buildWeightSlider(provider.translate('kpi_hours_score'), draft.hoursWeight,
-              (v) => setState(() => _draftConfig = draft.copyWith(hoursWeight: v))),
-          buildWeightSlider(provider.translate('kpi_discipline_score'), draft.disciplineWeight,
-              (v) => setState(() => _draftConfig = draft.copyWith(disciplineWeight: v))),
-          buildWeightSlider(provider.translate('kpi_compliance_score'), draft.complianceWeight,
-              (v) => setState(() => _draftConfig = draft.copyWith(complianceWeight: v))),
-          buildWeightSlider(provider.translate('kpi_supervisor_score'), draft.supervisorWeight,
-              (v) => setState(() => _draftConfig = draft.copyWith(supervisorWeight: v))),
+          buildWeightSlider(
+            provider.translate('kpi_attendance_rate'),
+            draft.attendanceWeight,
+            (v) => setState(
+              () => _draftConfig = draft.copyWith(attendanceWeight: v),
+            ),
+          ),
+          buildWeightSlider(
+            provider.translate('kpi_hours_score'),
+            draft.hoursWeight,
+            (v) =>
+                setState(() => _draftConfig = draft.copyWith(hoursWeight: v)),
+          ),
+          buildWeightSlider(
+            provider.translate('kpi_discipline_score'),
+            draft.disciplineWeight,
+            (v) => setState(
+              () => _draftConfig = draft.copyWith(disciplineWeight: v),
+            ),
+          ),
+          buildWeightSlider(
+            provider.translate('kpi_compliance_score'),
+            draft.complianceWeight,
+            (v) => setState(
+              () => _draftConfig = draft.copyWith(complianceWeight: v),
+            ),
+          ),
+          buildWeightSlider(
+            provider.translate('kpi_supervisor_score'),
+            draft.supervisorWeight,
+            (v) => setState(
+              () => _draftConfig = draft.copyWith(supervisorWeight: v),
+            ),
+          ),
+          const Divider(height: 26),
 
-          const Divider(height: 28),
+          // Bonus Rules
           Text(
             provider.translate('kpi_bonus_rules_title'),
-            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: textColor),
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.bold,
+              color: textColor,
+            ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Wrap(
-            spacing: 16,
-            runSpacing: 8,
+            spacing: 14,
+            runSpacing: 10,
             children: [
               SizedBox(
-                width: 150,
+                width: 160,
                 child: DropdownButtonFormField<double>(
                   initialValue: draft.bonusAPlusPercent,
-                  decoration: const InputDecoration(labelText: 'Grade A+ (>=92%)', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: 'Grade A+ (>=92%)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
                   items: const [0, 5, 10, 15, 20, 25]
-                      .map((v) => DropdownMenuItem(value: v.toDouble(), child: Text('$v%')))
+                      .map(
+                        (v) => DropdownMenuItem(
+                          value: v.toDouble(),
+                          child: Text('$v%'),
+                        ),
+                      )
                       .toList(),
-                  onChanged: (v) => setState(() => _draftConfig = draft.copyWith(bonusAPlusPercent: v ?? 10)),
+                  onChanged: (v) => setState(
+                    () => _draftConfig = draft.copyWith(
+                      bonusAPlusPercent: v ?? 10,
+                    ),
+                  ),
                 ),
               ),
               SizedBox(
-                width: 150,
+                width: 160,
                 child: DropdownButtonFormField<double>(
                   initialValue: draft.bonusAPercent,
-                  decoration: const InputDecoration(labelText: 'Grade A (>=85%)', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: 'Grade A (>=85%)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
                   items: const [0, 5, 10, 15, 20]
-                      .map((v) => DropdownMenuItem(value: v.toDouble(), child: Text('$v%')))
+                      .map(
+                        (v) => DropdownMenuItem(
+                          value: v.toDouble(),
+                          child: Text('$v%'),
+                        ),
+                      )
                       .toList(),
-                  onChanged: (v) => setState(() => _draftConfig = draft.copyWith(bonusAPercent: v ?? 5)),
+                  onChanged: (v) => setState(
+                    () => _draftConfig = draft.copyWith(bonusAPercent: v ?? 5),
+                  ),
                 ),
               ),
               SizedBox(
-                width: 150,
+                width: 160,
                 child: DropdownButtonFormField<double>(
                   initialValue: draft.bonusBPercent,
-                  decoration: const InputDecoration(labelText: 'Grade B (>=75%)', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: 'Grade B (>=75%)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
                   items: const [0, 2, 5, 10]
-                      .map((v) => DropdownMenuItem(value: v.toDouble(), child: Text('$v%')))
+                      .map(
+                        (v) => DropdownMenuItem(
+                          value: v.toDouble(),
+                          child: Text('$v%'),
+                        ),
+                      )
                       .toList(),
-                  onChanged: (v) => setState(() => _draftConfig = draft.copyWith(bonusBPercent: v ?? 0)),
+                  onChanged: (v) => setState(
+                    () => _draftConfig = draft.copyWith(bonusBPercent: v ?? 0),
+                  ),
                 ),
               ),
             ],
@@ -1283,19 +1991,26 @@ class _HrKpiDashboardTabState extends State<HrKpiDashboardTab> {
             onPressed: () async {
               await provider.saveKpiConfig(draft);
               if (mounted) {
+                setState(() => _cacheKey = '');
                 AppSnackBar.success(
                   ScaffoldMessenger.of(context),
                   provider.translate('kpi_config_saved'),
                 );
               }
             },
-            icon: const Icon(Icons.save_rounded),
-            label: Text(provider.translate('save')),
+            icon: const Icon(Icons.save_rounded, size: 18),
+            label: Text(
+              provider.translate('save'),
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+            ),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0EA5E9),
+              backgroundColor: const Color(0xFF2563EB),
               foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(9),
+              ),
             ),
           ),
         ],
