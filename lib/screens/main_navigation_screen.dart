@@ -356,384 +356,402 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
 
 
 
-  Widget _buildWebHeader(AttendanceProvider provider, bool isDark) {
-    final isNativeDesktop = isDesktopPlatform;
-    final borderRadiusVal = isNativeDesktop ? BorderRadius.zero : BorderRadius.circular(35);
+  Widget _buildHeaderCircleIconBtn({
+    required bool isDark,
+    required IconData icon,
+    required VoidCallback onTap,
+    bool hasUnreadDot = false,
+  }) {
+    final bg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final border = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0);
+    final iconColor = isDark ? Colors.white : const Color(0xFF0A2342);
 
-    return Padding(
-      padding: isNativeDesktop 
-          ? EdgeInsets.zero 
-          : const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(24),
       child: Container(
-        height: isNativeDesktop ? 64 : 70,
-        padding: const EdgeInsets.symmetric(horizontal: 24),
+        width: 40,
+        height: 40,
         decoration: BoxDecoration(
-          color: isDark 
-              ? (isNativeDesktop ? const Color(0xFF131B2E) : const Color(0xFF1E293B).withValues(alpha: 0.8))
-              : Colors.white.withValues(alpha: isNativeDesktop ? 0.98 : 0.9),
-          borderRadius: borderRadiusVal,
-          border: isNativeDesktop
-              ? Border(bottom: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0), width: 1.0))
-              : null,
-          boxShadow: [
-            if (!isDark)
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: isNativeDesktop ? 10 : 20,
-                offset: const Offset(0, 2),
+          color: bg,
+          shape: BoxShape.circle,
+          border: Border.all(color: border),
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Icon(icon, size: 19, color: iconColor),
+            if (hasUnreadDot)
+              Positioned(
+                right: 7,
+                top: 7,
+                child: Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEF4444),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: bg, width: 1.5),
+                  ),
+                ),
               ),
           ],
         ),
-        child: ClipRRect(
-          borderRadius: borderRadiusVal,
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+      ),
+    );
+  }
+
+  Widget _buildWebHeader(AttendanceProvider provider, bool isDark) {
+    final headerBg = isDark ? const Color(0xFF131B2E) : Colors.white;
+    final borderColor = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0);
+    final isHrSelected = _selectedIndex >= 5;
+    final tealGradient = LinearGradient(
+      colors: isDark
+          ? const [Color(0xFF00F0D8), Color(0xFF00CBB4)]
+          : const [Color(0xFF00E5CE), Color(0xFF00BFA5)],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    );
+
+    return Container(
+      height: 72,
+      decoration: BoxDecoration(
+        color: headerBg,
+        border: Border(bottom: BorderSide(color: borderColor, width: 1.0)),
+        boxShadow: [
+          if (!isDark)
+            BoxShadow(
+              color: const Color(0xFF0A2342).withValues(alpha: 0.03),
+              blurRadius: 10,
+              offset: const Offset(0, 2),
+            ),
+        ],
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1480),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
             child: Row(
-            children: [
-              // Logo
-              Row(
-                children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(8),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF20B3A7).withValues(alpha: 0.2),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: Image.asset(
-                        'assets/images/app_logo.png',
-                        fit: BoxFit.contain,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    provider.currentCompanyCode == 'all'
-                        ? 'Master Network'
-                        : (provider.companyProfile?.name.isNotEmpty == true
-                            ? provider.companyProfile!.name
-                            : 'Amada'),
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
-                      color: isDark ? Colors.white : const Color(0xFF1E293B),
-                    ),
-                  ),
-                ],
-              ),
-              if (provider.isSuperAdmin) ...[
-                const SizedBox(width: 14),
-                _buildSuperAdminCompanySwitcher(context, provider, isDark),
-              ],
-              const SizedBox(width: 24),
-              
-              // Center Navigation Links
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _buildTopNavItem(0, provider.translate('home'), Icons.home_filled),
-                      if (provider.hasModule(AppModules.history))
-                        _buildTopNavItem(2, provider.translate('history'), Icons.history),
-                      if (provider.hasModule(AppModules.payroll))
-                        _buildTopNavItem(3, provider.translate('payroll'), Icons.attach_money),
-                      if (provider.hasModule(AppModules.requests))
-                        _buildTopNavItem(4, provider.translate('requests'), Icons.description),
-                      
-                      // Dropdown for HR Admin if they have access
-                      if ((provider.currentEmployee?.role == 'hr' || provider.currentEmployee?.role == 'admin' || provider.canEditCompanyInfo) &&
-                          (provider.hasAnyHrModule || provider.hasModule(AppModules.aiAssistant)))
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Theme(
-                            data: Theme.of(context).copyWith(
-                              splashColor: Colors.transparent,
-                              highlightColor: Colors.transparent,
-                            ),
-                            child: PopupMenuButton<int>(
-                              offset: const Offset(0, 50),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                              color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                              elevation: 8,
-                              onSelected: (value) => onTabSelected(value),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                child: Text(
-                                  '${provider.translate('hr_admin')} ▾',
-                                  style: TextStyle(
-                                    color: isDark ? Colors.white70 : const Color(0xFF64748B),
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ),
-                              itemBuilder: (context) => [
-                                if (provider.hasModule(AppModules.userManagement))
-                                  _buildPopupMenuItem(8, provider.translate('user_management'), Icons.manage_accounts),
-                                if (provider.hasModule(AppModules.approvals))
-                                  _buildPopupMenuItem(13, provider.translate('approvals'), Icons.how_to_reg),
-                                if (provider.hasModule(AppModules.structures))
-                                  _buildPopupMenuItem(5, provider.translate('structures'), Icons.business),
-                                if (provider.hasModule(AppModules.shifts))
-                                  _buildPopupMenuItem(6, provider.translate('shifts'), Icons.access_time),
-                                if (provider.hasModule(AppModules.groups))
-                                  _buildPopupMenuItem(7, provider.translate('groups'), Icons.people),
-                                if (provider.hasModule(AppModules.employees))
-                                  _buildPopupMenuItem(19, provider.translate('employees'), Icons.badge_outlined),
-                                if (provider.hasModule(AppModules.holidays))
-                                  _buildPopupMenuItem(9, provider.translate('holidays'), Icons.event_available),
-                                if (provider.hasModule(AppModules.locations))
-                                  _buildPopupMenuItem(10, provider.translate('locations'), Icons.location_on),
-                                if (provider.hasModule(AppModules.payroll))
-                                  _buildPopupMenuItem(11, provider.translate('hr_payroll'), Icons.attach_money),
-                                if (provider.hasModule(AppModules.dailyReport))
-                                  _buildPopupMenuItem(12, provider.translate('daily_report'), Icons.bar_chart),
-                                if (provider.hasModule(AppModules.periodicReport))
-                                  _buildPopupMenuItem(15, provider.translate('periodic_report'), Icons.assessment_outlined),
-                                if (provider.hasModule(AppModules.employeeInfoReport))
-                                  _buildPopupMenuItem(17, provider.translate('employee_info_report'), Icons.badge_outlined),
-                                if (provider.hasModule(AppModules.kpi))
-                                  _buildPopupMenuItem(18, provider.translate('kpi_dashboard'), Icons.speed_outlined),
-                                if (provider.hasModule(AppModules.device))
-                                  _buildPopupMenuItem(14, provider.translate('device'), Icons.fingerprint),
-                                if (provider.hasModule(AppModules.aiAssistant))
-                                  _buildPopupMenuItem(16, provider.translate('ai_assistant'), Icons.auto_awesome),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(width: 16),
-
-              // AI Advisor Quick Button
-              if (provider.hasModule(AppModules.aiAssistant) &&
-                  (provider.currentEmployee?.role == 'hr' || provider.currentEmployee?.role == 'admin' || provider.canEditCompanyInfo)) ...[
-                Tooltip(
-                  message: provider.translate('ai_assistant'),
-                  child: InkWell(
-                    onTap: () => onTabSelected(16),
-                    borderRadius: BorderRadius.circular(20),
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
+              children: [
+                // Brand Logo
+                Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      padding: const EdgeInsets.all(2),
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: isDark
-                              ? const [Color(0xFF00F0D8), Color(0xFF00CBB4)]
-                              : const [Color(0xFF00E5CE), Color(0xFF00BFA5)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        shape: BoxShape.circle,
+                        gradient: tealGradient,
+                        borderRadius: BorderRadius.circular(10),
                         boxShadow: [
                           BoxShadow(
-                            color: (isDark ? const Color(0xFF00F0D8) : const Color(0xFF00E5CE))
-                                .withValues(alpha: 0.35),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
+                            color: const Color(0xFF00BFA5).withValues(alpha: 0.28),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
                           ),
                         ],
                       ),
-                      child: const Icon(
-                        Icons.auto_awesome,
-                        size: 20,
-                        color: Color(0xFF0A2342),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          color: Colors.white,
+                          padding: const EdgeInsets.all(2),
+                          child: Image.asset(
+                            'assets/images/app_logo.png',
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      provider.currentCompanyCode == 'all'
+                          ? 'Master Network'
+                          : (provider.companyProfile?.name.isNotEmpty == true
+                              ? provider.companyProfile!.name
+                              : 'Amada'),
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                        color: isDark ? Colors.white : const Color(0xFF0A2342),
+                      ),
+                    ),
+                  ],
+                ),
+                if (provider.isSuperAdmin) ...[
+                  const SizedBox(width: 14),
+                  _buildSuperAdminCompanySwitcher(context, provider, isDark),
+                ],
+                const SizedBox(width: 20),
+
+                // Center Grouped Pill Navigation (Stitch Canvas)
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.06)
+                              : const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(50),
+                          border: Border.all(color: borderColor),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildTopNavItem(0, provider.translate('home'), Icons.home_rounded),
+                            if (provider.hasModule(AppModules.history))
+                              _buildTopNavItem(2, provider.translate('history'), Icons.history_rounded),
+                            if (provider.hasModule(AppModules.payroll))
+                              _buildTopNavItem(3, provider.translate('payroll'), Icons.payments_outlined),
+                            if (provider.hasModule(AppModules.requests))
+                              _buildTopNavItem(4, provider.translate('requests'), Icons.event_note_outlined),
+
+                            // HR Admin Dropdown inside the same pill group
+                            if ((provider.currentEmployee?.role == 'hr' ||
+                                    provider.currentEmployee?.role == 'admin' ||
+                                    provider.canEditCompanyInfo) &&
+                                (provider.hasAnyHrModule || provider.hasModule(AppModules.aiAssistant)))
+                              Theme(
+                                data: Theme.of(context).copyWith(
+                                  splashColor: Colors.transparent,
+                                  highlightColor: Colors.transparent,
+                                ),
+                                child: PopupMenuButton<int>(
+                                  offset: const Offset(0, 48),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    side: BorderSide(color: borderColor),
+                                  ),
+                                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                                  elevation: 10,
+                                  onSelected: (value) => onTabSelected(value),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 180),
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                    decoration: isHrSelected
+                                        ? BoxDecoration(
+                                            gradient: tealGradient,
+                                            borderRadius: BorderRadius.circular(50),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: const Color(0xFF00BFA5).withValues(alpha: 0.3),
+                                                blurRadius: 10,
+                                                offset: const Offset(0, 3),
+                                              ),
+                                            ],
+                                          )
+                                        : null,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          provider.translate('hr_admin'),
+                                          style: TextStyle(
+                                            color: isHrSelected
+                                                ? const Color(0xFF0A2342)
+                                                : (isDark ? Colors.white70 : const Color(0xFF475569)),
+                                            fontWeight: isHrSelected ? FontWeight.w700 : FontWeight.w600,
+                                            fontSize: 13.5,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Icon(
+                                          Icons.keyboard_arrow_down_rounded,
+                                          size: 17,
+                                          color: isHrSelected
+                                              ? const Color(0xFF0A2342)
+                                              : (isDark ? Colors.white70 : const Color(0xFF475569)),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  itemBuilder: (context) => [
+                                    if (provider.hasModule(AppModules.userManagement))
+                                      _buildPopupMenuItem(8, provider.translate('user_management'), Icons.manage_accounts),
+                                    if (provider.hasModule(AppModules.approvals))
+                                      _buildPopupMenuItem(13, provider.translate('approvals'), Icons.how_to_reg),
+                                    if (provider.hasModule(AppModules.structures))
+                                      _buildPopupMenuItem(5, provider.translate('structures'), Icons.business),
+                                    if (provider.hasModule(AppModules.shifts))
+                                      _buildPopupMenuItem(6, provider.translate('shifts'), Icons.access_time),
+                                    if (provider.hasModule(AppModules.groups))
+                                      _buildPopupMenuItem(7, provider.translate('groups'), Icons.people),
+                                    if (provider.hasModule(AppModules.employees))
+                                      _buildPopupMenuItem(19, provider.translate('employees'), Icons.badge_outlined),
+                                    if (provider.hasModule(AppModules.holidays))
+                                      _buildPopupMenuItem(9, provider.translate('holidays'), Icons.event_available),
+                                    if (provider.hasModule(AppModules.locations))
+                                      _buildPopupMenuItem(10, provider.translate('locations'), Icons.location_on),
+                                    if (provider.hasModule(AppModules.payroll))
+                                      _buildPopupMenuItem(11, provider.translate('hr_payroll'), Icons.attach_money),
+                                    if (provider.hasModule(AppModules.dailyReport))
+                                      _buildPopupMenuItem(12, provider.translate('daily_report'), Icons.bar_chart),
+                                    if (provider.hasModule(AppModules.periodicReport))
+                                      _buildPopupMenuItem(15, provider.translate('periodic_report'), Icons.assessment_outlined),
+                                    if (provider.hasModule(AppModules.employeeInfoReport))
+                                      _buildPopupMenuItem(17, provider.translate('employee_info_report'), Icons.badge_outlined),
+                                    if (provider.hasModule(AppModules.kpi))
+                                      _buildPopupMenuItem(18, provider.translate('kpi_dashboard'), Icons.speed_outlined),
+                                    if (provider.hasModule(AppModules.device))
+                                      _buildPopupMenuItem(14, provider.translate('device'), Icons.fingerprint),
+                                    if (provider.hasModule(AppModules.aiAssistant))
+                                      _buildPopupMenuItem(16, provider.translate('ai_assistant'), Icons.auto_awesome),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
-              ],
-              
-              // Chat Button
-              if (provider.hasModule(AppModules.chat)) ...[
-              InkWell(
-                onTap: () {
-                  showDialog(
-                    context: context,
-                    builder: (context) => Dialog(
-                      backgroundColor: Colors.transparent,
-                      insetPadding: const EdgeInsets.all(24),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 450, maxHeight: 700),
-                        child: ClipRRect(
+
+                const SizedBox(width: 16),
+
+                // Trailing Circular Action Icons
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // AI Advisor Quick Button
+                    if (provider.hasModule(AppModules.aiAssistant) &&
+                        (provider.currentEmployee?.role == 'hr' ||
+                            provider.currentEmployee?.role == 'admin' ||
+                            provider.canEditCompanyInfo)) ...[
+                      Tooltip(
+                        message: provider.translate('ai_assistant'),
+                        child: InkWell(
+                          onTap: () => onTabSelected(16),
                           borderRadius: BorderRadius.circular(24),
-                          child: Navigator(
-                            onGenerateRoute: (settings) {
-                              return MaterialPageRoute(
-                                builder: (context) => const ChatListScreen(),
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF1F5F9),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Stack(
-                    children: [
-                      Icon(
-                        Icons.chat_bubble_outline,
-                        size: 20,
-                        color: isDark ? Colors.white : const Color(0xFF64748B),
-                      ),
-                      if (provider.hasUnreadMessages)
-                        Positioned(
-                          right: 0,
-                          top: 0,
                           child: Container(
-                            width: 8,
-                            height: 8,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFEF4444),
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              gradient: tealGradient,
                               shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFF00BFA5).withValues(alpha: 0.35),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.auto_awesome,
+                              size: 19,
+                              color: Color(0xFF0A2342),
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              ],
-              
-              // Notification
-              InkWell(
-                onTap: () {
-                  showWebNotificationsDialog(context);
-                },
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF1F5F9),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Stack(
-                    children: [
-                      Icon(
-                        Icons.notifications_outlined,
-                        size: 20,
-                        color: isDark ? Colors.white : const Color(0xFF64748B),
                       ),
-                      if (provider.unreadNotificationCount > 0)
-                        Positioned(
-                          right: 0,
-                          top: 0,
-                          child: Container(
-                            width: 8,
-                            height: 8,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFEF4444),
-                              shape: BoxShape.circle,
+                      const SizedBox(width: 8),
+                    ],
+
+                    // Chat Button
+                    if (provider.hasModule(AppModules.chat)) ...[
+                      _buildHeaderCircleIconBtn(
+                        isDark: isDark,
+                        icon: Icons.chat_bubble_outline_rounded,
+                        hasUnreadDot: provider.hasUnreadMessages,
+                        onTap: () {
+                          showDialog(
+                            context: context,
+                            builder: (context) => Dialog(
+                              backgroundColor: Colors.transparent,
+                              insetPadding: const EdgeInsets.all(24),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 450, maxHeight: 700),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(24),
+                                  child: Navigator(
+                                    onGenerateRoute: (settings) {
+                                      return MaterialPageRoute(
+                                        builder: (context) => const ChatListScreen(),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
                             ),
+                          );
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+
+                    // Notifications
+                    _buildHeaderCircleIconBtn(
+                      isDark: isDark,
+                      icon: Icons.notifications_outlined,
+                      hasUnreadDot: provider.unreadNotificationCount > 0,
+                      onTap: () => showWebNotificationsDialog(context),
+                    ),
+                    const SizedBox(width: 8),
+
+                    // Settings (Super Admin / Company Edit)
+                    if (provider.canEditCompanyInfo) ...[
+                      _buildHeaderCircleIconBtn(
+                        isDark: isDark,
+                        icon: Icons.settings_outlined,
+                        onTap: () => showCompanySettingsDialog(context),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+
+                    // Theme toggle
+                    _buildHeaderCircleIconBtn(
+                      isDark: isDark,
+                      icon: isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                      onTap: () => provider.toggleTheme(),
+                    ),
+                    const SizedBox(width: 10),
+
+                    // Profile Avatar with teal ring
+                    InkWell(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (context) => const ProfileScreen()),
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(24),
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isDark ? const Color(0xFF00F0D8) : const Color(0xFF00BFA5),
+                            width: 2,
                           ),
                         ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-
-              // Settings button (Super Admin only)
-              if (provider.canEditCompanyInfo) ...[
-                InkWell(
-                  onTap: () {
-                    showCompanySettingsDialog(context);
-                  },
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF1F5F9),
-                      shape: BoxShape.circle,
+                        child: CircleAvatar(
+                          backgroundColor: isDark ? const Color(0xFF1E293B) : const Color(0xFFE6FCF8),
+                          backgroundImage: provider.avatarPath != null ? AssetImage(provider.avatarPath!) : null,
+                          child: provider.avatarPath == null
+                              ? Icon(
+                                  Icons.person,
+                                  size: 19,
+                                  color: isDark ? const Color(0xFF00F0D8) : const Color(0xFF00796B),
+                                )
+                              : null,
+                        ),
+                      ),
                     ),
-                    child: Icon(
-                      Icons.settings_outlined,
-                      size: 20,
-                      color: isDark ? Colors.white : const Color(0xFF64748B),
-                    ),
-                  ),
+                  ],
                 ),
-                const SizedBox(width: 12),
               ],
-
-              // Theme toggle
-              InkWell(
-                onTap: () => provider.toggleTheme(),
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF1F5F9),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-                    size: 20,
-                    color: isDark ? Colors.white : const Color(0xFF64748B),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              
-              // Profile (Circular Gradient Avatar)
-              InkWell(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const ProfileScreen()),
-                  );
-                },
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      colors: [Color(0xFF3B82F6), Color(0xFF8B5CF6)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                  ),
-                  child: CircleAvatar(
-                    radius: 18,
-                    backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                    backgroundImage: provider.avatarPath != null ? AssetImage(provider.avatarPath!) : null,
-                    child: provider.avatarPath == null
-                        ? Icon(Icons.person, size: 20, color: isDark ? Colors.white70 : const Color(0xFF3B82F6))
-                        : null,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
-    ));
+    );
   }
 
   PopupMenuItem<int> _buildPopupMenuItem(int value, String text, IconData icon) {
@@ -753,53 +771,44 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
   Widget _buildTopNavItem(int index, String label, IconData icon) {
     final isSelected = _selectedIndex == index;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    
-    if (isSelected) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(
-            color: isDark ? Colors.white : const Color(0xFF111827),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: isDark ? const Color(0xFF111827) : Colors.white),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  color: isDark ? const Color(0xFF111827) : Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
+
+    return InkWell(
+      onTap: () => onTabSelected(index),
+      borderRadius: BorderRadius.circular(50),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: EdgeInsets.symmetric(horizontal: isSelected ? 18 : 14, vertical: 8),
+        decoration: isSelected
+            ? BoxDecoration(
+                gradient: LinearGradient(
+                  colors: isDark
+                      ? const [Color(0xFF00F0D8), Color(0xFF00CBB4)]
+                      : const [Color(0xFF00E5CE), Color(0xFF00BFA5)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                 ),
-              ),
-            ],
+                borderRadius: BorderRadius.circular(50),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF00BFA5).withValues(alpha: 0.3),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              )
+            : null,
+        child: Text(
+          label,
+          style: TextStyle(
+            color: isSelected
+                ? const Color(0xFF0A2342)
+                : (isDark ? Colors.white70 : const Color(0xFF475569)),
+            fontSize: 13.5,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
           ),
         ),
-      );
-    } else {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: InkWell(
-          onTap: () => onTabSelected(index),
-          borderRadius: BorderRadius.circular(20),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: isDark ? Colors.white70 : const Color(0xFF64748B),
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
+      ),
+    );
   }
 
 
