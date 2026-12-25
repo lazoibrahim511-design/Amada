@@ -1429,8 +1429,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       if (subordinates.isNotEmpty) ...[
                         ConstrainedBox(
                           constraints: const BoxConstraints(
-                            minWidth: 220,
-                            maxWidth: 300,
+                            minWidth: 240,
+                            maxWidth: 330,
                           ),
                           child: _buildEmployeeDropdown(provider, subordinates),
                         ),
@@ -3441,111 +3441,383 @@ class _HistoryScreenState extends State<HistoryScreen> {
     List<CompanyEmployee> subordinates,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final itemTextColor = isDark ? Colors.white : const Color(0xFF0F172A);
+    final itemTextColor = isDark ? Colors.white : const Color(0xFF0A2342);
+    final mutedTextColor =
+        isDark ? Colors.white54 : const Color(0xFF64748B);
     final menuBgColor = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.1)
+        : const Color(0xFFE2E8F0);
+    final tealAccent =
+        isDark ? const Color(0xFF00F0D8) : const Color(0xFF00897B);
+    final hoverBg = isDark
+        ? const Color(0xFF24344D)
+        : const Color(0xFFECFEFA);
+    final selectedBg = isDark
+        ? const Color(0xFF0E3A3C)
+        : const Color(0xFFE6FCF8);
+
+    // Preserve the active app font (UniQaidar for Kurdish, NotoSansArabic for Arabic)
+    final activeFontFamily = provider.currentLanguage == 'ku'
+        ? 'UniQaidar'
+        : provider.currentLanguage == 'ar'
+            ? 'NotoSansArabic'
+            : Theme.of(context).textTheme.bodyMedium?.fontFamily;
+    const fontFallback = ['UniQaidar', 'Speda', 'NotoSansArabic', 'NotoSans'];
 
     final seenIds = <String>{};
     final uniqueSubordinates =
         subordinates.where((e) => seenIds.add(e.id)).toList();
     final activeId = _resolveActiveEmployeeId(provider, uniqueSubordinates);
 
-    return Container(
-      height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 12.0),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.1)
-              : const Color(0xFFE2E8F0),
-          width: 1,
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.person_outline_rounded,
-            size: 18,
-            color: isDark ? const Color(0xFF00F0D8) : const Color(0xFF00897B),
+    final baseTheme = Theme.of(context);
+    final empById = {for (final e in uniqueSubordinates) e.id: e};
+
+    String initialOf(String name) {
+      final trimmed = name.trim();
+      if (trimmed.isEmpty) return '?';
+      return String.fromCharCode(trimmed.runes.first).toUpperCase();
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final menuWidth = math.max(constraints.maxWidth, 340.0);
+
+        return Container(
+          height: 44,
+          padding: const EdgeInsetsDirectional.only(start: 10, end: 4),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: borderColor, width: 1),
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Theme(
-              data: (isDark ? ThemeData.dark() : ThemeData.light()).copyWith(
-                canvasColor: menuBgColor,
-                menuButtonTheme: MenuButtonThemeData(
-                  style: MenuItemButton.styleFrom(
-                    foregroundColor: itemTextColor,
-                  ),
+          child: Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: tealAccent.withValues(alpha: isDark ? 0.16 : 0.12),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(
+                  Icons.person_outline_rounded,
+                  size: 16,
+                  color: tealAccent,
                 ),
               ),
-              child: DropdownMenu<String>(
-                key: ValueKey('emp_dropdown_${activeId}_${uniqueSubordinates.length}'),
-                initialSelection: activeId,
-                enableFilter: true,
-                enableSearch: true,
-                expandedInsets: EdgeInsets.zero,
-                menuStyle: MenuStyle(
-                  backgroundColor: WidgetStateProperty.all(
-                    menuBgColor.withValues(alpha: 0.98),
-                  ),
-                  elevation: WidgetStateProperty.all(8),
-                  shape: WidgetStateProperty.all(
-                    RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(
-                        color: (isDark ? Colors.white : Colors.black)
-                            .withValues(alpha: 0.1),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Theme(
+                  data: baseTheme.copyWith(
+                    canvasColor: menuBgColor,
+                    textTheme: baseTheme.textTheme.apply(
+                      fontFamily: activeFontFamily,
+                      fontFamilyFallback: fontFallback,
+                    ),
+                    menuButtonTheme: MenuButtonThemeData(
+                      style: ButtonStyle(
+                        foregroundColor: WidgetStateProperty.all(itemTextColor),
+                        overlayColor: WidgetStateProperty.resolveWith((states) {
+                          if (states.contains(WidgetState.pressed)) {
+                            return tealAccent.withValues(alpha: 0.16);
+                          }
+                          if (states.contains(WidgetState.hovered) ||
+                              states.contains(WidgetState.focused)) {
+                            return hoverBg;
+                          }
+                          return null;
+                        }),
                       ),
                     ),
                   ),
-                ),
-                inputDecorationTheme: const InputDecorationTheme(
-                  border: InputBorder.none,
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero,
-                ),
-                textStyle: TextStyle(
-                  color: itemTextColor,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                ),
-                dropdownMenuEntries: uniqueSubordinates.map((emp) {
-                  return DropdownMenuEntry<String>(
-                    value: emp.id,
-                    label: emp.position.isNotEmpty
-                        ? '${emp.name} (${emp.position})'
-                        : emp.name,
-                    style: MenuItemButton.styleFrom(
-                      foregroundColor: itemTextColor,
-                      textStyle: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
+                  child: DropdownMenu<String>(
+                    key: ValueKey(
+                      'emp_dropdown_${activeId}_${uniqueSubordinates.length}_${provider.currentLanguage}',
+                    ),
+                    initialSelection: activeId,
+                    enableFilter: true,
+                    enableSearch: true,
+                    menuHeight: 380,
+                    expandedInsets: EdgeInsets.zero,
+                    trailingIcon: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: mutedTextColor,
+                    ),
+                    selectedTrailingIcon: Icon(
+                      Icons.keyboard_arrow_up_rounded,
+                      size: 20,
+                      color: tealAccent,
+                    ),
+                    menuStyle: MenuStyle(
+                      backgroundColor: WidgetStateProperty.all(menuBgColor),
+                      surfaceTintColor:
+                          WidgetStateProperty.all(Colors.transparent),
+                      elevation: WidgetStateProperty.all(12),
+                      shadowColor: WidgetStateProperty.all(
+                        Colors.black.withValues(alpha: isDark ? 0.45 : 0.14),
+                      ),
+                      padding: WidgetStateProperty.all(
+                        const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+                      ),
+                      minimumSize: WidgetStateProperty.all(Size(menuWidth, 0)),
+                      maximumSize:
+                          WidgetStateProperty.all(Size(menuWidth, 380)),
+                      shape: WidgetStateProperty.all(
+                        RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          side: BorderSide(color: borderColor, width: 1),
+                        ),
                       ),
                     ),
-                  );
-                }).toList(),
-                onSelected: (val) {
-                  if (val != null) {
-                    if (_selectedEmployeeId != val) {
-                      setState(() {
-                        _selectedEmployeeId = val;
-                        _selectedDate = null;
-                        _subordinateRecords = [];
-                        _subordinateRequests = [];
-                      });
-                      _loadSubordinateRecords(provider, val);
-                    } else if (_subordinateRecords.isEmpty) {
-                      _loadSubordinateRecords(provider, val);
-                    }
-                  }
-                },
+                    inputDecorationTheme: const InputDecorationTheme(
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(vertical: 10),
+                    ),
+                    textStyle: TextStyle(
+                      color: itemTextColor,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      fontFamily: activeFontFamily,
+                      fontFamilyFallback: fontFallback,
+                    ),
+                    filterCallback: (entries, filter) {
+                      final q = filter.trim().toLowerCase();
+                      if (q.isEmpty) return entries;
+                      return entries.where((entry) {
+                        final emp = empById[entry.value];
+                        if (emp == null) {
+                          return entry.label.toLowerCase().contains(q);
+                        }
+                        return emp.name.toLowerCase().contains(q) ||
+                            emp.id.toLowerCase().contains(q) ||
+                            emp.position.toLowerCase().contains(q);
+                      }).toList();
+                    },
+                    dropdownMenuEntries: uniqueSubordinates.map((emp) {
+                      final isSelected = emp.id == activeId;
+                      final hasCode = emp.id.trim().isNotEmpty;
+                      final hasPos = emp.position.trim().isNotEmpty;
+
+                      return DropdownMenuEntry<String>(
+                        value: emp.id,
+                        label: hasCode ? '${emp.name}  #${emp.id}' : emp.name,
+                        style: ButtonStyle(
+                          minimumSize: WidgetStateProperty.all(
+                            const Size(0, 50),
+                          ),
+                          padding: WidgetStateProperty.all(
+                            const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                          ),
+                          shape: WidgetStateProperty.all(
+                            RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          backgroundColor:
+                              WidgetStateProperty.resolveWith((states) {
+                            if (isSelected) return selectedBg;
+                            if (states.contains(WidgetState.hovered) ||
+                                states.contains(WidgetState.focused)) {
+                              return hoverBg;
+                            }
+                            return Colors.transparent;
+                          }),
+                          foregroundColor:
+                              WidgetStateProperty.all(itemTextColor),
+                          textStyle: WidgetStateProperty.all(
+                            TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              fontFamily: activeFontFamily,
+                              fontFamilyFallback: fontFallback,
+                            ),
+                          ),
+                        ),
+                        labelWidget: SizedBox(
+                          width: menuWidth - 40,
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 32,
+                                height: 32,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  gradient: isSelected
+                                      ? LinearGradient(
+                                          colors: isDark
+                                              ? const [
+                                                  Color(0xFF00F0D8),
+                                                  Color(0xFF00CBB4),
+                                                ]
+                                              : const [
+                                                  Color(0xFF00E5CE),
+                                                  Color(0xFF00BFA5),
+                                                ],
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        )
+                                      : null,
+                                  color: isSelected
+                                      ? null
+                                      : tealAccent.withValues(
+                                          alpha: isDark ? 0.14 : 0.1,
+                                        ),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  initialOf(emp.name),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    fontFamily: activeFontFamily,
+                                    fontFamilyFallback: fontFallback,
+                                    color: isSelected
+                                        ? const Color(0xFF0A2342)
+                                        : tealAccent,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            emp.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: isSelected
+                                                  ? FontWeight.w800
+                                                  : FontWeight.w600,
+                                              fontFamily: activeFontFamily,
+                                              fontFamilyFallback: fontFallback,
+                                              color: isSelected
+                                                  ? (isDark
+                                                      ? const Color(0xFF00F0D8)
+                                                      : const Color(0xFF00695C))
+                                                  : itemTextColor,
+                                            ),
+                                          ),
+                                        ),
+                                        if (hasCode) ...[
+                                          const SizedBox(width: 6),
+                                          Directionality(
+                                            textDirection: TextDirection.ltr,
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 6,
+                                                vertical: 1.5,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: isSelected
+                                                    ? tealAccent.withValues(
+                                                        alpha: isDark
+                                                            ? 0.22
+                                                            : 0.16,
+                                                      )
+                                                    : (isDark
+                                                        ? Colors.white
+                                                            .withValues(
+                                                            alpha: 0.08,
+                                                          )
+                                                        : const Color(
+                                                            0xFFF1F5F9,
+                                                          )),
+                                                borderRadius:
+                                                    BorderRadius.circular(50),
+                                                border: Border.all(
+                                                  color: isSelected
+                                                      ? tealAccent.withValues(
+                                                          alpha: 0.4,
+                                                        )
+                                                      : borderColor,
+                                                  width: 0.8,
+                                                ),
+                                              ),
+                                              child: Text(
+                                                '#${emp.id}',
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  fontFeatures: const [
+                                                    FontFeature.tabularFigures()
+                                                  ],
+                                                  color: isSelected
+                                                      ? tealAccent
+                                                      : mutedTextColor,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    if (hasPos) ...[
+                                      const SizedBox(height: 1),
+                                      Text(
+                                        emp.position,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w500,
+                                          fontFamily: activeFontFamily,
+                                          fontFamilyFallback: fontFallback,
+                                          color: mutedTextColor,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              if (isSelected) ...[
+                                const SizedBox(width: 6),
+                                Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 17,
+                                  color: tealAccent,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                    onSelected: (val) {
+                      if (val != null) {
+                        if (_selectedEmployeeId != val) {
+                          setState(() {
+                            _selectedEmployeeId = val;
+                            _selectedDate = null;
+                            _subordinateRecords = [];
+                            _subordinateRequests = [];
+                          });
+                          _loadSubordinateRecords(provider, val);
+                        } else if (_subordinateRecords.isEmpty) {
+                          _loadSubordinateRecords(provider, val);
+                        }
+                      }
+                    },
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
