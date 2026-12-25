@@ -936,7 +936,8 @@ class _HrEmployeeInfoReportTabState extends State<HrEmployeeInfoReportTab> {
             value: items.any((i) => i.value == value) ? value : 'all',
             isDense: true,
             dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-            style: TextStyle(
+            style: (Theme.of(context).textTheme.bodyMedium ?? const TextStyle())
+                .copyWith(
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
               color: isDark ? Colors.white : const Color(0xFF0F172A),

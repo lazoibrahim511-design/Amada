@@ -1331,6 +1331,8 @@ class TranslationKeys {
       'kpi_cycle_monthly': 'Monthly',
       'kpi_cycle_quarterly': 'Quarterly',
       'kpi_cycle_annual': 'Annual',
+      'all_departments': 'All Departments',
+      'no_data': 'No data available',
     },
     'ar': {
       'app_title': 'أمادا',
@@ -2663,6 +2665,8 @@ class TranslationKeys {
       'kpi_cycle_monthly': 'شهري',
       'kpi_cycle_quarterly': 'ربع سنوي',
       'kpi_cycle_annual': 'سنوي',
+      'all_departments': 'كل الأقسام',
+      'no_data': 'لا توجد بيانات',
     },
     'ku': {
       'app_title': 'ئامادا',
@@ -3995,6 +3999,8 @@ class TranslationKeys {
       'kpi_cycle_monthly': 'مانگانە',
       'kpi_cycle_quarterly': 'وەرزی (٣ مانگ)',
       'kpi_cycle_annual': 'ساڵانە',
+      'all_departments': 'هەموو بەشەکان',
+      'no_data': 'هیچ داتایەک نییە',
     }
   };
 }
