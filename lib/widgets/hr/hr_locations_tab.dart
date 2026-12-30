@@ -174,13 +174,7 @@ class _HrLocationsTabState extends State<HrLocationsTab> {
                     message: '${provider.translate('delete')} ${provider.translate('locations')}',
                     child: InkWell(
                       borderRadius: BorderRadius.circular(6),
-                      onTap: () {
-                        if (widget.onDelete != null) {
-                          widget.onDelete!(location.id);
-                        } else {
-                          _showDeleteConfirm(context, location.id, provider);
-                        }
-                      },
+                      onTap: () => _showDeleteConfirm(context, location, provider),
                       child: const Padding(
                         padding: EdgeInsets.all(5),
                         child: Icon(
@@ -339,13 +333,261 @@ class _HrLocationsTabState extends State<HrLocationsTab> {
     );
   }
 
-  void _showDeleteConfirm(BuildContext context, String id, AttendanceProvider provider) {
+  void _showDeleteConfirm(
+    BuildContext context,
+    WorkLocation location,
+    AttendanceProvider provider,
+  ) {
+    final now = DateTime.now();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final locCompany = location.companyCode.trim().toLowerCase();
+
+    // 1. Check active policy groups explicitly assigned to this location
+    final assignedGroups = provider.groups
+        .where((g) => location.groupIds.contains(g.id))
+        .toList();
+    final assignedGroupIds = assignedGroups.map((g) => g.id).toSet();
+
+    // Active (non-disabled, non-resigned) employees in this location's company
+    final companyActiveEmployees = provider.employees.where((emp) {
+      if (emp.disabled || emp.isResignedAsOf(now)) return false;
+      final empComp = emp.companyCode.trim().toLowerCase();
+      return empComp == locCompany ||
+          (empComp.isEmpty && (locCompany.isEmpty || locCompany == 'amada'));
+    }).toList();
+
+    final groupAffectedEmployees = assignedGroupIds.isEmpty
+        ? <CompanyEmployee>[]
+        : companyActiveEmployees.where((emp) {
+            final currentGroupId =
+                provider.getGroupIdForDate(emp, now) ?? emp.groupId;
+            return currentGroupId != null &&
+                assignedGroupIds.contains(currentGroupId);
+          }).toList();
+
+    // 2. Check if deleting this location would leave any active employee who currently
+    //    clocks in here with ZERO allowed clock-in zones
+    final companyLocs = provider.locations.where((l) {
+      final c = l.companyCode.trim().toLowerCase();
+      return c == locCompany ||
+          (locCompany.isEmpty && (c.isEmpty || c == 'amada'));
+    }).toList();
+    final remainingLocs = companyLocs.where((l) => l.id != location.id).toList();
+    final remainingHasGroups = remainingLocs.any((l) => l.groupIds.isNotEmpty);
+
+    bool hasRemainingZone(CompanyEmployee emp) {
+      if (emp.structureId != null) {
+        final struct = provider.structures
+            .where((s) => s.id == emp.structureId)
+            .firstOrNull;
+        if (struct != null &&
+            struct.latitude != null &&
+            struct.longitude != null &&
+            struct.radius != null) {
+          return true;
+        }
+      }
+      final gId = provider.getGroupIdForDate(emp, now) ?? emp.groupId;
+      for (final loc in remainingLocs) {
+        if (gId != null && gId.isNotEmpty) {
+          if (loc.groupIds.contains(gId) ||
+              (!remainingHasGroups && loc.groupIds.isEmpty)) {
+            return true;
+          }
+        } else {
+          if (!remainingHasGroups || loc.groupIds.isEmpty) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    final employeesLosingLastZone = <CompanyEmployee>[];
+    for (final emp in companyActiveEmployees) {
+      final currentZones = provider.getAllowedZones(emp);
+      final usesThisLocation = currentZones.any((z) => z['id'] == location.id);
+      if (usesThisLocation && !hasRemainingZone(emp)) {
+        employeesLosingLastZone.add(emp);
+      }
+    }
+
+    // 3. Informational check: structures that copied this location name as a preset
+    //    (coordinates are copied directly onto OrgStructure so deleting is safe)
+    final normLocName = location.name.trim().toLowerCase();
+    final copiedPresetStructures = normLocName.isEmpty
+        ? <OrgStructure>[]
+        : provider.structures
+            .where((s) => s.location.trim().toLowerCase() == normLocName)
+            .toList();
+
+    final isBlocked =
+        assignedGroups.isNotEmpty || employeesLosingLastZone.isNotEmpty;
+
+    if (isBlocked) {
+      final affectedCount = assignedGroups.isNotEmpty
+          ? groupAffectedEmployees.length
+          : employeesLosingLastZone.length;
+      showGlassDialog(
+        context: context,
+        title: provider.translate('loc_delete_title'),
+        subtitle: provider.translate('loc_delete_blocked_subtitle'),
+        icon: Icons.warning_amber_rounded,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEF4444).withValues(alpha: isDark ? 0.14 : 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: const Color(0xFFEF4444).withValues(alpha: 0.3),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    assignedGroups.isNotEmpty
+                        ? provider.translate('loc_delete_blocked_groups_msg')
+                        : provider
+                            .translate('loc_delete_blocked_last_zone_msg')
+                            .replaceAll('{count}', '${employeesLosingLastZone.length}'),
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.45,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                  ),
+                  if (assignedGroups.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: assignedGroups.map((g) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEF4444).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(50),
+                            border: Border.all(
+                              color: const Color(0xFFEF4444).withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: Text(
+                            g.name,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFEF4444),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                  if (affectedCount > 0) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.people_outline_rounded,
+                          size: 16,
+                          color: Color(0xFFEF4444),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            provider
+                                .translate('loc_affected_employees')
+                                .replaceAll('{count}', '$affectedCount'),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFEF4444),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          NeuButton(
+            label: provider.translate('close'),
+            variant: NeuButtonVariant.whitePill,
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            onPressed: () => Navigator.pop(context),
+          ),
+        ],
+      );
+      return;
+    }
+
     showGlassDialog(
       context: context,
-      title: '${provider.translate('delete')} ${provider.translate('locations')}',
+      title: provider.translate('loc_delete_title'),
       subtitle: provider.translate('delete_confirm_title'),
       icon: Icons.delete_outline,
-      content: Text(provider.translate('delete_confirm_desc')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            provider
+                .translate('loc_delete_confirm_msg')
+                .replaceAll('{name}', location.name),
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.45,
+              color: isDark ? Colors.white : const Color(0xFF0F172A),
+            ),
+          ),
+          if (copiedPresetStructures.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0284C7).withValues(alpha: isDark ? 0.14 : 0.08),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: const Color(0xFF0284C7).withValues(alpha: 0.25),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    size: 17,
+                    color: Color(0xFF0284C7),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      provider
+                          .translate('loc_structure_preset_note')
+                          .replaceAll('{count}', '${copiedPresetStructures.length}'),
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: isDark ? Colors.white70 : const Color(0xFF334155),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
@@ -357,8 +599,21 @@ class _HrLocationsTabState extends State<HrLocationsTab> {
           height: 36,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           onPressed: () {
-            provider.deleteLocation(id);
             Navigator.pop(context);
+            if (widget.onDelete != null) {
+              widget.onDelete!(location.id);
+            } else {
+              provider.deleteLocation(location.id);
+            }
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  provider
+                      .translate('loc_deleted_success')
+                      .replaceAll('{name}', location.name),
+                ),
+              ),
+            );
           },
         ),
       ],
