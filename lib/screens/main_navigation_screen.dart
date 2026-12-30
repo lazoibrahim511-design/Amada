@@ -31,6 +31,7 @@ class MainNavigationScreen extends StatefulWidget {
 
 class MainNavigationScreenState extends State<MainNavigationScreen> {
   late int _selectedIndex;
+  HrTab _activeHrTab = HrTab.structures;
   late final PageController _pageController;
   bool _isPageAnimating = false;
 
@@ -43,11 +44,85 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
   late final List<Widget?> _builtPages;
   final Set<int> _loadedTabIndices = {};
 
+  static const int _sharedHrSlotIndex = 5;
+
+  static HrTab? _hrTabForNavIndex(int index) {
+    switch (index) {
+      case 5:
+        return HrTab.structures;
+      case 6:
+        return HrTab.shifts;
+      case 7:
+        return HrTab.groups;
+      case 9:
+        return HrTab.holidays;
+      case 10:
+        return HrTab.locations;
+      case 11:
+        return HrTab.payroll;
+      case 12:
+        return HrTab.dailyReport;
+      case 14:
+        return HrTab.device;
+      case 15:
+        return HrTab.periodicReport;
+      case 17:
+        return HrTab.employeeInfoReport;
+      case 18:
+        return HrTab.kpiDashboard;
+      case 19:
+        return HrTab.employees;
+      default:
+        return null;
+    }
+  }
+
+  static int _navIndexForHrTab(HrTab tab) {
+    switch (tab) {
+      case HrTab.structures:
+        return 5;
+      case HrTab.shifts:
+        return 6;
+      case HrTab.groups:
+        return 7;
+      case HrTab.employees:
+        return 19;
+      case HrTab.systemUsers:
+        return 8;
+      case HrTab.approvals:
+        return 13;
+      case HrTab.holidays:
+        return 9;
+      case HrTab.locations:
+        return 10;
+      case HrTab.payroll:
+        return 11;
+      case HrTab.dailyReport:
+        return 12;
+      case HrTab.periodicReport:
+        return 15;
+      case HrTab.employeeInfoReport:
+        return 17;
+      case HrTab.kpiDashboard:
+        return 18;
+      case HrTab.device:
+        return 14;
+    }
+  }
+
+  int _resolveStackIndex(int navIndex) {
+    return _hrTabForNavIndex(navIndex) != null ? _sharedHrSlotIndex : navIndex;
+  }
+
   @override
   void initState() {
     super.initState();
     _selectedIndex = widget.initialTab;
-    _loadedTabIndices.add(_selectedIndex);
+    final initHrTab = _hrTabForNavIndex(_selectedIndex);
+    if (initHrTab != null) {
+      _activeHrTab = initHrTab;
+    }
+    _loadedTabIndices.add(_resolveStackIndex(_selectedIndex));
     _pageController = PageController(
       initialPage: widget.initialTab.clamp(0, 4),
     );
@@ -57,41 +132,96 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
       () => const HistoryScreen(),
       () => const PayrollScreen(),
       () => const RequestsScreen(),
-      // HR Tabs Embedded
-      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.structures),
-      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.shifts),
-      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.groups),
+      // Single shared embedded HR shell (slot 5) preserves all HR tab states across Home/History/HR switches
+      () => HrManagementScreen(
+            isEmbedded: true,
+            selectedTab: _activeHrTab,
+            onTabChanged: (tab) {
+              if (!mounted) return;
+              final mapped = _navIndexForHrTab(tab);
+              if (_activeHrTab != tab || _selectedIndex != mapped) {
+                setState(() {
+                  _activeHrTab = tab;
+                  _selectedIndex = mapped;
+                });
+              }
+            },
+          ),
+      () => const SizedBox.shrink(), // slot 6 -> routed to shared HR slot 5
+      () => const SizedBox.shrink(), // slot 7 -> routed to shared HR slot 5
       () => const UserManagementScreen(isEmbedded: true),
-      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.holidays),
-      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.locations),
-      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.payroll),
-      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.dailyReport),
+      () => const SizedBox.shrink(), // slot 9 -> routed to shared HR slot 5
+      () => const SizedBox.shrink(), // slot 10 -> routed to shared HR slot 5
+      () => const SizedBox.shrink(), // slot 11 -> routed to shared HR slot 5
+      () => const SizedBox.shrink(), // slot 12 -> routed to shared HR slot 5
       () => const RequestsScreen(initialSubordinateTab: true), // index 13: Approvals
-      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.device), // index 14: Device (ZKTeco)
-      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.periodicReport), // index 15: Periodic Report
+      () => const SizedBox.shrink(), // slot 14 -> routed to shared HR slot 5
+      () => const SizedBox.shrink(), // slot 15 -> routed to shared HR slot 5
       () => const AiAssistantScreen(isEmbedded: true), // index 16: AI Assistant
-      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.employeeInfoReport), // index 17: Employee Info Report
-      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.kpiDashboard), // index 18: HR KPI Dashboard (Web/Windows)
-      () => const HrManagementScreen(isEmbedded: true, initialTab: HrTab.employees), // index 19: Employees
+      () => const SizedBox.shrink(), // slot 17 -> routed to shared HR slot 5
+      () => const SizedBox.shrink(), // slot 18 -> routed to shared HR slot 5
+      () => const SizedBox.shrink(), // slot 19 -> routed to shared HR slot 5
     ];
     _builtPages = List<Widget?>.filled(_pageBuilders.length, null);
   }
 
   /// Lazily instantiates a tab widget on first visit while keeping its state once loaded.
   Widget _getOrCreatePage(int index) {
-    if (index < 0 || index >= _pageBuilders.length) {
+    final slot = _resolveStackIndex(index);
+    if (slot < 0 || slot >= _pageBuilders.length) {
       return const SizedBox.shrink();
     }
-    _loadedTabIndices.add(index);
-    return _builtPages[index] ??= _pageBuilders[index]();
+    _loadedTabIndices.add(slot);
+    if (slot == _sharedHrSlotIndex) {
+      // Rebuild shell wrapper so selectedTab propagates via didUpdateWidget while preserving State
+      return HrManagementScreen(
+        key: const ValueKey('shared_embedded_hr_shell'),
+        isEmbedded: true,
+        selectedTab: _activeHrTab,
+        onTabChanged: (tab) {
+          if (!mounted) return;
+          final mapped = _navIndexForHrTab(tab);
+          if (_activeHrTab != tab || _selectedIndex != mapped) {
+            setState(() {
+              _activeHrTab = tab;
+              _selectedIndex = mapped;
+            });
+          }
+        },
+      );
+    }
+    return _builtPages[slot] ??= _pageBuilders[slot]();
   }
 
   /// Returns placeholder widgets for unvisited tabs so startup only mounts the active screen.
-  List<Widget> _buildLazyIndexedChildren() {
-    _loadedTabIndices.add(_selectedIndex);
+  List<Widget> _buildLazyIndexedChildren({bool secondaryOnly = false}) {
+    final activeSlot = _resolveStackIndex(_selectedIndex);
+    if (!secondaryOnly || activeSlot >= 5) {
+      _loadedTabIndices.add(activeSlot);
+    }
     return List<Widget>.generate(_pageBuilders.length, (i) {
+      if (secondaryOnly && i < 5) {
+        return const SizedBox.shrink();
+      }
       if (!_loadedTabIndices.contains(i)) {
         return const SizedBox.shrink();
+      }
+      if (i == _sharedHrSlotIndex) {
+        return HrManagementScreen(
+          key: const ValueKey('shared_embedded_hr_shell'),
+          isEmbedded: true,
+          selectedTab: _activeHrTab,
+          onTabChanged: (tab) {
+            if (!mounted) return;
+            final mapped = _navIndexForHrTab(tab);
+            if (_activeHrTab != tab || _selectedIndex != mapped) {
+              setState(() {
+                _activeHrTab = tab;
+                _selectedIndex = mapped;
+              });
+            }
+          },
+        );
       }
       return _builtPages[i] ??= _pageBuilders[i]();
     });
@@ -106,9 +236,13 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
   void onTabSelected(int index) async {
     final provider = Provider.of<AttendanceProvider>(context, listen: false);
     final safeIndex = _isTabAllowed(index, provider) ? index : 0;
+    final hrTab = _hrTabForNavIndex(safeIndex);
     setState(() {
       _selectedIndex = safeIndex;
-      _loadedTabIndices.add(safeIndex);
+      if (hrTab != null) {
+        _activeHrTab = hrTab;
+      }
+      _loadedTabIndices.add(_resolveStackIndex(safeIndex));
     });
 
     if (!isWebOrDesktopPlatform && _pageController.hasClients && safeIndex < 5) {
@@ -266,6 +400,10 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
             builder: (context, constraints) {
               final isDesktop = isWebOrDesktopPlatform || constraints.maxWidth >= 800;
               final isMobileApp = !isDesktop;
+              final showingMobilePageView = isMobileApp &&
+                  _selectedIndex < 5 &&
+                  visibleMobileTabs.contains(_selectedIndex);
+              final secondaryStackIndex = _resolveStackIndex(_selectedIndex);
 
               // Ensure PageView stays synchronized if returning from embedded desktop tabs
               if (isMobileApp && _selectedIndex < 5) {
@@ -292,7 +430,7 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                           Expanded(
                             child: _isTabAllowed(_selectedIndex, provider)
                                 ? IndexedStack(
-                                    index: _selectedIndex,
+                                    index: secondaryStackIndex,
                                     children: _buildLazyIndexedChildren(),
                                   )
                                 : _buildModuleDisabledView(provider, isDark),
@@ -300,40 +438,55 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                         ],
                       ),
                     )
-                  else if (isMobileApp && _selectedIndex < 5 && visibleMobileTabs.contains(_selectedIndex))
-                    // Fluid, interactive swipable PageView only in mobile app
-                    SafeArea(
-                      bottom: false,
-                      child: PageView(
-                        controller: _pageController,
-                        physics: const BouncingScrollPhysics(),
-                        onPageChanged: (pagePos) {
-                          if (!_isPageAnimating && pagePos >= 0 && pagePos < visibleMobileTabs.length) {
-                            final tabIndex = visibleMobileTabs[pagePos];
-                            if (_selectedIndex != tabIndex) {
-                              setState(() {
-                                _selectedIndex = tabIndex;
-                                _loadedTabIndices.add(tabIndex);
-                              });
-                            }
-                          }
-                        },
-                        children: visibleMobileTabs
-                            .map((tabIdx) => _KeepAlivePage(child: _getOrCreatePage(tabIdx)))
-                            .toList(),
+                  else ...[
+                    // Keep visited embedded HR / secondary tabs mounted offstage on mobile
+                    // without duplicating PageView tabs (0..4).
+                    if (_loadedTabIndices.any((i) => i >= 5))
+                      Offstage(
+                        offstage: showingMobilePageView,
+                        child: SafeArea(
+                          bottom: false,
+                          child: (showingMobilePageView ||
+                                  _isTabAllowed(_selectedIndex, provider))
+                              ? IndexedStack(
+                                  index: secondaryStackIndex >= 5
+                                      ? secondaryStackIndex
+                                      : _sharedHrSlotIndex,
+                                  children: _buildLazyIndexedChildren(
+                                    secondaryOnly: true,
+                                  ),
+                                )
+                              : _buildModuleDisabledView(provider, isDark),
+                        ),
                       ),
-                    )
-                  else
-                    // Fallback / Web mobile / Embedded HR tabs
-                    SafeArea(
-                      bottom: false,
-                      child: _isTabAllowed(_selectedIndex, provider)
-                          ? IndexedStack(
-                              index: _selectedIndex,
-                              children: _buildLazyIndexedChildren(),
-                            )
-                          : _buildModuleDisabledView(provider, isDark),
+                    Offstage(
+                      offstage: !showingMobilePageView,
+                      child: SafeArea(
+                        bottom: false,
+                        child: PageView(
+                          controller: _pageController,
+                          physics: const BouncingScrollPhysics(),
+                          onPageChanged: (pagePos) {
+                            if (!_isPageAnimating &&
+                                pagePos >= 0 &&
+                                pagePos < visibleMobileTabs.length) {
+                              final tabIndex = visibleMobileTabs[pagePos];
+                              if (_selectedIndex != tabIndex) {
+                                setState(() {
+                                  _selectedIndex = tabIndex;
+                                  _loadedTabIndices.add(tabIndex);
+                                });
+                              }
+                            }
+                          },
+                          children: visibleMobileTabs
+                              .map((tabIdx) =>
+                                  _KeepAlivePage(child: _getOrCreatePage(tabIdx)))
+                              .toList(),
+                        ),
+                      ),
                     ),
+                  ],
 
                   // Custom Glassmorphic Bottom Navigation Bar
                   if (!isDesktop)

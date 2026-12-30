@@ -51,6 +51,9 @@ class AttendanceProvider with ChangeNotifier {
   bool _pendingRecalc = false;
   final Set<String> _healedEmployeeIds = {};
   final Set<String> _fetchedHistoricalRanges = {};
+  final Set<String> _inFlightHistoricalRanges = {};
+  final List<({String companyCode, DateTime from, DateTime to})>
+      _fetchedHistoricalIntervals = [];
 
   void _scheduleBatchNotify({bool recalculate = false}) {
     if (recalculate) _pendingRecalc = true;
@@ -1105,29 +1108,51 @@ class AttendanceProvider with ChangeNotifier {
       return;
     }
 
+    final fromDay = DateTime(from.year, from.month, from.day);
+    final toDay = DateTime(to.year, to.month, to.day, 23, 59, 59);
     final filterCode = _currentCompanyCode == 'all'
         ? null
         : _currentCompanyCode;
+    final normCode = filterCode ?? 'all';
     final rangeKey =
-        '${filterCode ?? 'all'}|${from.year}-${from.month}-${from.day}_${to.year}-${to.month}-${to.day}';
-    if (_fetchedHistoricalRanges.contains(rangeKey)) {
+        '$normCode|${fromDay.year}-${fromDay.month}-${fromDay.day}_${toDay.year}-${toDay.month}-${toDay.day}';
+
+    if (_fetchedHistoricalRanges.contains(rangeKey) ||
+        _inFlightHistoricalRanges.contains(rangeKey)) {
       return;
     }
 
+    // Skip if an already-fetched interval fully covers [fromDay, toDay] for this company (or 'all')
+    final alreadyCovered = _fetchedHistoricalIntervals.any(
+      (interval) =>
+          (interval.companyCode == 'all' || interval.companyCode == normCode) &&
+          !fromDay.isBefore(interval.from) &&
+          !toDay.isAfter(interval.to),
+    );
+    if (alreadyCovered) {
+      return;
+    }
+
+    _inFlightHistoricalRanges.add(rangeKey);
     try {
       final historical = await _firebaseService.getRecordsForRange(
-        from: from,
-        to: to,
+        from: fromDay,
+        to: toDay,
         companyCode: filterCode,
       );
       _fetchedHistoricalRanges.add(rangeKey);
+      _fetchedHistoricalIntervals.add((
+        companyCode: normCode,
+        from: fromDay,
+        to: toDay,
+      ));
       if (historical.isNotEmpty) {
         _mergeCompanyRecords(historical);
         final affectsSelectedMonth =
-            !(to.isBefore(
+            !(toDay.isBefore(
                   DateTime(_selectedMonth.year, _selectedMonth.month, 1),
                 ) ||
-                from.isAfter(
+                fromDay.isAfter(
                   DateTime(
                     _selectedMonth.year,
                     _selectedMonth.month + 1,
@@ -1141,6 +1166,8 @@ class AttendanceProvider with ChangeNotifier {
       }
     } catch (e) {
       debugPrint('Error loading historical records: $e');
+    } finally {
+      _inFlightHistoricalRanges.remove(rangeKey);
     }
   }
 
@@ -1563,6 +1590,8 @@ class AttendanceProvider with ChangeNotifier {
       _kpiConfig = null;
       _kpiEvaluations.clear();
       _fetchedHistoricalRanges.clear();
+      _inFlightHistoricalRanges.clear();
+      _fetchedHistoricalIntervals.clear();
       _healedEmployeeIds.clear();
 
       await _loadPayrollClosuresFromPrefs();

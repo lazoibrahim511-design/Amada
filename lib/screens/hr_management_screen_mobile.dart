@@ -30,10 +30,14 @@ import 'supervisor_evaluation_screen.dart';
 
 class HrManagementScreenMobile extends StatefulWidget {
   final HrTab? initialTab;
+  final HrTab? selectedTab;
+  final ValueChanged<HrTab>? onTabChanged;
   final bool isEmbedded;
   const HrManagementScreenMobile({
     super.key,
     this.initialTab,
+    this.selectedTab,
+    this.onTabChanged,
     this.isEmbedded = false,
   });
 
@@ -43,15 +47,64 @@ class HrManagementScreenMobile extends StatefulWidget {
 
 class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
   late HrTab _activeTab;
-  String _searchQuery = '';
+  final Set<HrTab> _visitedTabs = {};
+  final Map<HrTab, String> _tabSearchQueries = {};
+  String _trackedCompanyCode = '';
   final TextEditingController _searchController = TextEditingController();
 
   StreamSubscription? _providerSub;
 
+  String get _searchQuery => _tabSearchQueries[_activeTab] ?? '';
+
+  void _setSearchQuery(String value) {
+    _tabSearchQueries[_activeTab] = value;
+  }
+
+  void _switchToTab(HrTab tab, {bool notifyParent = true}) {
+    if (_activeTab == tab && _visitedTabs.contains(tab)) return;
+    setState(() {
+      _activeTab = tab;
+      _visitedTabs.add(tab);
+      final q = _tabSearchQueries[tab] ?? '';
+      if (_searchController.text != q) {
+        _searchController.value = TextEditingValue(
+          text: q,
+          selection: TextSelection.collapsed(offset: q.length),
+        );
+      }
+    });
+    if (notifyParent) {
+      widget.onTabChanged?.call(tab);
+    }
+    if (tab == HrTab.dailyReport) {
+      _loadDailyReportData();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    _activeTab = widget.initialTab ?? HrTab.structures;
+    _activeTab = widget.selectedTab ?? widget.initialTab ?? HrTab.structures;
+    _visitedTabs.add(_activeTab);
+  }
+
+  @override
+  void didUpdateWidget(covariant HrManagementScreenMobile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final incoming = widget.selectedTab;
+    if (incoming != null &&
+        incoming != oldWidget.selectedTab &&
+        incoming != _activeTab) {
+      _activeTab = incoming;
+      _visitedTabs.add(incoming);
+      final q = _tabSearchQueries[incoming] ?? '';
+      if (_searchController.text != q) {
+        _searchController.value = TextEditingValue(
+          text: q,
+          selection: TextSelection.collapsed(offset: q.length),
+        );
+      }
+    }
   }
 
   Future<void> _loadDailyReportData() async {
@@ -102,6 +155,18 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
   Widget build(BuildContext context) {
     final provider = Provider.of<AttendanceProvider>(context);
 
+    final currentCompany = provider.currentCompanyCode;
+    if (_trackedCompanyCode.isEmpty) {
+      _trackedCompanyCode = currentCompany;
+    } else if (_trackedCompanyCode != currentCompany) {
+      _trackedCompanyCode = currentCompany;
+      _visitedTabs
+        ..clear()
+        ..add(_activeTab);
+      _tabSearchQueries.clear();
+      _searchController.clear();
+    }
+
     if (!provider.hasModule(moduleKeyForHrTab(_activeTab))) {
       final firstAllowed = HrTab.values
           .where((t) => t != HrTab.kpiDashboard && provider.hasModule(moduleKeyForHrTab(t)))
@@ -109,11 +174,7 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
       if (firstAllowed != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _activeTab != firstAllowed) {
-            setState(() {
-              _activeTab = firstAllowed;
-              _searchQuery = '';
-              _searchController.clear();
-            });
+            _switchToTab(firstAllowed);
           }
         });
       } else {
@@ -441,14 +502,7 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
                         child: InkWell(
                           onTap: () {
                             Navigator.pop(ctx);
-                            setState(() {
-                              _activeTab = item.$1;
-                              _searchQuery = '';
-                              _searchController.clear();
-                            });
-                            if (item.$1 == HrTab.dailyReport) {
-                              _loadDailyReportData();
-                            }
+                            _switchToTab(item.$1);
                           },
                           borderRadius: BorderRadius.circular(14),
                           child: Container(
@@ -515,18 +569,7 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
     final isActive = _activeTab == tab;
 
     return GestureDetector(
-      onTap: () {
-        setState(() {
-          if (_activeTab != tab) {
-            _activeTab = tab;
-            _searchQuery = '';
-            _searchController.clear();
-          }
-        });
-        if (tab == HrTab.dailyReport) {
-          _loadDailyReportData();
-        }
-      },
+      onTap: () => _switchToTab(tab),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -688,17 +731,17 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
                 ),
                 onChanged: (value) {
                   setState(() {
-                    _searchQuery = value;
+                    _setSearchQuery(value);
                   });
                 },
               ),
             ),
-            if (_searchController.text.isNotEmpty)
+            if (_searchQuery.isNotEmpty)
               GestureDetector(
                 onTap: () {
                   setState(() {
                     _searchController.clear();
-                    _searchQuery = '';
+                    _setSearchQuery('');
                   });
                 },
                 child: Icon(Icons.close_rounded, size: 18, color: hintColor),
@@ -759,7 +802,30 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
   }
 
   Widget _buildActiveList(AttendanceProvider provider) {
-    switch (_activeTab) {
+    _visitedTabs.add(_activeTab);
+    const orderedTabs = HrTab.values;
+    final activeIndex = orderedTabs.indexOf(_activeTab).clamp(0, orderedTabs.length - 1);
+
+    return IndexedStack(
+      index: activeIndex,
+      children: orderedTabs.map((tab) {
+        if (!_visitedTabs.contains(tab)) {
+          return const SizedBox.shrink();
+        }
+        return KeyedSubtree(
+          key: ValueKey('${_trackedCompanyCode}_${tab.name}'),
+          child: _buildTabContent(tab, provider, _tabSearchQueries[tab] ?? ''),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildTabContent(
+    HrTab tab,
+    AttendanceProvider provider,
+    String query,
+  ) {
+    switch (tab) {
       case HrTab.structures:
         return Column(
           children: [
@@ -767,7 +833,7 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
             const SizedBox(height: 16),
             Expanded(
               child: HrStructuresTab(
-                searchQuery: _searchQuery,
+                searchQuery: query,
                 onEdit: (structure) => _showAddEditDialog(structure: structure),
                 onDelete: (id) => provider.deleteStructure(id),
               ),
@@ -781,7 +847,7 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
             const SizedBox(height: 16),
             Expanded(
               child: HrShiftsTab(
-                searchQuery: _searchQuery,
+                searchQuery: query,
                 onEdit: (shift) => _showAddEditDialog(shift: shift),
                 onDelete: (id) => provider.deleteShift(id),
               ),
@@ -795,7 +861,7 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
             const SizedBox(height: 16),
             Expanded(
               child: HrGroupsTab(
-                searchQuery: _searchQuery,
+                searchQuery: query,
                 onEdit: (group) => _showAddEditDialog(group: group),
                 onDelete: (id) => provider.deleteGroup(id),
               ),
@@ -804,7 +870,7 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
         );
       case HrTab.employees:
         return HrEmployeesTab(
-          searchQuery: _searchQuery,
+          searchQuery: query,
           onEdit: (employee) => HrEmployeesTab.showEmployeeFormDialog(
             context: context,
             provider: provider,
@@ -818,7 +884,7 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
             const SizedBox(height: 16),
             Expanded(
               child: HrHolidaysTab(
-                searchQuery: _searchQuery,
+                searchQuery: query,
                 onEdit: (holiday) => _showAddEditDialog(holiday: holiday),
                 onDelete: (id) => provider.deleteHoliday(id),
               ),
@@ -832,7 +898,7 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
             const SizedBox(height: 16),
             Expanded(
               child: HrLocationsTab(
-                searchQuery: _searchQuery,
+                searchQuery: query,
                 onEdit: (location) => _showAddEditDialog(location: location),
                 onDelete: (id) => provider.deleteLocation(id),
               ),
@@ -843,11 +909,11 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
         if (provider.employees.isEmpty) return _buildEmptyState('employees');
         return _buildPayrollList(provider);
       case HrTab.dailyReport:
-        return HrDailyReportTab(searchQuery: _searchQuery);
+        return HrDailyReportTab(searchQuery: query);
       case HrTab.periodicReport:
-        return HrPeriodicReportTab(searchQuery: _searchQuery);
+        return HrPeriodicReportTab(searchQuery: query);
       case HrTab.employeeInfoReport:
-        return HrEmployeeInfoReportTab(searchQuery: _searchQuery);
+        return HrEmployeeInfoReportTab(searchQuery: query);
       case HrTab.kpiDashboard:
         // Mobile intentionally stays lean: show Supervisor Evaluation instead of heavy HR KPI dashboard.
         return const SupervisorEvaluationScreen();
@@ -860,7 +926,7 @@ class _HrManagementScreenMobileState extends State<HrManagementScreenMobile> {
             const SizedBox(height: 16),
             Expanded(
               child: SystemUsersTab(
-                searchQuery: _searchQuery,
+                searchQuery: query,
               ),
             ),
           ],

@@ -57,11 +57,15 @@ String moduleKeyForHrTab(HrTab tab) {
 
 class HrManagementScreen extends StatelessWidget {
   final HrTab? initialTab;
+  final HrTab? selectedTab;
+  final ValueChanged<HrTab>? onTabChanged;
   final bool isEmbedded;
 
   const HrManagementScreen({
     super.key,
     this.initialTab,
+    this.selectedTab,
+    this.onTabChanged,
     this.isEmbedded = false,
   });
 
@@ -70,11 +74,15 @@ class HrManagementScreen extends StatelessWidget {
     if (isWebOrDesktopLayout(context)) {
       return HrManagementScreenWeb(
         initialTab: initialTab,
+        selectedTab: selectedTab,
+        onTabChanged: onTabChanged,
         isEmbedded: isEmbedded,
       );
     } else {
       return HrManagementScreenMobile(
         initialTab: initialTab,
+        selectedTab: selectedTab,
+        onTabChanged: onTabChanged,
         isEmbedded: isEmbedded,
       );
     }
