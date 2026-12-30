@@ -3,7 +3,7 @@ import 'dart:io' show File;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:image_picker/image_picker.dart';
 import 'package:image/image.dart' as img;
 import 'package:file_picker/file_picker.dart';
@@ -59,16 +59,90 @@ class HrEmployeesTab extends StatefulWidget {
 
 class _HrEmployeesTabState extends State<HrEmployeesTab> {
   String _selectedRoleFilter = 'all';
-  String _selectedStatusFilter = 'all';
+  String _selectedStatusFilter = 'active';
   String _selectedStructureFilter = 'all';
+
+  static const Color _tealLight = Color(0xFF00BFA5);
+  static const Color _tealDark = Color(0xFF00E5CE);
+  static const Color _activeDarkText = Color(0xFF0A2342);
+  static const Color _idBlue = Color(0xFF2E65FF);
+  static const Color _resignedAmber = Color(0xFFD97706);
+  static const Color _suspendedRed = Color(0xFFEF4444);
+
+  Color _roleColor(String role) {
+    final r = role.toLowerCase().trim();
+    if (r == 'hr' || r == 'admin') return const Color(0xFF8B5CF6);
+    if (r == 'supervisor') return const Color(0xFF2563EB);
+    return const Color(0xFF10B981);
+  }
+
+  String _roleLabel(AttendanceProvider provider, String role) {
+    final r = role.toLowerCase().trim();
+    if (r == 'hr' || r == 'admin') return provider.translate('hr_admin_role');
+    if (r == 'supervisor') return provider.translate('supervisor_role');
+    return provider.translate('employee_role');
+  }
+
+  bool _hasActiveFilters() =>
+      _selectedStatusFilter != 'active' ||
+      _selectedRoleFilter != 'all' ||
+      _selectedStructureFilter != 'all';
+
+  void _resetFilters() {
+    setState(() {
+      _selectedStatusFilter = 'active';
+      _selectedRoleFilter = 'all';
+      _selectedStructureFilter = 'all';
+    });
+  }
+
+  void _toggleEmployeeStatus(
+    BuildContext context,
+    AttendanceProvider provider,
+    CompanyEmployee employee,
+  ) {
+    final updated = employee.copyWith(disabled: !employee.disabled);
+    provider.updateEmployee(updated);
+    final msgKey =
+        employee.disabled ? 'emp_status_activated' : 'emp_status_suspended';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          provider.translate(msgKey).replaceAll('{name}', employee.name),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<AttendanceProvider>(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final allEmployees = provider.employees;
+    final now = DateTime.now();
 
-    // Filter employees based on search query and selected dropdown filters
+    // Status bucket counts (mutually exclusive so Active + Resigned + Suspended == Total)
+    int activeCount = 0;
+    int resignedCount = 0;
+    int suspendedCount = 0;
+    int activeFaceVerifiedCount = 0;
+
+    for (final emp in allEmployees) {
+      final isResignedNow = emp.isResignedAsOf(now);
+      if (isResignedNow) {
+        resignedCount++;
+      } else if (emp.disabled) {
+        suspendedCount++;
+      } else {
+        activeCount++;
+        if (emp.faceEmbedding != null && emp.faceEmbedding!.isNotEmpty) {
+          activeFaceVerifiedCount++;
+        }
+      }
+    }
+    final totalCount = allEmployees.length;
+
+    // Filter employees based on search query and selected filters
     final filteredEmployees = allEmployees.where((emp) {
       // 1. Search Query Filter
       final query = widget.searchQuery.trim().toLowerCase();
@@ -82,12 +156,16 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
       final matchesRole = _selectedRoleFilter == 'all' ||
           emp.role.toLowerCase() == _selectedRoleFilter.toLowerCase();
 
-      // 3. Status Filter
-      final isResignedNow = emp.isResignedAsOf(DateTime.now());
+      // 3. Status Filter (defaults to 'active' — currently working employees only)
+      final isResignedNow = emp.isResignedAsOf(now);
       final matchesStatus = _selectedStatusFilter == 'all' ||
-          (_selectedStatusFilter == 'active' && !emp.disabled && !isResignedNow) ||
-          (_selectedStatusFilter == 'resigned' && emp.hasEndDate) ||
-          (_selectedStatusFilter == 'disabled' && emp.disabled);
+          (_selectedStatusFilter == 'active' &&
+              !emp.disabled &&
+              !isResignedNow) ||
+          (_selectedStatusFilter == 'resigned' && isResignedNow) ||
+          (_selectedStatusFilter == 'disabled' &&
+              emp.disabled &&
+              !isResignedNow);
 
       // 4. Structure Filter
       final matchesStructure = _selectedStructureFilter == 'all' ||
@@ -97,16 +175,7 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
     }).toList()
       ..sort(CompanyEmployee.compareById);
 
-    // System KPI Stats
-    final totalCount = allEmployees.length;
-    final activeCount = allEmployees
-        .where((e) => !e.disabled && !e.isResignedAsOf(DateTime.now()))
-        .length;
-    final hrCount = allEmployees.where((e) => e.role == 'hr' || e.role == 'admin').length;
-    final supervisorCount = allEmployees.where((e) => e.role == 'supervisor').length;
-    final faceVerifiedCount = allEmployees.where((e) => e.faceEmbedding != null).length;
-
-    final cardBg = isDark ? const Color(0xFF141E30) : Colors.white;
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
     final borderColor = isDark
         ? Colors.white.withValues(alpha: 0.08)
         : const Color(0xFFE2E8F0);
@@ -114,49 +183,85 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(isWide ? 20 : 12, 8, isWide ? 20 : 12, 20),
+      padding: EdgeInsets.fromLTRB(isWide ? 20 : 12, 4, isWide ? 20 : 12, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Unified Executive Toolbar Card (filters + KPI chips matching KPI & Employee Info Report)
+          // 1. Unified Executive Controls Toolbar Card (matching History & Payroll)
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: cardBg,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(20),
               border: Border.all(color: borderColor),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildFilterToolbar(context, provider, isDark),
-                const SizedBox(height: 10),
-                _buildUserSummaryKPI(
-                  context: context,
-                  provider: provider,
-                  isDark: isDark,
-                  total: totalCount,
-                  active: activeCount,
-                  hrAdmins: hrCount,
-                  supervisors: supervisorCount,
-                  faceVerified: faceVerifiedCount,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.04),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
                 ),
               ],
+            ),
+            child: _buildFilterToolbar(
+              context: context,
+              provider: provider,
+              isDark: isDark,
+              activeCount: activeCount,
+              resignedCount: resignedCount,
+              suspendedCount: suspendedCount,
+              totalCount: totalCount,
             ),
           ),
           const SizedBox(height: 12),
 
-          // 3. User Cards Grid or Empty State
+          // 2. KPI Summary Cards Strip (clickable to jump to status filters)
+          _buildUserSummaryKPI(
+            context: context,
+            provider: provider,
+            isDark: isDark,
+            activeCount: activeCount,
+            resignedCount: resignedCount,
+            suspendedCount: suspendedCount,
+            activeFaceVerified: activeFaceVerifiedCount,
+          ),
+          const SizedBox(height: 14),
+
+          // 3. Employees Table (Desktop) or Cards List (Mobile) or Empty State
           if (filteredEmployees.isEmpty)
-            _buildEmptyState(context, isDark)
+            _buildEmptyState(context, provider, isDark)
           else
             LayoutBuilder(
               builder: (context, constraints) {
                 final isMobile = constraints.maxWidth < 768;
                 if (isMobile) {
-                  return _buildMobileEmployeesList(context, filteredEmployees, provider, isDark);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildMobileEmployeesList(
+                        context,
+                        filteredEmployees,
+                        provider,
+                        isDark,
+                        now,
+                      ),
+                      const SizedBox(height: 10),
+                      _buildFooterSummary(
+                        provider,
+                        isDark,
+                        filteredEmployees.length,
+                        totalCount,
+                      ),
+                    ],
+                  );
                 }
-                return _buildEmployeesTable(context, filteredEmployees, provider, isDark);
+                return _buildEmployeesTable(
+                  context,
+                  filteredEmployees,
+                  provider,
+                  isDark,
+                  now,
+                  totalCount,
+                );
               },
             ),
         ],
@@ -168,229 +273,462 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
     required BuildContext context,
     required AttendanceProvider provider,
     required bool isDark,
-    required int total,
-    required int active,
-    required int hrAdmins,
-    required int supervisors,
-    required int faceVerified,
+    required int activeCount,
+    required int resignedCount,
+    required int suspendedCount,
+    required int activeFaceVerified,
   }) {
-    Widget buildCompactChip(String label, String val, Color color, IconData icon) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: isDark ? 0.16 : 0.08),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withValues(alpha: 0.25)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 15, color: color),
-            const SizedBox(width: 6),
-            Text(
-              '$label: ',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white70 : const Color(0xFF475569),
+    final quota = provider.maxActiveUsers;
+    final atQuota = quota > 0 && activeCount >= quota;
+    final teal = isDark ? _tealDark : _tealLight;
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final defaultBorder = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFFE2E8F0);
+    final labelColor = isDark ? Colors.white60 : const Color(0xFF64748B);
+    final valueColor = isDark ? Colors.white : const Color(0xFF0F172A);
+
+    Widget buildKpiCard({
+      required String label,
+      required String value,
+      required String subtitle,
+      required Color accent,
+      required IconData icon,
+      bool isSelected = false,
+      VoidCallback? onTap,
+    }) {
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isSelected
+                    ? accent.withValues(alpha: isDark ? 0.7 : 0.85)
+                    : defaultBorder,
+                width: isSelected ? 1.5 : 1,
               ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.03),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
             ),
-            Text(
-              val,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-                color: color,
-              ),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: isDark ? 0.18 : 0.11),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, size: 19, color: accent),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: labelColor,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: valueColor,
+                          height: 1.1,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       );
     }
 
+    final cards = [
+      buildKpiCard(
+        label: provider.translate('emp_currently_working'),
+        value: '$activeCount',
+        subtitle: provider.translate('emp_active_working'),
+        accent: teal,
+        icon: Icons.badge_rounded,
+        isSelected: _selectedStatusFilter == 'active',
+        onTap: () => setState(() => _selectedStatusFilter = 'active'),
+      ),
+      buildKpiCard(
+        label: provider.translate('active_users_quota_stat'),
+        value: quota > 0 ? '$activeCount / $quota' : '$activeCount',
+        subtitle: quota > 0
+            ? '${((activeCount / quota).clamp(0.0, 1.0) * 100).round()}%'
+            : provider.translate('emp_active_working'),
+        accent: atQuota ? const Color(0xFFF59E0B) : const Color(0xFF10B981),
+        icon: atQuota
+            ? Icons.warning_amber_rounded
+            : Icons.verified_user_rounded,
+      ),
+      buildKpiCard(
+        label: provider.translate('emp_resigned'),
+        value: '$resignedCount',
+        subtitle: provider.translate('emp_resigned_left'),
+        accent: _resignedAmber,
+        icon: Icons.person_off_rounded,
+        isSelected: _selectedStatusFilter == 'resigned',
+        onTap: () => setState(() => _selectedStatusFilter = 'resigned'),
+      ),
+      buildKpiCard(
+        label: provider.translate('suspended_status'),
+        value: '$suspendedCount',
+        subtitle: provider.translate('emp_suspended'),
+        accent: _suspendedRed,
+        icon: Icons.block_rounded,
+        isSelected: _selectedStatusFilter == 'disabled',
+        onTap: () => setState(() => _selectedStatusFilter = 'disabled'),
+      ),
+      buildKpiCard(
+        label: provider.translate('face_verified_stat'),
+        value: activeCount > 0 ? '$activeFaceVerified / $activeCount' : '0',
+        subtitle: provider.translate('face_id_active'),
+        accent: const Color(0xFF0284C7),
+        icon: Icons.face_retouching_natural,
+      ),
+    ];
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isMobile = constraints.maxWidth < 600;
-        final chips = [
-          buildCompactChip(
-            provider.translate('total_users'),
-            '$total',
-            const Color(0xFF2563EB),
-            Icons.groups_rounded,
-          ),
-          buildCompactChip(
-            provider.translate('active_users_quota_stat'),
-            provider.maxActiveUsers > 0 ? '$active / ${provider.maxActiveUsers}' : '$active',
-            active >= provider.maxActiveUsers ? const Color(0xFFF59E0B) : const Color(0xFF10B981),
-            active >= provider.maxActiveUsers ? Icons.warning_amber_rounded : Icons.verified_user_outlined,
-          ),
-          buildCompactChip(
-            provider.translate('hr_admins_stat'),
-            '$hrAdmins',
-            const Color(0xFF8B5CF6),
-            Icons.admin_panel_settings_outlined,
-          ),
-          buildCompactChip(
-            provider.translate('supervisors_stat'),
-            '$supervisors',
-            const Color(0xFFF59E0B),
-            Icons.shield_outlined,
-          ),
-          buildCompactChip(
-            provider.translate('face_verified_stat'),
-            '$faceVerified',
-            const Color(0xFF0284C7),
-            Icons.face_retouching_natural,
-          ),
-        ];
-
-        if (isMobile) {
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              children: [
-                for (int i = 0; i < chips.length; i++) ...[
-                  chips[i],
-                  if (i < chips.length - 1) const SizedBox(width: 8),
-                ],
+        if (constraints.maxWidth >= 980) {
+          return Row(
+            children: [
+              for (int i = 0; i < cards.length; i++) ...[
+                Expanded(child: cards[i]),
+                if (i < cards.length - 1) const SizedBox(width: 10),
               ],
-            ),
+            ],
           );
         }
 
-        return Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: chips,
+        if (constraints.maxWidth >= 600) {
+          final cardWidth = (constraints.maxWidth - 20) / 3;
+          return Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: cards
+                .map((c) => SizedBox(width: cardWidth, child: c))
+                .toList(),
+          );
+        }
+
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: Row(
+            children: [
+              for (int i = 0; i < cards.length; i++) ...[
+                SizedBox(width: 172, child: cards[i]),
+                if (i < cards.length - 1) const SizedBox(width: 8),
+              ],
+            ],
+          ),
         );
       },
     );
   }
 
-  Widget _buildFilterToolbar(
-    BuildContext context,
-    AttendanceProvider provider,
-    bool isDark,
-  ) {
+  Widget _buildFilterToolbar({
+    required BuildContext context,
+    required AttendanceProvider provider,
+    required bool isDark,
+    required int activeCount,
+    required int resignedCount,
+    required int suspendedCount,
+    required int totalCount,
+  }) {
+    final pillContainerBg = isDark
+        ? Colors.white.withValues(alpha: 0.05)
+        : const Color(0xFFF1F5F9);
+    final pillBorder = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFFE2E8F0);
+
+    Widget buildStatusPill({
+      required String keyVal,
+      required String label,
+      required int count,
+      required Color dotColor,
+    }) {
+      final isActive = _selectedStatusFilter == keyVal;
+      final gradient = LinearGradient(
+        colors: isDark
+            ? const [_tealDark, Color(0xFF00CBB4)]
+            : const [_tealLight, Color(0xFF009688)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      );
+      return InkWell(
+        borderRadius: BorderRadius.circular(50),
+        onTap: () => setState(() => _selectedStatusFilter = keyVal),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+          decoration: isActive
+              ? BoxDecoration(
+                  gradient: gradient,
+                  borderRadius: BorderRadius.circular(50),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _tealLight.withValues(alpha: 0.28),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                )
+              : null,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isActive
+                      ? (isDark ? _activeDarkText : Colors.white)
+                      : dotColor,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+                  color: isActive
+                      ? (isDark ? _activeDarkText : Colors.white)
+                      : (isDark ? Colors.white70 : const Color(0xFF475569)),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6.5, vertical: 1.5),
+                decoration: BoxDecoration(
+                  color: isActive
+                      ? (isDark
+                          ? _activeDarkText.withValues(alpha: 0.16)
+                          : Colors.white.withValues(alpha: 0.22))
+                      : (isDark
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : Colors.black.withValues(alpha: 0.06)),
+                  borderRadius: BorderRadius.circular(50),
+                ),
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: isActive
+                        ? (isDark ? _activeDarkText : Colors.white)
+                        : (isDark ? Colors.white70 : const Color(0xFF334155)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final statusSegmentedBar = Container(
+      padding: const EdgeInsets.all(3.5),
+      decoration: BoxDecoration(
+        color: pillContainerBg,
+        borderRadius: BorderRadius.circular(50),
+        border: Border.all(color: pillBorder),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            buildStatusPill(
+              keyVal: 'active',
+              label: provider.translate('emp_active_working'),
+              count: activeCount,
+              dotColor: _tealLight,
+            ),
+            buildStatusPill(
+              keyVal: 'resigned',
+              label: provider.translate('emp_resigned'),
+              count: resignedCount,
+              dotColor: _resignedAmber,
+            ),
+            buildStatusPill(
+              keyVal: 'disabled',
+              label: provider.translate('emp_suspended'),
+              count: suspendedCount,
+              dotColor: _suspendedRed,
+            ),
+            buildStatusPill(
+              keyVal: 'all',
+              label: provider.translate('emp_all'),
+              count: totalCount,
+              dotColor: const Color(0xFF64748B),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final dropdowns = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        _buildDropdownFilter(
+          context: context,
+          isDark: isDark,
+          icon: Icons.admin_panel_settings_outlined,
+          value: _selectedRoleFilter,
+          items: [
+            DropdownMenuItem(
+              value: 'all',
+              child: Text(provider.translate('all_roles')),
+            ),
+            DropdownMenuItem(
+              value: 'hr',
+              child: Text(provider.translate('hr_admin_role')),
+            ),
+            DropdownMenuItem(
+              value: 'supervisor',
+              child: Text(provider.translate('supervisor_role')),
+            ),
+            DropdownMenuItem(
+              value: 'employee',
+              child: Text(provider.translate('employee_role')),
+            ),
+          ],
+          onChanged: (val) {
+            if (val != null) setState(() => _selectedRoleFilter = val);
+          },
+        ),
+        _buildDropdownFilter(
+          context: context,
+          isDark: isDark,
+          icon: Icons.business_outlined,
+          value: _selectedStructureFilter,
+          items: [
+            DropdownMenuItem(
+              value: 'all',
+              child: Text(provider.translate('all_structures')),
+            ),
+            ...provider.structures.map(
+              (s) => DropdownMenuItem(
+                value: s.id,
+                child: Text(s.name),
+              ),
+            ),
+          ],
+          onChanged: (val) {
+            if (val != null) setState(() => _selectedStructureFilter = val);
+          },
+        ),
+        if (_hasActiveFilters())
+          InkWell(
+            borderRadius: BorderRadius.circular(50),
+            onTap: _resetFilters,
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: _suspendedRed.withValues(alpha: isDark ? 0.14 : 0.08),
+                borderRadius: BorderRadius.circular(50),
+                border: Border.all(
+                  color: _suspendedRed.withValues(alpha: 0.28),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.restart_alt_rounded,
+                    size: 15,
+                    color: _suspendedRed,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    provider.translate('emp_reset_filters'),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: _suspendedRed,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isMobile = constraints.maxWidth < 650;
-        
-        if (isMobile) {
-          // Mobile Filter Chips / Dropdowns Scrollable Row
-          return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                child: Row(
-                  children: [
-                    _buildDropdownFilter(
-                      context: context,
-                      isDark: isDark,
-                      value: _selectedRoleFilter,
-                      items: [
-                        DropdownMenuItem(value: 'all', child: Text(provider.translate('all_roles'))),
-                        DropdownMenuItem(value: 'hr', child: Text(provider.translate('hr_admin_role'))),
-                        DropdownMenuItem(value: 'supervisor', child: Text(provider.translate('supervisor_role'))),
-                        DropdownMenuItem(value: 'employee', child: Text(provider.translate('employee_role'))),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) setState(() => _selectedRoleFilter = val);
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    _buildDropdownFilter(
-                      context: context,
-                      isDark: isDark,
-                      value: _selectedStatusFilter,
-                      items: [
-                        DropdownMenuItem(value: 'all', child: Text(provider.translate('all_status'))),
-                        DropdownMenuItem(value: 'active', child: Text(provider.translate('active_only'))),
-                        DropdownMenuItem(value: 'resigned', child: Text(provider.translate('resigned_status'))),
-                        DropdownMenuItem(value: 'disabled', child: Text(provider.translate('suspended_status'))),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) setState(() => _selectedStatusFilter = val);
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    _buildDropdownFilter(
-                      context: context,
-                      isDark: isDark,
-                      value: _selectedStructureFilter,
-                      items: [
-                        DropdownMenuItem(value: 'all', child: Text(provider.translate('all_structures'))),
-                        ...provider.structures.map(
-                          (s) => DropdownMenuItem(
-                            value: s.id,
-                            child: Text(s.name),
-                          ),
-                        ),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) setState(() => _selectedStructureFilter = val);
-                      },
-                    ),
-                  ],
-                ),
-              );
+        if (constraints.maxWidth >= 920) {
+          return Row(
+            children: [
+              statusSegmentedBar,
+              const Spacer(),
+              dropdowns,
+            ],
+          );
         }
-
-        // Desktop layout
-        return Row(
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                _buildDropdownFilter(
-                  context: context,
-                  isDark: isDark,
-                  value: _selectedRoleFilter,
-                  items: [
-                    DropdownMenuItem(value: 'all', child: Text(provider.translate('all_roles'))),
-                    DropdownMenuItem(value: 'hr', child: Text(provider.translate('hr_admin_role'))),
-                    DropdownMenuItem(value: 'supervisor', child: Text(provider.translate('supervisor_role'))),
-                    DropdownMenuItem(value: 'employee', child: Text(provider.translate('employee_role'))),
-                  ],
-                  onChanged: (val) {
-                    if (val != null) setState(() => _selectedRoleFilter = val);
-                  },
-                ),
-                _buildDropdownFilter(
-                  context: context,
-                  isDark: isDark,
-                  value: _selectedStatusFilter,
-                  items: [
-                    DropdownMenuItem(value: 'all', child: Text(provider.translate('all_status'))),
-                    DropdownMenuItem(value: 'active', child: Text(provider.translate('active_only'))),
-                    DropdownMenuItem(value: 'resigned', child: Text(provider.translate('resigned_status'))),
-                    DropdownMenuItem(value: 'disabled', child: Text(provider.translate('suspended_status'))),
-                  ],
-                  onChanged: (val) {
-                    if (val != null) setState(() => _selectedStatusFilter = val);
-                  },
-                ),
-                _buildDropdownFilter(
-                  context: context,
-                  isDark: isDark,
-                  value: _selectedStructureFilter,
-                  items: [
-                    DropdownMenuItem(value: 'all', child: Text(provider.translate('all_structures'))),
-                    ...provider.structures.map(
-                      (s) => DropdownMenuItem(
-                        value: s.id,
-                        child: Text(s.name),
-                      ),
-                    ),
-                  ],
-                  onChanged: (val) {
-                    if (val != null) setState(() => _selectedStructureFilter = val);
-                  },
-                ),
-              ],
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: statusSegmentedBar,
             ),
+            const SizedBox(height: 10),
+            dropdowns,
           ],
         );
       },
@@ -400,48 +738,161 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
   Widget _buildDropdownFilter({
     required BuildContext context,
     required bool isDark,
+    required IconData icon,
     required String value,
     required List<DropdownMenuItem<String>> items,
     required ValueChanged<String?> onChanged,
   }) {
     final textColor = isDark ? Colors.white : const Color(0xFF1E293B);
     final isFiltered = value != 'all';
+    final teal = isDark ? _tealDark : _tealLight;
 
     return Container(
-      height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: 11),
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(10),
+        color: isFiltered
+            ? teal.withValues(alpha: isDark ? 0.14 : 0.08)
+            : (isDark
+                ? Colors.white.withValues(alpha: 0.05)
+                : const Color(0xFFF8FAFC)),
+        borderRadius: BorderRadius.circular(50),
         border: Border.all(
           color: isFiltered
-              ? const Color(0xFF2E65FF)
-              : (isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFCBD5E1)),
-          width: isFiltered ? 1.5 : 1.0,
+              ? teal.withValues(alpha: 0.6)
+              : (isDark
+                  ? Colors.white.withValues(alpha: 0.1)
+                  : const Color(0xFFE2E8F0)),
+          width: isFiltered ? 1.3 : 1.0,
         ),
       ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: items.any((item) => item.value == value)
-              ? value
-              : (items.isNotEmpty ? items.first.value! : value),
-          items: items,
-          onChanged: onChanged,
-          dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          borderRadius: BorderRadius.circular(10),
-          isDense: true,
-          style: (Theme.of(context).textTheme.bodyMedium ?? const TextStyle())
-              .copyWith(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: textColor,
-          ),
-          icon: Icon(
-            Icons.keyboard_arrow_down_rounded,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: 15,
             color: isFiltered
-                ? const Color(0xFF2563EB)
-                : (isDark ? Colors.white60 : const Color(0xFF64748B)),
-            size: 18,
+                ? teal
+                : (isDark ? Colors.white54 : const Color(0xFF64748B)),
+          ),
+          const SizedBox(width: 6),
+          DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: items.any((item) => item.value == value)
+                  ? value
+                  : (items.isNotEmpty ? items.first.value! : value),
+              items: items,
+              onChanged: onChanged,
+              dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              isDense: true,
+              style: (Theme.of(context).textTheme.bodyMedium ??
+                      const TextStyle())
+                  .copyWith(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: textColor,
+              ),
+              icon: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: isFiltered
+                    ? teal
+                    : (isDark ? Colors.white60 : const Color(0xFF64748B)),
+                size: 18,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatusBadge(
+    AttendanceProvider provider,
+    CompanyEmployee employee,
+    bool isDark,
+    DateTime now,
+  ) {
+    final isResignedNow = employee.isResignedAsOf(now);
+    final isScheduledResign = employee.hasEndDate && !isResignedNow;
+
+    final Color color;
+    final String label;
+    final IconData icon;
+
+    if (isResignedNow) {
+      color = _resignedAmber;
+      label = employee.endDate != null && employee.endDate!.isNotEmpty
+          ? provider
+              .translate('resigned_on')
+              .replaceAll('{date}', employee.endDate!)
+          : provider.translate('emp_resigned');
+      icon = Icons.person_off_rounded;
+    } else if (employee.disabled) {
+      color = _suspendedRed;
+      label = provider.translate('emp_suspended');
+      icon = Icons.block_rounded;
+    } else if (isScheduledResign) {
+      color = _resignedAmber;
+      label = provider
+          .translate('emp_resigning_on')
+          .replaceAll('{date}', employee.endDate ?? '');
+      icon = Icons.event_busy_rounded;
+    } else {
+      color = isDark ? _tealDark : _tealLight;
+      label = provider.translate('emp_active_working');
+      icon = Icons.check_circle_rounded;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isDark ? 0.16 : 0.1),
+        borderRadius: BorderRadius.circular(50),
+        border: Border.all(
+          color: color.withValues(alpha: 0.3),
+          width: 0.8,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIdBadge(String id, bool isDark) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 1.5),
+        decoration: BoxDecoration(
+          color: _idBlue.withValues(alpha: isDark ? 0.18 : 0.1),
+          borderRadius: BorderRadius.circular(50),
+          border: Border.all(
+            color: _idBlue.withValues(alpha: 0.25),
+            width: 0.8,
+          ),
+        ),
+        child: Text(
+          '#$id',
+          style: const TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+            color: _idBlue,
+            fontFeatures: [FontFeature.tabularFigures()],
           ),
         ),
       ),
@@ -453,19 +904,21 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
     List<CompanyEmployee> employees,
     AttendanceProvider provider,
     bool isDark,
+    DateTime now,
   ) {
-    if (employees.isEmpty) {
-      return _buildEmptyState(context, isDark);
-    }
-
     return ListView.separated(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: employees.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
-        final employee = employees[index];
-        return _buildMobileEmployeeCard(context, employee, provider, isDark);
+        return _buildMobileEmployeeCard(
+          context,
+          employees[index],
+          provider,
+          isDark,
+          now,
+        );
       },
     );
   }
@@ -475,47 +928,51 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
     CompanyEmployee employee,
     AttendanceProvider provider,
     bool isDark,
+    DateTime now,
   ) {
     final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-    final subtextColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-    final borderColor = isDark
+    final subtextColor =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final defaultBorder = isDark
         ? Colors.white.withValues(alpha: 0.08)
         : const Color(0xFFE2E8F0);
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
 
-    final isSuspended = employee.disabled;
-    final hasFaceId = employee.faceEmbedding != null && employee.faceEmbedding!.isNotEmpty;
-
-    final role = employee.role.toLowerCase().trim();
-    final roleColor = role == 'hr' || role == 'admin'
-        ? const Color(0xFF8B5CF6)
-        : role == 'supervisor'
-            ? const Color(0xFF2E65FF)
-            : const Color(0xFF10B981);
+    final isResignedNow = employee.isResignedAsOf(now);
+    final isSuspended = employee.disabled && !isResignedNow;
+    final hasFaceId =
+        employee.faceEmbedding != null && employee.faceEmbedding!.isNotEmpty;
+    final roleColor = _roleColor(employee.role);
+    final unassigned = provider.translate('emp_unassigned');
 
     final structure = provider.structures.firstWhere(
       (s) => s.id == employee.structureId,
-      orElse: () => OrgStructure(id: '', name: 'Unassigned', location: '', capacity: 0),
+      orElse: () =>
+          OrgStructure(id: '', name: unassigned, location: '', capacity: 0),
     );
-
     final group = provider.groups.firstWhere(
       (g) => g.id == employee.groupId,
-      orElse: () => EmployeeGroup(id: '', name: 'Unassigned', shiftId: ''),
+      orElse: () => EmployeeGroup(id: '', name: unassigned, shiftId: ''),
     );
-
     final avatarProvider = getAvatarProvider(employee.avatarUrl);
+    final leaveHours = provider.getEffectiveAnnualLeaveBalance(employee);
+
+    final borderCol = isResignedNow
+        ? _resignedAmber.withValues(alpha: 0.35)
+        : isSuspended
+            ? _suspendedRed.withValues(alpha: 0.35)
+            : defaultBorder;
 
     return Container(
       decoration: BoxDecoration(
         color: cardBg,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isSuspended ? Colors.redAccent.withValues(alpha: 0.3) : borderColor,
-          width: 1.1,
-        ),
+        border: Border.all(color: borderCol, width: 1),
         boxShadow: [
           BoxShadow(
-            color: isDark ? Colors.black.withValues(alpha: 0.25) : Colors.black.withValues(alpha: 0.03),
+            color: isDark
+                ? Colors.black.withValues(alpha: 0.24)
+                : Colors.black.withValues(alpha: 0.03),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
@@ -526,13 +983,14 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () => _showUserDetailsDialog(context, employee, provider, isDark),
+          onTap: () =>
+              _showUserDetailsDialog(context, employee, provider, isDark),
           child: Padding(
-            padding: const EdgeInsets.all(14.0),
+            padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Top Row: Avatar + Name + ID + More Actions Menu
+                // Header: Avatar + Name + #ID + Status + Menu
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -540,38 +998,44 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                       clipBehavior: Clip.none,
                       children: [
                         CircleAvatar(
-                          radius: 24,
-                          backgroundColor: roleColor.withValues(alpha: 0.15),
+                          radius: 23,
+                          backgroundColor: roleColor.withValues(alpha: 0.14),
                           backgroundImage: avatarProvider,
                           child: avatarProvider == null
                               ? Text(
                                   employee.name.trim().isNotEmpty
-                                      ? employee.name.trim()[0].toUpperCase()
-                                      : 'E',
+                                      ? String.fromCharCode(
+                                          employee.name.trim().runes.first,
+                                        ).toUpperCase()
+                                      : '?',
                                   style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800,
                                     color: roleColor,
                                   ),
                                 )
                               : null,
                         ),
-                        if (isSuspended)
-                          Positioned(
-                            bottom: -2,
-                            right: -2,
-                            child: Container(
-                              padding: const EdgeInsets.all(2),
-                              decoration: const BoxDecoration(
-                                color: Colors.redAccent,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(Icons.close_rounded, size: 10, color: Colors.white),
+                        PositionedDirectional(
+                          bottom: -1,
+                          end: -1,
+                          child: Container(
+                            width: 12,
+                            height: 12,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: isResignedNow
+                                  ? _resignedAmber
+                                  : isSuspended
+                                      ? _suspendedRed
+                                      : const Color(0xFF10B981),
+                              border: Border.all(color: cardBg, width: 2),
                             ),
                           ),
+                        ),
                       ],
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 11),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -582,58 +1046,25 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                                 child: Text(
                                   employee.name,
                                   style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
                                     color: textColor,
-                                    letterSpacing: -0.2,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF2E65FF).withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  'ID: ${employee.id}',
-                                  style: const TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF2E65FF),
-                                  ),
-                                ),
-                              ),
-                              if (employee.hasEndDate) ...[
-                                const SizedBox(width: 5),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Text(
-                                    provider
-                                        .translate('resigned_on')
-                                        .replaceAll('{date}', employee.endDate ?? ''),
-                                    style: const TextStyle(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFFD97706),
-                                    ),
-                                  ),
-                                ),
-                              ],
+                              _buildIdBadge(employee.id, isDark),
                             ],
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            employee.position.isNotEmpty ? employee.position : 'Team Member',
+                            employee.position.isNotEmpty
+                                ? employee.position
+                                : provider.translate('emp_team_member'),
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w500,
                               color: subtextColor,
                             ),
@@ -661,50 +1092,57 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                         size: 20,
                         color: subtextColor,
                       ),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                       color: isDark ? const Color(0xFF1E293B) : Colors.white,
                       elevation: 8,
                       onSelected: (value) {
                         if (value == 'view') {
-                          _showUserDetailsDialog(context, employee, provider, isDark);
+                          _showUserDetailsDialog(
+                            context,
+                            employee,
+                            provider,
+                            isDark,
+                          );
                         } else if (value == 'edit') {
-                          _showUserFormDialog(context: context, provider: provider, employee: employee);
+                          _showUserFormDialog(
+                            context: context,
+                            provider: provider,
+                            employee: employee,
+                          );
                         } else if (value == 'face') {
                           _showFaceIdManageDialog(context, employee, provider);
                         } else if (value == 'toggle_status') {
-                          final updated = employee.copyWith(disabled: !employee.disabled);
-                          provider.updateEmployee(updated);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                employee.disabled
-                                    ? '${employee.name}\'s account activated.'
-                                    : '${employee.name}\'s account suspended.',
-                              ),
-                            ),
-                          );
+                          _toggleEmployeeStatus(context, provider, employee);
                         } else if (value == 'delete') {
                           _showDeleteConfirm(context, employee, provider);
                         }
                       },
                       itemBuilder: (context) => [
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'view',
                           child: Row(
                             children: [
-                              Icon(Icons.visibility_outlined, size: 18),
-                              SizedBox(width: 10),
-                              Text('View Full Details', style: TextStyle(fontSize: 13)),
+                              const Icon(Icons.visibility_outlined, size: 18),
+                              const SizedBox(width: 10),
+                              Text(
+                                provider.translate('emp_action_view'),
+                                style: const TextStyle(fontSize: 13),
+                              ),
                             ],
                           ),
                         ),
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'edit',
                           child: Row(
                             children: [
-                              Icon(Icons.edit_outlined, size: 18),
-                              SizedBox(width: 10),
-                              Text('Edit User', style: TextStyle(fontSize: 13)),
+                              const Icon(Icons.edit_outlined, size: 18),
+                              const SizedBox(width: 10),
+                              Text(
+                                provider.translate('emp_action_edit'),
+                                style: const TextStyle(fontSize: 13),
+                              ),
                             ],
                           ),
                         ),
@@ -713,13 +1151,20 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                           child: Row(
                             children: [
                               Icon(
-                                hasFaceId ? Icons.face_retouching_natural : Icons.face_outlined,
+                                hasFaceId
+                                    ? Icons.face_retouching_natural
+                                    : Icons.face_outlined,
                                 size: 18,
-                                color: hasFaceId ? const Color(0xFF10B981) : null,
+                                color:
+                                    hasFaceId ? const Color(0xFF10B981) : null,
                               ),
                               const SizedBox(width: 10),
                               Text(
-                                hasFaceId ? 'Manage Face ID' : 'Register Face ID',
+                                provider.translate(
+                                  hasFaceId
+                                      ? 'emp_action_face_manage'
+                                      : 'emp_action_face_register',
+                                ),
                                 style: const TextStyle(fontSize: 13),
                               ),
                             ],
@@ -730,29 +1175,49 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                           child: Row(
                             children: [
                               Icon(
-                                isSuspended ? Icons.check_circle_outline : Icons.block_outlined,
+                                employee.disabled
+                                    ? Icons.check_circle_outline
+                                    : Icons.block_outlined,
                                 size: 18,
-                                color: isSuspended ? const Color(0xFF10B981) : Colors.orangeAccent,
+                                color: employee.disabled
+                                    ? const Color(0xFF10B981)
+                                    : _resignedAmber,
                               ),
                               const SizedBox(width: 10),
                               Text(
-                                isSuspended ? 'Activate User' : 'Suspend User',
+                                provider.translate(
+                                  employee.disabled
+                                      ? 'emp_action_activate'
+                                      : 'emp_action_suspend',
+                                ),
                                 style: TextStyle(
                                   fontSize: 13,
-                                  color: isSuspended ? const Color(0xFF10B981) : Colors.orangeAccent,
+                                  color: employee.disabled
+                                      ? const Color(0xFF10B981)
+                                      : _resignedAmber,
                                 ),
                               ),
                             ],
                           ),
                         ),
                         const PopupMenuDivider(),
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'delete',
                           child: Row(
                             children: [
-                              Icon(Icons.delete_outline, size: 18, color: Color(0xFFEF4444)),
-                              SizedBox(width: 10),
-                              Text('Delete User', style: TextStyle(fontSize: 13, color: Color(0xFFEF4444))),
+                              const Icon(
+                                Icons.delete_outline,
+                                size: 18,
+                                color: _suspendedRed,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                provider.translate('emp_action_delete'),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: _suspendedRed,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -760,158 +1225,164 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 11),
 
-                // Middle Row: Department, Group & Info Badges
+                // Metadata badges
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    // Role Badge
+                    _buildStatusBadge(provider, employee, isDark, now),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3.5,
+                      ),
                       decoration: BoxDecoration(
                         color: roleColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(50),
                       ),
                       child: Text(
-                        employee.role.toUpperCase(),
+                        _roleLabel(provider, employee.role),
                         style: TextStyle(
                           fontSize: 10.5,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w700,
                           color: roleColor,
                         ),
                       ),
                     ),
-
-                    // Department Badge
-                    if (structure.name != 'Unassigned')
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.business_rounded, size: 12, color: subtextColor),
-                            const SizedBox(width: 4),
-                            Text(
-                              structure.name,
-                              style: TextStyle(fontSize: 11, color: textColor, fontWeight: FontWeight.w500),
-                            ),
-                          ],
-                        ),
+                    if (structure.name != unassigned)
+                      _buildSoftMetaPill(
+                        Icons.business_rounded,
+                        structure.name,
+                        isDark,
+                        subtextColor,
+                        textColor,
                       ),
-
-                    // Group Badge
-                    if (group.name != 'Unassigned')
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.people_outline_rounded, size: 12, color: subtextColor),
-                            const SizedBox(width: 4),
-                            Text(
-                              group.name,
-                              style: TextStyle(fontSize: 11, color: textColor, fontWeight: FontWeight.w500),
-                            ),
-                          ],
-                        ),
+                    if (group.name != unassigned)
+                      _buildSoftMetaPill(
+                        Icons.groups_outlined,
+                        group.name,
+                        isDark,
+                        subtextColor,
+                        textColor,
                       ),
-
-                    // Suspended Status Badge
-                    if (isSuspended)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: Colors.redAccent.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Text(
-                          'SUSPENDED',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.redAccent,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(50),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.beach_access_rounded,
+                            size: 11.5,
+                            color: Color(0xFF10B981),
                           ),
-                        ),
+                          const SizedBox(width: 3),
+                          Text(
+                            '${leaveHours.toStringAsFixed(1)}h',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF10B981),
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
                       ),
-
-
+                    ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 11),
 
-                // Bottom Action Bar: Quick Face ID status + Quick Action Buttons
+                // Bottom action strip
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
                     color: isDark
-                        ? Colors.black.withValues(alpha: 0.2)
+                        ? Colors.white.withValues(alpha: 0.04)
                         : const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: borderColor.withValues(alpha: 0.6)),
+                    border: Border.all(
+                      color: defaultBorder.withValues(alpha: 0.7),
+                    ),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      // Face ID indicator button
                       InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () => _showFaceIdManageDialog(context, employee, provider),
+                        borderRadius: BorderRadius.circular(50),
+                        onTap: () =>
+                            _showFaceIdManageDialog(context, employee, provider),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 3,
+                          ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                hasFaceId ? Icons.face_retouching_natural : Icons.face_outlined,
-                                size: 16,
-                                color: hasFaceId ? const Color(0xFF10B981) : Colors.grey,
+                                hasFaceId
+                                    ? Icons.face_retouching_natural
+                                    : Icons.face_outlined,
+                                size: 15,
+                                color: hasFaceId
+                                    ? const Color(0xFF10B981)
+                                    : subtextColor,
                               ),
                               const SizedBox(width: 5),
                               Text(
-                                hasFaceId ? provider.translate('face_id_active') : provider.translate('no_face_id'),
+                                hasFaceId
+                                    ? provider.translate('face_id_active')
+                                    : provider.translate('no_face_id'),
                                 style: TextStyle(
                                   fontSize: 11.5,
-                                  fontWeight: hasFaceId ? FontWeight.w600 : FontWeight.normal,
-                                  color: hasFaceId ? const Color(0xFF10B981) : Colors.grey,
+                                  fontWeight: hasFaceId
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: hasFaceId
+                                      ? const Color(0xFF10B981)
+                                      : subtextColor,
                                 ),
                               ),
                             ],
                           ),
                         ),
                       ),
-
-                      // Quick Action Buttons
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          IconButton(
-                            icon: const Icon(Icons.edit_outlined, size: 18),
-                            padding: const EdgeInsets.all(6),
-                            constraints: const BoxConstraints(),
-                            tooltip: 'Edit',
-                            color: isDark ? Colors.white70 : const Color(0xFF475569),
-                            onPressed: () {
-                              _showUserFormDialog(context: context, provider: provider, employee: employee);
-                            },
+                          _buildActionIconButton(
+                            tooltip: provider.translate('emp_action_edit'),
+                            icon: Icons.edit_outlined,
+                            color: isDark ? _tealDark : _tealLight,
+                            isDark: isDark,
+                            onTap: () => _showUserFormDialog(
+                              context: context,
+                              provider: provider,
+                              employee: employee,
+                            ),
                           ),
-                          const SizedBox(width: 8),
-                          IconButton(
-                            icon: const Icon(Icons.visibility_outlined, size: 18),
-                            padding: const EdgeInsets.all(6),
-                            constraints: const BoxConstraints(),
-                            tooltip: 'Details',
-                            color: isDark ? Colors.white70 : const Color(0xFF475569),
-                            onPressed: () => _showUserDetailsDialog(context, employee, provider, isDark),
+                          const SizedBox(width: 6),
+                          _buildActionIconButton(
+                            tooltip: provider.translate('emp_action_view'),
+                            icon: Icons.visibility_outlined,
+                            color: const Color(0xFF6366F1),
+                            isDark: isDark,
+                            onTap: () => _showUserDetailsDialog(
+                              context,
+                              employee,
+                              provider,
+                              isDark,
+                            ),
                           ),
                         ],
                       ),
@@ -926,340 +1397,358 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
     );
   }
 
+  Widget _buildSoftMetaPill(
+    IconData icon,
+    String text,
+    bool isDark,
+    Color iconColor,
+    Color textColor,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 3),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.06)
+            : const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(50),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 11.5, color: iconColor),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                color: textColor,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionIconButton({
+    required String tooltip,
+    required IconData icon,
+    required Color color,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(50),
+          onTap: onTap,
+          child: Container(
+            width: 31,
+            height: 31,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: color.withValues(alpha: isDark ? 0.16 : 0.1),
+              border: Border.all(
+                color: color.withValues(alpha: 0.24),
+                width: 0.9,
+              ),
+            ),
+            child: Icon(icon, size: 15.5, color: color),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFooterSummary(
+    AttendanceProvider provider,
+    bool isDark,
+    int shown,
+    int total,
+  ) {
+    final text = provider
+        .translate('emp_showing_count')
+        .replaceAll('{shown}', '$shown')
+        .replaceAll('{total}', '$total');
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: isDark ? Colors.white54 : const Color(0xFF64748B),
+        ),
+      ),
+    );
+  }
+
   Widget _buildEmployeesTable(
     BuildContext context,
     List<CompanyEmployee> employees,
     AttendanceProvider provider,
     bool isDark,
+    DateTime now,
+    int totalCount,
   ) {
-    if (employees.isEmpty) {
-      return _buildEmptyState(context, isDark);
-    }
-
     final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
-    final cardBg = isDark ? const Color(0xFF141E30) : Colors.white;
-    final headerBg =
-        isDark ? const Color(0xFF0F172A) : const Color(0xFF1E293B);
+    final subtextColor =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final headerBg = isDark
+        ? Colors.white.withValues(alpha: 0.04)
+        : const Color(0xFFF8FAFC);
     final borderColor = isDark
         ? Colors.white.withValues(alpha: 0.08)
         : const Color(0xFFE2E8F0);
-    final hoverBg = isDark
-        ? const Color(0xFF1D4ED8).withValues(alpha: 0.16)
-        : const Color(0xFFEFF6FF);
+    final teal = isDark ? _tealDark : _tealLight;
+    final unassigned = provider.translate('emp_unassigned');
 
-    Widget actionBtn({
-      required String tooltip,
-      required IconData icon,
-      required Color color,
-      required VoidCallback onTap,
-    }) {
-      return Tooltip(
-        message: tooltip,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: onTap,
-          child: Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: color.withValues(alpha: 0.25)),
-            ),
-            child: Icon(icon, size: 17, color: color),
-          ),
-        ),
-      );
-    }
+    final headerStyle = TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w700,
+      color: isDark ? Colors.white60 : const Color(0xFF64748B),
+      letterSpacing: 0.2,
+    );
 
     return Container(
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: borderColor, width: 1.2),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.04),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(11),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                child: Theme(
-                  data: (isDark ? ThemeData.dark() : ThemeData.light()).copyWith(
-                    dividerColor: borderColor,
+        borderRadius: BorderRadius.circular(19),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Soft modern table header (matching History, Payroll & Master SaaS)
+            Container(
+              height: 46,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              decoration: BoxDecoration(
+                color: headerBg,
+                border: Border(
+                  bottom: BorderSide(color: borderColor, width: 1),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 32,
+                    child: Text(
+                      provider.translate('col_employee'),
+                      style: headerStyle,
+                    ),
                   ),
-                  child: DataTable(
-                    headingRowColor: WidgetStateProperty.all(headerBg),
-                    headingRowHeight: 50,
-                    dataRowMaxHeight: 62,
-                    dataRowMinHeight: 54,
-                    columnSpacing: 24,
-                    horizontalMargin: 20,
-                    columns: [
-                      DataColumn(
-                        label: Text(
-                          provider.translate('col_employee'),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                            color: Colors.white,
-                          ),
-                        ),
+                  Expanded(
+                    flex: 25,
+                    child: Text(
+                      provider.translate('col_job_details'),
+                      style: headerStyle,
+                    ),
+                  ),
+                  Expanded(
+                    flex: 20,
+                    child: Text(
+                      provider.translate('emp_col_status_access'),
+                      style: headerStyle,
+                    ),
+                  ),
+                  Expanded(
+                    flex: 13,
+                    child: Text(
+                      provider.translate('emp_col_face_id'),
+                      style: headerStyle,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 185,
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Text(
+                        provider.translate('col_actions'),
+                        style: headerStyle,
                       ),
-                      DataColumn(
-                        label: Text(
-                          provider.translate('col_job_details'),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                      DataColumn(
-                        label: Text(
-                          provider.translate('col_role_access'),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                      DataColumn(
-                        label: Text(
-                          provider.translate('col_actions'),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ],
-                    rows: employees.asMap().entries.map((entry) {
-                      final rowIndex = entry.key;
-                      final employee = entry.value;
-                      final structure = provider.structures.firstWhere(
-                        (s) => s.id == employee.structureId,
-                        orElse: () => OrgStructure(id: '', name: 'Unassigned', location: '', capacity: 0),
-                      );
+                    ),
+                  ),
+                ],
+              ),
+            ),
 
-                      final isUserDisabled = employee.disabled;
-                      final roleColor = employee.role == 'hr' || employee.role == 'admin'
-                          ? const Color(0xFF8B5CF6)
-                          : employee.role == 'supervisor'
-                              ? const Color(0xFF2563EB)
-                              : const Color(0xFF10B981);
+            // Data rows with horizontal dividers only
+            for (int i = 0; i < employees.length; i++) ...[
+              Builder(
+                builder: (_) {
+                  final employee = employees[i];
+                  final structure = provider.structures.firstWhere(
+                    (s) => s.id == employee.structureId,
+                    orElse: () => OrgStructure(
+                      id: '',
+                      name: unassigned,
+                      location: '',
+                      capacity: 0,
+                    ),
+                  );
+                  final group = provider.groups.firstWhere(
+                    (g) => g.id == employee.groupId,
+                    orElse: () =>
+                        EmployeeGroup(id: '', name: unassigned, shiftId: ''),
+                  );
+                  final isResignedNow = employee.isResignedAsOf(now);
+                  final isSuspended = employee.disabled && !isResignedNow;
+                  final hasFaceId = employee.faceEmbedding != null &&
+                      employee.faceEmbedding!.isNotEmpty;
+                  final roleColor = _roleColor(employee.role);
+                  final avatarProvider = getAvatarProvider(employee.avatarUrl);
+                  final leaveHours =
+                      provider.getEffectiveAnnualLeaveBalance(employee);
 
-                      final rowBg = isUserDisabled
-                          ? Colors.red.withValues(alpha: 0.06)
-                          : (rowIndex.isOdd
+                  final rowTint = isResignedNow
+                      ? _resignedAmber.withValues(alpha: isDark ? 0.06 : 0.035)
+                      : isSuspended
+                          ? _suspendedRed.withValues(
+                              alpha: isDark ? 0.06 : 0.035,
+                            )
+                          : (i.isOdd
                               ? (isDark
-                                  ? Colors.white.withValues(alpha: 0.025)
-                                  : const Color(0xFFF8FAFC))
+                                  ? Colors.white.withValues(alpha: 0.018)
+                                  : const Color(0xFFFAFCFF))
                               : Colors.transparent);
 
-                      return DataRow(
-                        color: WidgetStateProperty.resolveWith<Color?>((states) {
-                          if (states.contains(WidgetState.hovered)) {
-                            return hoverBg;
-                          }
-                          return rowBg;
-                        }),
-                        cells: [
-                          // Employee Info
-                          DataCell(
-                            Row(
+                  return _EmployeeTableRow(
+                    key: ValueKey(employee.id),
+                    isDark: isDark,
+                    baseColor: rowTint,
+                    hoverColor: isDark
+                        ? teal.withValues(alpha: 0.08)
+                        : teal.withValues(alpha: 0.05),
+                    onTap: () => _showUserDetailsDialog(
+                      context,
+                      employee,
+                      provider,
+                      isDark,
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        border: i < employees.length - 1
+                            ? Border(
+                                bottom: BorderSide(
+                                  color: borderColor.withValues(alpha: 0.75),
+                                  width: 1,
+                                ),
+                              )
+                            : null,
+                      ),
+                      child: Row(
+                        children: [
+                          // 1. Employee Info (Avatar + Name + #ID + Email)
+                          Expanded(
+                            flex: 32,
+                            child: Row(
                               children: [
-                                CircleAvatar(
-                                  radius: 18,
-                                  backgroundColor: roleColor.withValues(alpha: 0.15),
-                                  child: Text(
-                                    employee.name.isNotEmpty ? employee.name[0].toUpperCase() : 'U',
-                                    style: TextStyle(
-                                      color: roleColor,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
+                                Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 19,
+                                      backgroundColor:
+                                          roleColor.withValues(alpha: 0.14),
+                                      backgroundImage: avatarProvider,
+                                      child: avatarProvider == null
+                                          ? Text(
+                                              employee.name.trim().isNotEmpty
+                                                  ? String.fromCharCode(
+                                                      employee.name
+                                                          .trim()
+                                                          .runes
+                                                          .first,
+                                                    ).toUpperCase()
+                                                  : '?',
+                                              style: TextStyle(
+                                                color: roleColor,
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 14,
+                                              ),
+                                            )
+                                          : null,
                                     ),
-                                  ),
+                                    PositionedDirectional(
+                                      bottom: -1,
+                                      end: -1,
+                                      child: Container(
+                                        width: 10,
+                                        height: 10,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: isResignedNow
+                                              ? _resignedAmber
+                                              : isSuspended
+                                                  ? _suspendedRed
+                                                  : const Color(0xFF10B981),
+                                          border: Border.all(
+                                            color: cardBg,
+                                            width: 1.8,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                                 const SizedBox(width: 12),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Text(
-                                          employee.name,
-                                          style: TextStyle(
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.bold,
-                                            color: textColor,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFF2E65FF).withValues(alpha: 0.15),
-                                            borderRadius: BorderRadius.circular(6),
-                                            border: Border.all(
-                                              color: const Color(0xFF2E65FF).withValues(alpha: 0.35),
-                                              width: 0.8,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            'ID: ${employee.id}',
-                                            style: const TextStyle(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.bold,
-                                              color: Color(0xFF2E65FF),
-                                            ),
-                                          ),
-                                        ),
-                                        if (employee.hasEndDate)
-                                          Container(
-                                            margin: const EdgeInsetsDirectional.only(start: 6),
-                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
-                                              borderRadius: BorderRadius.circular(4),
-                                            ),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Flexible(
                                             child: Text(
-                                              provider
-                                                  .translate('resigned_on')
-                                                  .replaceAll('{date}', employee.endDate ?? ''),
-                                              style: const TextStyle(
-                                                fontSize: 9,
-                                                fontWeight: FontWeight.bold,
-                                                color: Color(0xFFD97706),
+                                              employee.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: textColor,
                                               ),
                                             ),
                                           ),
-                                        if (isUserDisabled)
-                                          Container(
-                                            margin: const EdgeInsetsDirectional.only(start: 6),
-                                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                                            decoration: BoxDecoration(
-                                              color: Colors.red.withValues(alpha: 0.15),
-                                              borderRadius: BorderRadius.circular(4),
-                                            ),
-                                            child: const Text(
-                                              'SUSPENDED',
-                                              style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.bold, color: Colors.redAccent),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                    Text(
-                                      employee.email,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: isDark ? Colors.white60 : Colors.black54,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          // Job Details
-                          DataCell(
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  employee.position.isNotEmpty ? employee.position : 'Team Member',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: textColor,
-                                  ),
-                                ),
-                                Row(
-                                  children: [
-                                    Text(
-                                      'Dept: ${structure.name}',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: isDark ? Colors.white60 : Colors.black54,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                                        borderRadius: BorderRadius.circular(4),
-                                        border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.25), width: 0.8),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const Icon(Icons.beach_access_rounded, size: 10, color: Color(0xFF10B981)),
-                                          const SizedBox(width: 3),
-                                          Text(
-                                            '${provider.getEffectiveAnnualLeaveBalance(employee).toStringAsFixed(1)}h',
-                                            style: const TextStyle(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.bold,
-                                              color: Color(0xFF10B981),
-                                            ),
-                                          ),
+                                          const SizedBox(width: 7),
+                                          _buildIdBadge(employee.id, isDark),
                                         ],
                                       ),
-                                    ),
-
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          // Role & Access
-                          DataCell(
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: roleColor.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    employee.role.toUpperCase(),
-                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: roleColor),
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                InkWell(
-                                  borderRadius: BorderRadius.circular(4),
-                                  onTap: () => _showFaceIdManageDialog(context, employee, provider),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        employee.faceEmbedding != null ? Icons.face_retouching_natural : Icons.face_outlined,
-                                        size: 13,
-                                        color: employee.faceEmbedding != null ? const Color(0xFF10B981) : Colors.grey,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        employee.faceEmbedding != null ? 'Face Verified' : 'No Face ID',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: employee.faceEmbedding != null ? FontWeight.w600 : FontWeight.normal,
-                                          color: employee.faceEmbedding != null ? const Color(0xFF10B981) : Colors.grey,
+                                      if (employee.email.isNotEmpty) ...[
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          employee.email,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: subtextColor,
+                                          ),
                                         ),
-                                      ),
+                                      ],
                                     ],
                                   ),
                                 ),
@@ -1267,21 +1756,224 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                             ),
                           ),
 
-                          // Actions
-                          DataCell(
-                            Row(
+                          // 2. Job & Department
+                          Expanded(
+                            flex: 25,
+                            child: Padding(
+                              padding:
+                                  const EdgeInsetsDirectional.only(end: 10),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    employee.position.isNotEmpty
+                                        ? employee.position
+                                        : provider.translate('emp_team_member'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: textColor,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Wrap(
+                                    spacing: 5,
+                                    runSpacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      _buildSoftMetaPill(
+                                        Icons.business_rounded,
+                                        structure.name,
+                                        isDark,
+                                        subtextColor,
+                                        textColor,
+                                      ),
+                                      if (group.name != unassigned)
+                                        _buildSoftMetaPill(
+                                          Icons.groups_outlined,
+                                          group.name,
+                                          isDark,
+                                          subtextColor,
+                                          textColor,
+                                        ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6.5,
+                                          vertical: 2.5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF10B981)
+                                              .withValues(alpha: 0.11),
+                                          borderRadius:
+                                              BorderRadius.circular(50),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(
+                                              Icons.beach_access_rounded,
+                                              size: 10.5,
+                                              color: Color(0xFF10B981),
+                                            ),
+                                            const SizedBox(width: 3),
+                                            Text(
+                                              '${leaveHours.toStringAsFixed(1)}h',
+                                              style: const TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: Color(0xFF10B981),
+                                                fontFeatures: [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+
+                          // 3. Status & Role
+                          Expanded(
+                            flex: 20,
+                            child: Padding(
+                              padding:
+                                  const EdgeInsetsDirectional.only(end: 10),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _buildStatusBadge(
+                                    provider,
+                                    employee,
+                                    isDark,
+                                    now,
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: roleColor.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(50),
+                                    ),
+                                    child: Text(
+                                      _roleLabel(provider, employee.role),
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: roleColor,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+
+                          // 4. Face ID status
+                          Expanded(
+                            flex: 13,
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(50),
+                                onTap: () => _showFaceIdManageDialog(
+                                  context,
+                                  employee,
+                                  provider,
+                                ),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 4.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: (hasFaceId
+                                            ? const Color(0xFF10B981)
+                                            : subtextColor)
+                                        .withValues(
+                                      alpha: isDark ? 0.14 : 0.08,
+                                    ),
+                                    borderRadius: BorderRadius.circular(50),
+                                    border: Border.all(
+                                      color: (hasFaceId
+                                              ? const Color(0xFF10B981)
+                                              : subtextColor)
+                                          .withValues(alpha: 0.25),
+                                      width: 0.8,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        hasFaceId
+                                            ? Icons.face_retouching_natural
+                                            : Icons.face_outlined,
+                                        size: 13.5,
+                                        color: hasFaceId
+                                            ? const Color(0xFF10B981)
+                                            : subtextColor,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Flexible(
+                                        child: Text(
+                                          hasFaceId
+                                              ? provider
+                                                  .translate('face_id_active')
+                                              : provider
+                                                  .translate('no_face_id'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: hasFaceId
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                            color: hasFaceId
+                                                ? const Color(0xFF10B981)
+                                                : subtextColor,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+
+                          // 5. Inline Actions
+                          SizedBox(
+                            width: 185,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                actionBtn(
-                                  tooltip: employee.faceEmbedding != null
-                                      ? 'Manage Face ID (Enrolled)'
-                                      : 'Enroll Face ID',
-                                  icon: employee.faceEmbedding != null
+                                _buildActionIconButton(
+                                  tooltip: provider.translate(
+                                    hasFaceId
+                                        ? 'emp_action_face_manage'
+                                        : 'emp_action_face_register',
+                                  ),
+                                  icon: hasFaceId
                                       ? Icons.face_retouching_natural
                                       : Icons.face_outlined,
-                                  color: employee.faceEmbedding != null
+                                  color: hasFaceId
                                       ? const Color(0xFF10B981)
                                       : const Color(0xFF64748B),
+                                  isDark: isDark,
                                   onTap: () => _showFaceIdManageDialog(
                                     context,
                                     employee,
@@ -1289,10 +1981,12 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                                   ),
                                 ),
                                 const SizedBox(width: 6),
-                                actionBtn(
-                                  tooltip: 'View Profile',
+                                _buildActionIconButton(
+                                  tooltip:
+                                      provider.translate('emp_action_view'),
                                   icon: Icons.visibility_outlined,
                                   color: const Color(0xFF6366F1),
+                                  isDark: isDark,
                                   onTap: () => _showUserDetailsDialog(
                                     context,
                                     employee,
@@ -1301,103 +1995,182 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
                                   ),
                                 ),
                                 const SizedBox(width: 6),
-                                actionBtn(
-                                  tooltip: 'Edit User',
+                                _buildActionIconButton(
+                                  tooltip:
+                                      provider.translate('emp_action_edit'),
                                   icon: Icons.edit_outlined,
-                                  color: const Color(0xFF2563EB),
-                                  onTap: () {
-                                    _showUserFormDialog(
-                                      context: context,
-                                      provider: provider,
-                                      employee: employee,
-                                    );
-                                  },
+                                  color: teal,
+                                  isDark: isDark,
+                                  onTap: () => _showUserFormDialog(
+                                    context: context,
+                                    provider: provider,
+                                    employee: employee,
+                                  ),
                                 ),
                                 const SizedBox(width: 6),
-                                actionBtn(
-                                  tooltip: employee.disabled
-                                      ? 'Activate User'
-                                      : 'Suspend User',
+                                _buildActionIconButton(
+                                  tooltip: provider.translate(
+                                    employee.disabled
+                                        ? 'emp_action_activate'
+                                        : 'emp_action_suspend',
+                                  ),
                                   icon: employee.disabled
                                       ? Icons.check_circle_outline
                                       : Icons.block_outlined,
                                   color: employee.disabled
                                       ? const Color(0xFF10B981)
-                                      : const Color(0xFFF59E0B),
-                                  onTap: () {
-                                    final updated = employee.copyWith(
-                                      disabled: !employee.disabled,
-                                    );
-                                    provider.updateEmployee(updated);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          employee.disabled
-                                              ? '${employee.name}\'s account activated.'
-                                              : '${employee.name}\'s account suspended.',
-                                        ),
-                                      ),
-                                    );
-                                  },
+                                      : _resignedAmber,
+                                  isDark: isDark,
+                                  onTap: () => _toggleEmployeeStatus(
+                                    context,
+                                    provider,
+                                    employee,
+                                  ),
                                 ),
                                 const SizedBox(width: 6),
-                                actionBtn(
-                                  tooltip: 'Delete User',
+                                _buildActionIconButton(
+                                  tooltip:
+                                      provider.translate('emp_action_delete'),
                                   icon: Icons.delete_outline,
-                                  color: const Color(0xFFEF4444),
-                                  onTap: () {
-                                    _showDeleteConfirm(
-                                      context,
-                                      employee,
-                                      provider,
-                                    );
-                                  },
+                                  color: _suspendedRed,
+                                  isDark: isDark,
+                                  onTap: () => _showDeleteConfirm(
+                                    context,
+                                    employee,
+                                    provider,
+                                  ),
                                 ),
                               ],
                             ),
                           ),
                         ],
-                      );
-                    }).toList(),
-                  ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+
+            // Subtle Footer Bar
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+              decoration: BoxDecoration(
+                color: headerBg,
+                border: Border(
+                  top: BorderSide(color: borderColor, width: 1),
                 ),
               ),
-            );
-          },
+              child: Row(
+                children: [
+                  Text(
+                    provider
+                        .translate('emp_showing_count')
+                        .replaceAll('{shown}', '${employees.length}')
+                        .replaceAll('{total}', '$totalCount'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: subtextColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildEmptyState(BuildContext context, bool isDark) {
+  Widget _buildEmptyState(
+    BuildContext context,
+    AttendanceProvider provider,
+    bool isDark,
+  ) {
+    final isResignedFilter = _selectedStatusFilter == 'resigned';
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFFE2E8F0);
+    final teal = isDark ? _tealDark : _tealLight;
+    final accent = isResignedFilter ? _resignedAmber : teal;
+
     return Container(
-      padding: const EdgeInsets.all(40),
+      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 48),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
       alignment: Alignment.center,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.people_outline_rounded,
-            size: 64,
-            color: isDark ? Colors.white24 : Colors.grey.shade400,
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: isDark ? 0.16 : 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              isResignedFilter
+                  ? Icons.person_off_outlined
+                  : Icons.people_outline_rounded,
+              size: 32,
+              color: accent,
+            ),
           ),
           const SizedBox(height: 16),
           Text(
-            'No Matching System Users',
+            provider.translate(
+              isResignedFilter ? 'emp_empty_resigned_title' : 'emp_empty_title',
+            ),
             style: TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: isDark ? Colors.white70 : Colors.grey.shade700,
+              fontWeight: FontWeight.w700,
+              color: isDark ? Colors.white : const Color(0xFF0F172A),
             ),
           ),
           const SizedBox(height: 6),
           Text(
-            'Try adjusting your search query or role/status filters.',
+            provider.translate(
+              isResignedFilter ? 'emp_empty_resigned_sub' : 'emp_empty_sub',
+            ),
+            textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
-              color: isDark ? Colors.white38 : Colors.grey.shade500,
+              color: isDark ? Colors.white54 : const Color(0xFF64748B),
             ),
           ),
+          if (_hasActiveFilters()) ...[
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: _resetFilters,
+              icon: const Icon(Icons.restart_alt_rounded, size: 17),
+              label: Text(provider.translate('emp_reset_filters')),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: teal,
+                side: BorderSide(color: teal.withValues(alpha: 0.5)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(50),
+                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                textStyle: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -4214,4 +4987,46 @@ class _HrEmployeesTabState extends State<HrEmployeesTab> {
     );
   }
 
+}
+
+class _EmployeeTableRow extends StatefulWidget {
+  final bool isDark;
+  final Color baseColor;
+  final Color hoverColor;
+  final VoidCallback onTap;
+  final Widget child;
+
+  const _EmployeeTableRow({
+    super.key,
+    required this.isDark,
+    required this.baseColor,
+    required this.hoverColor,
+    required this.onTap,
+    required this.child,
+  });
+
+  @override
+  State<_EmployeeTableRow> createState() => _EmployeeTableRowState();
+}
+
+class _EmployeeTableRowState extends State<_EmployeeTableRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          color: _hovered ? widget.hoverColor : widget.baseColor,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
 }
